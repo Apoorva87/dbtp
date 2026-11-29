@@ -138,3 +138,19 @@ class CpuFlamePages(unittest.TestCase):
         cpu = [name for name, _ in pub.PAGES["cpu"]]
         self.assertEqual(cpu, ["index.html", "timeline.html", "flame.html", "flame-graph.html"])
         self.assertEqual(dict(pub.PAGES["cpu"])["flame.html"], dict(pub.PAGES["gpu"])["flame.html"])
+
+
+@unittest.skipIf(pub is None, "framework/tools/publish_pages.py is not in this tree")
+class ScratchPaths(unittest.TestCase):
+    def test_the_scratch_copy_path_becomes_the_run_path(self):
+        copy = Path("/" + "var/" + "folders/ab/T/dbtp-publish-x1/run-7")
+        text = f'"{copy}/raw/capture.json": "hash" "/private{copy}/raw/a.json"'
+        self.assertEqual(pub.unscratch(text, copy, "framework/build/runs/w/frida/run-7"),
+                         '"framework/build/runs/w/frida/run-7/raw/capture.json": "hash" '
+                         '"framework/build/runs/w/frida/run-7/raw/a.json"')
+
+    def test_the_privacy_scan_flags_temporary_folders(self):
+        from release.check_export import CHECKS
+        import re
+        for path in (b"/" + b"var/" + b"folders/ab/T/x", b"/private" + b"/tmp/claude/x"):
+            self.assertTrue(re.search(CHECKS["temporary paths"], path, re.I), path)

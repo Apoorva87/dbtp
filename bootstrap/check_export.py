@@ -31,6 +31,7 @@ CHECKS = {
         b"coord" + b"inator|" + b"build" + rb"er\b|" + b"dbt" + b"-profiler|" + b"buzz" + rb"://|nostr:" + rb"npub)"
     ),
     "local hostnames": rb"\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.local\b",
+    "temporary paths": rb"/(?:private/)?var/folders/|/private" rb"/tmp/",
 }
 ADDRESS = re.compile(
     rb"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|"
