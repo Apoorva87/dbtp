@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dbtp evidence reports</title>
+<style>
+:root {color-scheme:light dark; font:16px/1.55 system-ui; --rule:color-mix(in srgb,currentColor 23%,transparent)}
+body {max-width:54rem; padding:0 1rem; margin:2rem auto 4rem}
+nav {display:flex; flex-wrap:wrap; gap:1rem}
+section {border-top:1px solid var(--rule); padding:1rem 0}
+a {color:LinkText; text-underline-offset:.16em}
+h1 {font-size:clamp(1.8rem,6vw,3rem);line-height:1.1}
+li+li {margin-top:.45rem}
+code {overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<nav aria-label="Reports navigation"><a href="../index.html">dbtp home</a><a href="#cpu">CPU</a><a href="#gpu">GPU</a><a href="#prediction-gaps">Prediction gaps</a></nav>
+<main>
+<h1>Profiling evidence</h1>
+<p>Browse the w1 scalar and w2 NEON instruction profiles and the Qwen3.5-2B Metal replay evidence.</p>
+<section id="cpu">
+<h2>CPU instruction counts and sampled runtime</h2>
+<ul>
+<li><strong>w1 scalar</strong> · <a href="cpu/w1/report/index.html">Exact count report</a> · <a href="cpu/runtime/w1.html">Sampled runtime</a> · <a href="cpu/w1/counts.json" download>Count data</a> · <a href="cpu/w1/instructions.json" download>Instructions</a> · <a href="cpu/w1/hot-blocks.json" download>Hot blocks</a> · <a href="cpu/runtime/w1.json" download>Sample mapping</a></li>
+<li><strong>w2 NEON</strong> · <a href="cpu/w2/report/index.html">Exact count report</a> · <a href="cpu/runtime/w2.html">Sampled runtime</a> · <a href="cpu/w2/counts.json" download>Count data</a> · <a href="cpu/w2/instructions.json" download>Instructions</a> · <a href="cpu/w2/hot-blocks.json" download>Hot blocks</a> · <a href="cpu/runtime/w2.json" download>Sample mapping</a></li>
+</ul>
+<p>Each exact-count download has three JSON parts. Merge their top-level keys to reconstruct the normalized record.</p>
+<p>The runtime reports use two short w1 captures and three short w2 captures authenticated by workload binary and stdout. Unresolved samples retain their weight in the denominator. The observed shares can vary across runs, and adjacent samples may be correlated.</p>
+<h3>Frida and DynamoRIO agreement</h3>
+<p>The collectors agree on every application instruction offset, encoding and block count for both accepted binaries. W1 has 192 instruction rows and 60,375,037 executions across 45 blocks. W2 has 278 rows and 14,632,429 executions across 55 blocks.</p>
+<p>Frida covers the initial thread of the main executable from <code>LC_MAIN</code> to <code>atexit</code>. DynamoRIO starts at process launch and counts other modules. The original w1 attempt failed an image check before it emitted blocks. Its diagnostic leaves the failed predicate unknown.</p>
+<ul>
+<li>w1 · <a href="frida/w1/comparison.json" download>Instruction and block comparison</a> · <a href="frida/w1/raw/blocks.json" download>Frida blocks</a> · <a href="frida/w1/launch-receipt.json" download>Capture identity</a></li>
+<li>w2 · <a href="frida/w2/comparison.json" download>Instruction and block comparison</a> · <a href="frida/w2/raw/blocks.json" download>Frida blocks</a> · <a href="frida/w2/launch-receipt.json" download>Capture identity</a></li>
+</ul>
+</section>
+<section id="gpu">
+<h2>GPU replay evidence</h2>
+<p>Historical CB46 has estimates for <strong>339 of 357</strong> launches. Three diagnostic captures of the same phase support <strong>347 of 357</strong>. The additional eight GDN estimates use verified diagnostic control bytes.</p>
+<p><a href="gpu/index.html#cb=46&amp;launch=49">Historical replay</a> · <a href="gpu/index.html#cb=46&amp;launch=6&amp;scope=diagnostic">Diagnostic replay</a> · <a href="gpu/receipts/timing-summary.json" download>Timing summary</a> · <a href="gpu/receipts/join-delta.json" download>Launch matching evidence</a></p>
+<p>The GDN model counts one final state matrix when the shader saves only the last row, and one per row when it saves all states. Phase-derived rows and flags remain estimates where captured constants are unavailable.</p>
+</section>
+<section id="prediction-gaps">
+<h2>What whole-step prediction still needs</h2>
+<p><strong>Whole-step GPU predictions are unavailable.</strong></p>
+<ol>
+<li>Record the missing control bytes for the 18 historical GDN launches, or repeat the phase with verified control bytes and label the new capture. Add correctness-checked replay for the ten layouts still missing in the diagnostic capture.</li>
+<li>Establish captured-output equivalence and binary pipeline identity for the replay variants. Measure duration and spread for any remaining unmatched launches in each target phase.</li>
+<li>Measure dispatch overhead, ordering and overlap in the target command-buffer schedule. Isolated replay durations do not account for host waits, dependencies or concurrent work.</li>
+<li>Compare a complete prediction with independent whole-step timings and publish the error and run-to-run spread before making a throughput claim.</li>
+</ol>
+<p><a href="provenance.json" download>Reviewed input and public export fingerprints</a>. Public receipts use repository-relative paths. Hashes of original captures refer to the reviewed originals.</p>
+</section>
+</main>
+</body>
+</html>

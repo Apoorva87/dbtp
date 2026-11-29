@@ -1,0 +1,16 @@
+{
+  "binary_sha256": "cf4478bb5ac6058cd004b835fe3c79489784e8dbccba4fd591d0bafb5f02f392",
+  "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+  "argv": [
+    "./workloads/bin/w2_neon"
+  ],
+  "cwd": "./workloads",
+  "environment": {
+    "LANG": "C",
+    "LC_ALL": "C",
+    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONHASHSEED": "0",
+    "TZ": "UTC"
+  }
+}

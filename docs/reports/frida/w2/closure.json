@@ -1,0 +1,31 @@
+{
+  "binary_argv_cwd_stdout_identity": "passed",
+  "normalized_count_closure": "passed",
+  "raw_schema": "passed",
+  "run": {
+    "argv": [
+      "./workloads/bin/w2_neon"
+    ],
+    "binary_sha256": "cf4478bb5ac6058cd004b835fe3c79489784e8dbccba4fd591d0bafb5f02f392",
+    "collector_argv": [
+      "./workloads/bin/w2_neon"
+    ],
+    "collector_sha256": "f2b57dcb3aa0462e4421fba2c56d78c5b7aa6d110cb823e78f439cb26c227906",
+    "cwd": "./workloads",
+    "environment": {
+      "LANG": "C",
+      "LC_ALL": "C",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYTHONHASHSEED": "0",
+      "TZ": "UTC"
+    },
+    "id": "20261129T082140.256997Z",
+    "input_sha256s": {},
+    "spec_sha256": "6533cf4da13422bd28e067d09d7c255f2aaf36a6629e4e5e21052033d05ee659",
+    "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+    "tool": "frida",
+    "workload": "w2_neon",
+    "workload_modules": []
+  }
+}

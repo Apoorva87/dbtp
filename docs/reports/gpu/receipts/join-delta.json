@@ -1,0 +1,442 @@
+{
+  "before": 315,
+  "command_buffer": 46,
+  "diagnostic_phase_missing": 10,
+  "diagnostic_phase_shape_matched": 347,
+  "durations": "Synthetic isolated replay estimates. No in-situ per-launch times or binary pipeline identity.",
+  "historical_missing": 18,
+  "historical_shape_matched": 339,
+  "launches": 357,
+  "rows": [
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2064.833333333334,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 6,
+      "replay_key": "f0a56ab7d386d1ce29687257585bf6c32443ae75f95a960a1538402df4f91946"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2037.0277777777783,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 20,
+      "replay_key": "a1479bbea3ab010bb6375cc17f1eb74fd5c6c709487adf623f2a08f8e74718f6"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2052.0833333333335,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 34,
+      "replay_key": "02c65f985ed03ac1745fdcbe20f51994d6647ef497915afcd927c852d39f22d8"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1075.2222222222222,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1075.2222222222222,
+      "kind": "queries",
+      "launch": 49,
+      "replay_key": "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1190.9722222222224,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1190.9722222222224,
+      "kind": "keys",
+      "launch": 50,
+      "replay_key": "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 5388.888888888889,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 5388.888888888889,
+      "kind": "scores",
+      "launch": 51,
+      "replay_key": "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2050.9444444444443,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 2050.9444444444443,
+      "kind": "merge",
+      "launch": 52,
+      "replay_key": "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2045.138888888889,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 65,
+      "replay_key": "14fc72fb1f5ee674364eacd9ee47997ac22e0499ae10618a3830f1948a00f782"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2057.8888888888887,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 79,
+      "replay_key": "4218dc5c9b5e22969860b6dbf333251db89ffb7641bcc1a090c942baf92272ab"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2034.7222222222222,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 93,
+      "replay_key": "527d05eb53c2f8e450381ecbb68c3ebe348845a978a48039203d42dd494619a7"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1075.2222222222222,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1075.2222222222222,
+      "kind": "queries",
+      "launch": 108,
+      "replay_key": "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1190.9722222222224,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1190.9722222222224,
+      "kind": "keys",
+      "launch": 109,
+      "replay_key": "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 5388.888888888889,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 5388.888888888889,
+      "kind": "scores",
+      "launch": 110,
+      "replay_key": "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2050.9444444444443,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 2050.9444444444443,
+      "kind": "merge",
+      "launch": 111,
+      "replay_key": "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2056.722222222222,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 124,
+      "replay_key": "8ad7e7e93a76e58d1d814c981b5c5489080ed4a5dc10eb08cbfbe87296c3689e"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2034.7222222222222,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 138,
+      "replay_key": "45e1a2e3271410475ba23e1deac27fd863a6842727dd7d8b946bfd234247aa47"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 152,
+      "replay_key": "ef18af578a8ef636153d7be157a8adf589169fbc7048914d37e489f32a84b73d"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1075.2222222222222,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1075.2222222222222,
+      "kind": "queries",
+      "launch": 167,
+      "replay_key": "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1190.9722222222224,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1190.9722222222224,
+      "kind": "keys",
+      "launch": 168,
+      "replay_key": "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 5388.888888888889,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 5388.888888888889,
+      "kind": "scores",
+      "launch": 169,
+      "replay_key": "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2050.9444444444443,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 2050.9444444444443,
+      "kind": "merge",
+      "launch": 170,
+      "replay_key": "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 183,
+      "replay_key": "9136fed38f010d21a5bdb7296d77fcb6b3aadc4b3cddc13fd3583ba737ed02bd"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 197,
+      "replay_key": "9bc20a74cae556649c576bfe653eeaae03239fa59abcb5593619ed054f910bd1"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 211,
+      "replay_key": "a59c8e5c6dd742084dce9daaf4c667a780a7229acf848f3bdfe6d42b6fa219cb"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1075.2222222222222,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1075.2222222222222,
+      "kind": "queries",
+      "launch": 226,
+      "replay_key": "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1190.9722222222224,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1190.9722222222224,
+      "kind": "keys",
+      "launch": 227,
+      "replay_key": "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 5388.888888888889,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 5388.888888888889,
+      "kind": "scores",
+      "launch": 228,
+      "replay_key": "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2050.9444444444443,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 2050.9444444444443,
+      "kind": "merge",
+      "launch": 229,
+      "replay_key": "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 242,
+      "replay_key": "54c1d363eadbb91c0b54af31d754121da9f260a422f0c0c8e278ec0a135f9374"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 256,
+      "replay_key": "cd1cc699219a4e0e6767e65fc378f39c7fe02d29bce5530385009d5601f3b7be"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 270,
+      "replay_key": "1397aa8a936ab870aa63e8d9fe753bbd5fea8c5ce5deca9f107e8b0f233e632a"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1075.2222222222222,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1075.2222222222222,
+      "kind": "queries",
+      "launch": 285,
+      "replay_key": "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1190.9722222222224,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1190.9722222222224,
+      "kind": "keys",
+      "launch": 286,
+      "replay_key": "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 5388.888888888889,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 5388.888888888889,
+      "kind": "scores",
+      "launch": 287,
+      "replay_key": "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2050.9444444444443,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 2050.9444444444443,
+      "kind": "merge",
+      "launch": 288,
+      "replay_key": "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 301,
+      "replay_key": "0f608b2f49cfdc24f11bc4a84167759957db725e949f47bb38b2d8dd91cf7e26"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 315,
+      "replay_key": "536845197909285d03cd3cb87eb15663d917bf9060ff288a3feccfbe8d6de815"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": "unscheduled_recipe",
+      "diagnostic_phase_replay_ns": null,
+      "historical_holdback": "missing_device_control_bytes",
+      "historical_phase_replay_ns": null,
+      "kind": "gdn",
+      "launch": 329,
+      "replay_key": "aa6fd3e6acc8aad41bc4aa0b3e4d95aeecf25519d3b1be92e30bb4c69b1fa71f"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1075.2222222222222,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1075.2222222222222,
+      "kind": "queries",
+      "launch": 344,
+      "replay_key": "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 1190.9722222222224,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 1190.9722222222224,
+      "kind": "keys",
+      "launch": 345,
+      "replay_key": "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 5388.888888888889,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 5388.888888888889,
+      "kind": "scores",
+      "launch": 346,
+      "replay_key": "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2"
+    },
+    {
+      "accepted_capture_before_ns": null,
+      "diagnostic_holdback": null,
+      "diagnostic_phase_replay_ns": 2050.9444444444443,
+      "historical_holdback": null,
+      "historical_phase_replay_ns": 2050.9444444444443,
+      "kind": "merge",
+      "launch": 347,
+      "replay_key": "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078"
+    }
+  ],
+  "source_hashes": {
+    "1-diagnostic/capture.json": "92310287985599078cd6cec0d45be062c2ac554b4b59d24718dad3f14c38e615",
+    "1-diagnostic/target.json": "62f95c1745cc16bcf999d77708de31da29a22bc561bb7f95fb9a9dbb37fb8962",
+    "2-diagnostic/capture.json": "063bb034dac83be6ce04d01bf23465a58eee212d7288b76c5cf4fc31042a0875",
+    "2-diagnostic/target.json": "af33c8d50b91b171a86ee59e8f853cbe012bbe49313c11f932392280280326b0",
+    "3-diagnostic/capture.json": "664262deb257215291bfda57b6e01829dd6d590fe65ecf1542520db8fcec82c8",
+    "3-diagnostic/target.json": "a0565ec6ace9661921256a0603e9946cdc85d9c8855a086141c87d449cbd1b21",
+    "accepted/kernels.json": "45f529df1160446bb14c55c7a806b9ca2e08da021445c42fb6e59ea8d98d360d",
+    "clean/raw/capture.json": "dea14f3935f96822efeff28b0deb2c461bef4e130f018ebce2155e0e6f542c44"
+  }
+}

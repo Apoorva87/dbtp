@@ -1,0 +1,309 @@
+{
+  "count_run": {
+    "argv": [
+      "./workloads/bin/w1_scalar"
+    ],
+    "binary_sha256": "7f5f9fc1f282d48e3b31dd6763f2942f1e63c5d357ca5b0bd3c10fc97e1c86f9",
+    "collector_argv": [
+      "./dynamorio/build/release/bin64/drrun",
+      "-disable_traces",
+      "-max_elide_jmp",
+      "0",
+      "-max_elide_call",
+      "0",
+      "-c",
+      "./dynamorio/build/dbtprof-count/libdbtprof.dylib",
+      "-out",
+      "./framework/build/runs/w1_scalar/dynamorio/20261129T064330.200691Z/raw/legacy.csv",
+      "-count",
+      "./framework/build/runs/w1_scalar/dynamorio/20261129T064330.200691Z/raw/blocks.json",
+      "--",
+      "./workloads/bin/w1_scalar"
+    ],
+    "collector_sha256": "01970a8d3f73959c11f71fdf6278d7be3925a6ad6699e9a1a53f558f2d1c5be3",
+    "cwd": "./workloads",
+    "environment": {
+      "LANG": "C",
+      "LC_ALL": "C",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYTHONHASHSEED": "0",
+      "TZ": "UTC"
+    },
+    "id": "20261129T064330.200691Z",
+    "input_sha256s": {},
+    "spec_sha256": "f312e833cdfca2f6289beb67cb944f4b448f279bd9a2d324bf2748a5eb957346",
+    "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+    "tool": "dynamorio",
+    "workload": "w1_scalar",
+    "workload_modules": []
+  },
+  "runs": [
+    {
+      "folder": "build/review/cpu-runtime/w1-1",
+      "hashes": {
+        "stdout.txt": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "samples.xml": "95c2fce95b012f7869a0b78d13dc16e206f0259303ca5c40360ddc877aed2606",
+        "profile.xml": "2183febaa78b96048748fa23df116d0f8594d7d1f00e6ebaa55a3958aa9376a7",
+        "identity.json": "dc010d278ddc748d63b97d8c46c8b4622cbc1628557abc38337f17d0add6df49"
+      },
+      "identity": {
+        "binary_sha256": "7f5f9fc1f282d48e3b31dd6763f2942f1e63c5d357ca5b0bd3c10fc97e1c86f9",
+        "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "argv": [
+          "./workloads/bin/w1_scalar"
+        ],
+        "cwd": "./workloads",
+        "environment": {
+          "LANG": "C",
+          "LC_ALL": "C",
+          "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+          "PYTHONDONTWRITEBYTECODE": "1",
+          "PYTHONHASHSEED": "0",
+          "TZ": "UTC"
+        }
+      },
+      "rows": [
+        {
+          "run": "1",
+          "pid": 96091,
+          "tid": 60090412,
+          "time_ns": 710951166,
+          "pc": 6690027096,
+          "load": 6690021376,
+          "offset": 5720,
+          "uuid": "9fe7c84d-0c2b-363f-bee5-6fd76d67a227",
+          "weight_ns": 1000000,
+          "candidates": [],
+          "block": null,
+          "reason": "no canonical instruction at offset"
+        },
+        {
+          "run": "1",
+          "pid": 96091,
+          "tid": 60090412,
+          "time_ns": 711950833,
+          "pc": 4376823068,
+          "load": 4376821760,
+          "offset": 1308,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+508+fc5f8180"
+          ],
+          "block": "m4+508+fc5f8180",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96091,
+          "tid": 60090412,
+          "time_ns": 712950583,
+          "pc": 4376823068,
+          "load": 4376821760,
+          "offset": 1308,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+508+fc5f8180"
+          ],
+          "block": "m4+508+fc5f8180",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96091,
+          "tid": 60090412,
+          "time_ns": 713950708,
+          "pc": 4376822956,
+          "load": 4376821760,
+          "offset": 1196,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+49c+fc408401"
+          ],
+          "block": "m4+49c+fc408401",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96091,
+          "tid": 60090412,
+          "time_ns": 714950750,
+          "pc": 4376823068,
+          "load": 4376821760,
+          "offset": 1308,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+508+fc5f8180"
+          ],
+          "block": "m4+508+fc5f8180",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96091,
+          "tid": 60090412,
+          "time_ns": 715950750,
+          "pc": 4376822896,
+          "load": 4376821760,
+          "offset": 1136,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+470+fc408401"
+          ],
+          "block": "m4+470+fc408401",
+          "reason": null
+        }
+      ],
+      "excluded": {
+        "Blocked / Stackshot": 2
+      }
+    },
+    {
+      "folder": "build/review/cpu-runtime/w1-2",
+      "hashes": {
+        "stdout.txt": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "samples.xml": "d19589b17bca211589c67b3207fa78b316a353457ec2fbdce9dea34640f1c2bd",
+        "profile.xml": "8baa1e32f5edda1536e323046fc1c50d15cdf2f4f3c2282be29ec817dfc2d267",
+        "identity.json": "dc010d278ddc748d63b97d8c46c8b4622cbc1628557abc38337f17d0add6df49"
+      },
+      "identity": {
+        "binary_sha256": "7f5f9fc1f282d48e3b31dd6763f2942f1e63c5d357ca5b0bd3c10fc97e1c86f9",
+        "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "argv": [
+          "./workloads/bin/w1_scalar"
+        ],
+        "cwd": "./workloads",
+        "environment": {
+          "LANG": "C",
+          "LC_ALL": "C",
+          "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+          "PYTHONDONTWRITEBYTECODE": "1",
+          "PYTHONHASHSEED": "0",
+          "TZ": "UTC"
+        }
+      },
+      "rows": [
+        {
+          "run": "1",
+          "pid": 96114,
+          "tid": 60091456,
+          "time_ns": 615587625,
+          "pc": 6686303672,
+          "load": 6686298112,
+          "offset": 5560,
+          "uuid": "b50f5a1a-be81-3068-92e1-3554f2be478a",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m1+15b8+d65f03c0"
+          ],
+          "block": "m1+15b8+d65f03c0",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96114,
+          "tid": 60091456,
+          "time_ns": 616589125,
+          "pc": 4337386608,
+          "load": 4337385472,
+          "offset": 1136,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+470+fc408401"
+          ],
+          "block": "m4+470+fc408401",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96114,
+          "tid": 60091456,
+          "time_ns": 617588375,
+          "pc": 4337386608,
+          "load": 4337385472,
+          "offset": 1136,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+470+fc408401"
+          ],
+          "block": "m4+470+fc408401",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96114,
+          "tid": 60091456,
+          "time_ns": 618586958,
+          "pc": 4337386608,
+          "load": 4337385472,
+          "offset": 1136,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+470+fc408401"
+          ],
+          "block": "m4+470+fc408401",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96114,
+          "tid": 60091456,
+          "time_ns": 619586833,
+          "pc": 4337386668,
+          "load": 4337385472,
+          "offset": 1196,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+49c+fc408401"
+          ],
+          "block": "m4+49c+fc408401",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96114,
+          "tid": 60091456,
+          "time_ns": 620586916,
+          "pc": 4337386668,
+          "load": 4337385472,
+          "offset": 1196,
+          "uuid": "00c71220-cdcc-372c-a172-86951b566d6c",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+49c+fc408401"
+          ],
+          "block": "m4+49c+fc408401",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96114,
+          "tid": 60091456,
+          "time_ns": 621587166,
+          "pc": 6688353016,
+          "load": 6688157696,
+          "offset": 195320,
+          "uuid": "8a4825b5-e480-3a53-b35b-b90dcb34ee46",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m5+2faf8+a9007edf"
+          ],
+          "block": "m5+2faf8+a9007edf",
+          "reason": null
+        }
+      ],
+      "excluded": {
+        "Blocked / Stackshot": 2
+      }
+    }
+  ]
+}

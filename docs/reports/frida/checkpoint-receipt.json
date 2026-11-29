@@ -1,0 +1,18 @@
+{
+  "adapter_execution_s": 1.1876099999062717,
+  "approved_labels": [
+    "w1",
+    "w2"
+  ],
+  "checkpoint_elapsed_s": 1.4128469999413937,
+  "completed": [
+    "w1",
+    "w2"
+  ],
+  "limit_s": 299,
+  "reason": null,
+  "started": [
+    "w1",
+    "w2"
+  ]
+}

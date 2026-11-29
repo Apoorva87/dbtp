@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Metal shader · dbtp</title>
+<style>
+:root { color-scheme:light dark }
+body { margin:24px; font-family:system-ui }
+pre { overflow:auto }
+pre span { display:block }
+span:target { background:Highlight; color:HighlightText }
+a { color:inherit }
+</style>
+<h1>Metal shader</h1><p>Captured TensorFold shader. <a href="third-party.txt">Upstream version and notices</a> · <a href="tensorfold-license.txt">Apache 2.0 license</a> · <a href="tensorfold-mit.txt">MIT notice for earlier code</a>.</p><p>Verified SHA-256 <code>2078accf98d52c82673704b6db796e14819aabdd9726c75fc65293ed536f4776</code></p>
+<pre><span id="L1"><a href="#L1">   1</a>  // Qwen&#x27;s embedding, head normalization, text RoPE and gated attention layouts.</span>
+<span id="L2"><a href="#L2">   2</a>  #include &lt;metal_stdlib&gt;</span>
+<span id="L3"><a href="#L3">   3</a>  using namespace metal;</span>
+<span id="L4"><a href="#L4">   4</a>  </span>
+<span id="L5"><a href="#L5">   5</a>  kernel void qwen35_embed(const device uint* ids [[buffer(0)]],</span>
+<span id="L6"><a href="#L6">   6</a>                           const device uchar* weight [[buffer(1)]],</span>
+<span id="L7"><a href="#L7">   7</a>                           const device bfloat* scales [[buffer(2)]],</span>
+<span id="L8"><a href="#L8">   8</a>                           const device bfloat* biases [[buffer(3)]],</span>
+<span id="L9"><a href="#L9">   9</a>                           device bfloat* out [[buffer(4)]],</span>
+<span id="L10"><a href="#L10">  10</a>                           uint2 pos [[thread_position_in_grid]]) {</span>
+<span id="L11"><a href="#L11">  11</a>    const uint b = pos.x, r = pos.y;</span>
+<span id="L12"><a href="#L12">  12</a>    const size_t id = ids[r];</span>
+<span id="L13"><a href="#L13">  13</a>    const uchar v = weight[id * 1024 + b];</span>
+<span id="L14"><a href="#L14">  14</a>    const size_t g = id * 32 + (2 * b) / 64;</span>
+<span id="L15"><a href="#L15">  15</a>    const float s = float(scales[g]), z = float(biases[g]);</span>
+<span id="L16"><a href="#L16">  16</a>    out[size_t(r) * 2048 + 2 * b] = bfloat(s * float(v &amp; 15) + z);</span>
+<span id="L17"><a href="#L17">  17</a>    out[size_t(r) * 2048 + 2 * b + 1] = bfloat(s * float(v &gt;&gt; 4) + z);</span>
+<span id="L18"><a href="#L18">  18</a>  }</span>
+<span id="L19"><a href="#L19">  19</a>  </span>
+<span id="L20"><a href="#L20">  20</a>  kernel void qwen35_head_norm(const device bfloat* x [[buffer(0)]],</span>
+<span id="L21"><a href="#L21">  21</a>                               const device bfloat* weight [[buffer(1)]],</span>
+<span id="L22"><a href="#L22">  22</a>                               device bfloat* out [[buffer(2)]],</span>
+<span id="L23"><a href="#L23">  23</a>                               constant uint4&amp; dims [[buffer(3)]],</span>
+<span id="L24"><a href="#L24">  24</a>                               uint row [[threadgroup_position_in_grid]],</span>
+<span id="L25"><a href="#L25">  25</a>                               uint t [[thread_position_in_threadgroup]],</span>
+<span id="L26"><a href="#L26">  26</a>                               uint lane [[thread_index_in_simdgroup]],</span>
+<span id="L27"><a href="#L27">  27</a>                               uint sg [[simdgroup_index_in_threadgroup]]) {</span>
+<span id="L28"><a href="#L28">  28</a>    threadgroup float sums[2], inv;</span>
+<span id="L29"><a href="#L29">  29</a>    const uint head = row % dims.y, m = row / dims.y;</span>
+<span id="L30"><a href="#L30">  30</a>    const size_t base = size_t(m) * dims.z + head * dims.w;</span>
+<span id="L31"><a href="#L31">  31</a>    float v[4], acc = 0.0f;</span>
+<span id="L32"><a href="#L32">  32</a>    for (int i = 0; i &lt; 4; i++) {</span>
+<span id="L33"><a href="#L33">  33</a>      v[i] = float(x[base + 4 * t + i]);</span>
+<span id="L34"><a href="#L34">  34</a>      acc += v[i] * v[i];</span>
+<span id="L35"><a href="#L35">  35</a>    }</span>
+<span id="L36"><a href="#L36">  36</a>    acc = simd_sum(acc);</span>
+<span id="L37"><a href="#L37">  37</a>    if (lane == 0) sums[sg] = acc;</span>
+<span id="L38"><a href="#L38">  38</a>    threadgroup_barrier(mem_flags::mem_threadgroup);</span>
+<span id="L39"><a href="#L39">  39</a>    if (t == 0) inv = metal::precise::rsqrt((sums[0] + sums[1]) / 256.0f + 1e-6f);</span>
+<span id="L40"><a href="#L40">  40</a>    threadgroup_barrier(mem_flags::mem_threadgroup);</span>
+<span id="L41"><a href="#L41">  41</a>    for (int i = 0; i &lt; 4; i++) {</span>
+<span id="L42"><a href="#L42">  42</a>      const uint d = 4 * t + i;</span>
+<span id="L43"><a href="#L43">  43</a>      out[(size_t(m) * dims.y + head) * 256 + d] = bfloat(float(weight[d]) * (v[i] * inv));</span>
+<span id="L44"><a href="#L44">  44</a>    }</span>
+<span id="L45"><a href="#L45">  45</a>  }</span>
+<span id="L46"><a href="#L46">  46</a>  </span>
+<span id="L47"><a href="#L47">  47</a>  inline bfloat qwen35_rotate(const device bfloat* x, uint d, uint position) {</span>
+<span id="L48"><a href="#L48">  48</a>    if (d &gt;= 64) return x[d];</span>
+<span id="L49"><a href="#L49">  49</a>    const uint i = d % 32;</span>
+<span id="L50"><a href="#L50">  50</a>    const float angle = float(position) * metal::pow(10000000.0f, -float(i) / 32.0f);</span>
+<span id="L51"><a href="#L51">  51</a>    const float cs = metal::cos(angle), sn = metal::sin(angle);</span>
+<span id="L52"><a href="#L52">  52</a>    const float a = float(x[i]), b = float(x[i + 32]);</span>
+<span id="L53"><a href="#L53">  53</a>    return bfloat(d &lt; 32 ? a * cs - b * sn : b * cs + a * sn);</span>
+<span id="L54"><a href="#L54">  54</a>  }</span>
+<span id="L55"><a href="#L55">  55</a>  </span>
+<span id="L56"><a href="#L56">  56</a>  kernel void qwen35_queries(const device bfloat* x [[buffer(0)]],</span>
+<span id="L57"><a href="#L57">  57</a>                             device bfloat* out [[buffer(1)]],</span>
+<span id="L58"><a href="#L58">  58</a>                             constant uint4&amp; dims [[buffer(2)]],</span>
+<span id="L59"><a href="#L59">  59</a>                             uint3 p [[thread_position_in_grid]]) {</span>
+<span id="L60"><a href="#L60">  60</a>    const uint d = p.x, h = p.y, r = p.z;</span>
+<span id="L61"><a href="#L61">  61</a>    const uint m = dims.z + r;</span>
+<span id="L62"><a href="#L62">  62</a>    out[(size_t(h) * dims.y + m) * 256 + d] = qwen35_rotate(x + (size_t(m) * 8 + h) * 256, d, dims.x + r);</span>
+<span id="L63"><a href="#L63">  63</a>  }</span>
+<span id="L64"><a href="#L64">  64</a>  </span>
+<span id="L65"><a href="#L65">  65</a>  kernel void qwen35_keys(const device bfloat* k [[buffer(0)]],</span>
+<span id="L66"><a href="#L66">  66</a>                          const device bfloat* v [[buffer(1)]],</span>
+<span id="L67"><a href="#L67">  67</a>                          device bfloat* keys [[buffer(2)]],</span>
+<span id="L68"><a href="#L68">  68</a>                          device bfloat* values [[buffer(3)]],</span>
+<span id="L69"><a href="#L69">  69</a>                          constant uint4&amp; dims [[buffer(4)]],</span>
+<span id="L70"><a href="#L70">  70</a>                          uint3 p [[thread_position_in_grid]]) {</span>
+<span id="L71"><a href="#L71">  71</a>    const uint d = p.x, h = p.y, r = p.z;</span>
+<span id="L72"><a href="#L72">  72</a>    const uint m = dims.z + r;</span>
+<span id="L73"><a href="#L73">  73</a>    const size_t dst = (size_t(h) * dims.y + dims.x + r) * 256 + d;</span>
+<span id="L74"><a href="#L74">  74</a>    keys[dst] = qwen35_rotate(k + (size_t(m) * 2 + h) * 256, d, dims.x + r);</span>
+<span id="L75"><a href="#L75">  75</a>    values[dst] = v[(size_t(m) * 2 + h) * 256 + d];</span>
+<span id="L76"><a href="#L76">  76</a>  }</span>
+<span id="L77"><a href="#L77">  77</a>  </span>
+<span id="L78"><a href="#L78">  78</a>  kernel void qwen35_attention_gate(const device bfloat* x [[buffer(0)]],</span>
+<span id="L79"><a href="#L79">  79</a>                                    const device bfloat* q [[buffer(1)]],</span>
+<span id="L80"><a href="#L80">  80</a>                                    device bfloat* out [[buffer(2)]],</span>
+<span id="L81"><a href="#L81">  81</a>                                    uint2 p [[thread_position_in_grid]]) {</span>
+<span id="L82"><a href="#L82">  82</a>    const uint d = p.x, r = p.y, head = d / 256;</span>
+<span id="L83"><a href="#L83">  83</a>    const float gate = float(q[size_t(r) * 4096 + head * 512 + 256 + d % 256]);</span>
+<span id="L84"><a href="#L84">  84</a>    const bfloat s = bfloat(1.0f / (1.0f + metal::exp(-gate)));</span>
+<span id="L85"><a href="#L85">  85</a>    out[size_t(r) * 2048 + d] = bfloat(float(x[size_t(r) * 2048 + d]) * float(s));</span>
+<span id="L86"><a href="#L86">  86</a>  }</span></pre>
+</html>

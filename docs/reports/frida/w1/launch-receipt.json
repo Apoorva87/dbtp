@@ -1,0 +1,99 @@
+{
+  "adapter_environment_overrides": {
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "aggregate_elapsed_s": 0.8428651669528335,
+  "argv": [
+    "./framework/bin/dbtp",
+    "run",
+    "w1_scalar",
+    "--tool",
+    "frida",
+    "--mode",
+    "count"
+  ],
+  "collector_sha256": "f2b57dcb3aa0462e4421fba2c56d78c5b7aa6d110cb823e78f439cb26c227906",
+  "cwd": ".",
+  "elapsed_s": 0.8382987498771399,
+  "exit_code": 0,
+  "expected_identity": {
+    "argv": [
+      "./workloads/bin/w1_scalar"
+    ],
+    "binary_sha256": "7f5f9fc1f282d48e3b31dd6763f2942f1e63c5d357ca5b0bd3c10fc97e1c86f9",
+    "collector_argv": [
+      "./dynamorio/build/release/bin64/drrun",
+      "-disable_traces",
+      "-max_elide_jmp",
+      "0",
+      "-max_elide_call",
+      "0",
+      "-c",
+      "./dynamorio/build/dbtprof-count/libdbtprof.dylib",
+      "-out",
+      "./framework/build/runs/w1_scalar/dynamorio/20261129T064330.200691Z/raw/legacy.csv",
+      "-count",
+      "./framework/build/runs/w1_scalar/dynamorio/20261129T064330.200691Z/raw/blocks.json",
+      "--",
+      "./workloads/bin/w1_scalar"
+    ],
+    "collector_sha256": "01970a8d3f73959c11f71fdf6278d7be3925a6ad6699e9a1a53f558f2d1c5be3",
+    "cwd": "./workloads",
+    "environment": {
+      "LANG": "C",
+      "LC_ALL": "C",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYTHONHASHSEED": "0",
+      "TZ": "UTC"
+    },
+    "id": "20261129T064330.200691Z",
+    "input_sha256s": {},
+    "spec_sha256": "f312e833cdfca2f6289beb67cb944f4b448f279bd9a2d324bf2748a5eb957346",
+    "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+    "tool": "dynamorio",
+    "workload": "w1_scalar",
+    "workload_modules": []
+  },
+  "instrumented_workload_command": {
+    "argv": [
+      "./workloads/bin/w1_scalar"
+    ],
+    "cwd": "./workloads",
+    "environment": {
+      "DYLD_INSERT_LIBRARIES": "./framework/build/frida-count-image-validation/fprof_count.dylib",
+      "FPROF_COUNTS_JSON": "./framework/build/runs/w1_scalar/frida/20261129T082139.304665Z/raw/blocks.json",
+      "FPROF_MODE": "count",
+      "LANG": "C",
+      "LC_ALL": "C",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYTHONHASHSEED": "0",
+      "TZ": "UTC"
+    }
+  },
+  "label": "w1",
+  "native_workload_command": {
+    "argv": [
+      "./workloads/bin/w1_scalar"
+    ],
+    "cwd": "./workloads",
+    "environment": {
+      "LANG": "C",
+      "LC_ALL": "C",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYTHONHASHSEED": "0",
+      "TZ": "UTC"
+    }
+  },
+  "new_run_paths": [
+    "./framework/build/runs/w1_scalar/frida/20261129T082139.304665Z"
+  ],
+  "remaining_s": 298.99978662491776,
+  "stdout_sha256s": {
+    "counted": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+    "native": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619"
+  },
+  "timed_out": false
+}

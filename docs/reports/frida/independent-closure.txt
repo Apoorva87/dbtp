@@ -1,0 +1,3 @@
+w1: 192 exact instruction rows, 60,375,037 dynamic instructions, 45 shared block boundaries, 0 DynamoRIO-only and 0 Frida-only boundaries, 0 shared-block count differences
+w2: 278 exact instruction rows, 14,632,429 dynamic instructions, 55 shared block boundaries, 0 DynamoRIO-only and 0 Frida-only boundaries, 0 shared-block count differences
+Aggregate adapter execution with native references: 1.187610000 s

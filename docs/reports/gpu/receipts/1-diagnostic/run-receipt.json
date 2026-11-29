@@ -1,0 +1,15 @@
+{
+  "arm": "diagnostic",
+  "block": 1,
+  "capture_bytes": 64103525,
+  "capture_sha256": "92310287985599078cd6cec0d45be062c2ac554b4b59d24718dad3f14c38e615",
+  "command_buffer": 46,
+  "control_snapshots": 18,
+  "run_id": "c4d24da02a9e4a2ca6ec958f90ce8bff",
+  "server_run_elapsed_s": 2.5185210830532014,
+  "target_gpu_elapsed_s": 0.0060877499636262655,
+  "tokens_match": true,
+  "tokens_per_second": 120.77694265375852,
+  "total_buffers": 93,
+  "total_dispatches": 33261
+}

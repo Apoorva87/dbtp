@@ -1,0 +1,16 @@
+{
+  "binary_sha256": "7f5f9fc1f282d48e3b31dd6763f2942f1e63c5d357ca5b0bd3c10fc97e1c86f9",
+  "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+  "argv": [
+    "./workloads/bin/w1_scalar"
+  ],
+  "cwd": "./workloads",
+  "environment": {
+    "LANG": "C",
+    "LC_ALL": "C",
+    "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTHONHASHSEED": "0",
+    "TZ": "UTC"
+  }
+}

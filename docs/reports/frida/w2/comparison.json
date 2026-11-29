@@ -1,0 +1,6920 @@
+{
+  "block_boundaries": {
+    "dynamorio": [
+      {
+        "encoding_sha256": "b197d12e99dea81ba7b93e4d2470969925d9f69093f796c7bffd512c1bf3266e",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "7100045f",
+            "offset": 1200
+          },
+          {
+            "encoding": "540000eb",
+            "offset": 1204
+          }
+        ],
+        "offset": 1200,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "d63fbfb44265d1268a262c97d65f15282375784fc38d9a944e1161f462b0c62a",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "2a0203e8",
+            "offset": 1208
+          },
+          {
+            "encoding": "71001c5f",
+            "offset": 1212
+          },
+          {
+            "encoding": "540000c8",
+            "offset": 1216
+          }
+        ],
+        "offset": 1208,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "ece96dfe5384e8157792ca71ad81b7d43c0690b8ccf551eb513ec4e15c37ce06",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "927d6d09",
+            "offset": 1240
+          },
+          {
+            "encoding": "9100802a",
+            "offset": 1244
+          },
+          {
+            "encoding": "9100800b",
+            "offset": 1248
+          },
+          {
+            "encoding": "6f00e400",
+            "offset": 1252
+          },
+          {
+            "encoding": "aa0903ec",
+            "offset": 1256
+          },
+          {
+            "encoding": "6f00e401",
+            "offset": 1260
+          },
+          {
+            "encoding": "6f00e402",
+            "offset": 1264
+          },
+          {
+            "encoding": "6f00e403",
+            "offset": 1268
+          },
+          {
+            "encoding": "ad7f1564",
+            "offset": 1272
+          },
+          {
+            "encoding": "acc21d66",
+            "offset": 1276
+          },
+          {
+            "encoding": "ad7f4550",
+            "offset": 1280
+          },
+          {
+            "encoding": "acc24d52",
+            "offset": 1284
+          },
+          {
+            "encoding": "4e64ce00",
+            "offset": 1288
+          },
+          {
+            "encoding": "4e65ce21",
+            "offset": 1292
+          },
+          {
+            "encoding": "4e66ce42",
+            "offset": 1296
+          },
+          {
+            "encoding": "4e67ce63",
+            "offset": 1300
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1304
+          },
+          {
+            "encoding": "54fffee1",
+            "offset": 1308
+          }
+        ],
+        "offset": 1240,
+        "size": 72
+      },
+      {
+        "encoding_sha256": "8b77d0dac43c45e46c385aa69141096267a4c8a44497c830e93ed7815883e55d",
+        "executions": 511000,
+        "instructions": [
+          {
+            "encoding": "ad7f1564",
+            "offset": 1272
+          },
+          {
+            "encoding": "acc21d66",
+            "offset": 1276
+          },
+          {
+            "encoding": "ad7f4550",
+            "offset": 1280
+          },
+          {
+            "encoding": "acc24d52",
+            "offset": 1284
+          },
+          {
+            "encoding": "4e64ce00",
+            "offset": 1288
+          },
+          {
+            "encoding": "4e65ce21",
+            "offset": 1292
+          },
+          {
+            "encoding": "4e66ce42",
+            "offset": 1296
+          },
+          {
+            "encoding": "4e67ce63",
+            "offset": 1300
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1304
+          },
+          {
+            "encoding": "54fffee1",
+            "offset": 1308
+          }
+        ],
+        "offset": 1272,
+        "size": 40
+      },
+      {
+        "encoding_sha256": "80a359b1382dfe6710f91f0235808c75176adfbbd7c83a3f01bc40eafc256999",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "4e60d420",
+            "offset": 1312
+          },
+          {
+            "encoding": "4e62d461",
+            "offset": 1316
+          },
+          {
+            "encoding": "4e60d420",
+            "offset": 1320
+          },
+          {
+            "encoding": "7e70d800",
+            "offset": 1324
+          },
+          {
+            "encoding": "eb08013f",
+            "offset": 1328
+          },
+          {
+            "encoding": "54000140",
+            "offset": 1332
+          }
+        ],
+        "offset": 1312,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d65f03c0",
+            "offset": 1372
+          }
+        ],
+        "offset": 1372,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "e62bcc8c3b0b5b8559159d1348a1abd64adebe67b31c4363c102d74a2e815c60",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "7100045f",
+            "offset": 1376
+          },
+          {
+            "encoding": "5400050b",
+            "offset": 1380
+          }
+        ],
+        "offset": 1376,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "df547fc49afd73aa637fd6944ed476dc41c21e089f39650ceac5fa7489a389c9",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "2a0203e8",
+            "offset": 1384
+          },
+          {
+            "encoding": "71001c5f",
+            "offset": 1388
+          },
+          {
+            "encoding": "54000349",
+            "offset": 1392
+          }
+        ],
+        "offset": 1384,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "f5732ddb860315a25fadcd76ee728397fee7192b36cbad02825daa8e37e02faa",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d37df109",
+            "offset": 1396
+          },
+          {
+            "encoding": "8b09002a",
+            "offset": 1400
+          },
+          {
+            "encoding": "8b090009",
+            "offset": 1404
+          },
+          {
+            "encoding": "eb01013f",
+            "offset": 1408
+          },
+          {
+            "encoding": "fa408140",
+            "offset": 1412
+          },
+          {
+            "encoding": "54000288",
+            "offset": 1416
+          }
+        ],
+        "offset": 1396,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "383bb1f773ce6b3215adf6c3e9003c54adf5c500fcc94f1b09add267dbc96fbb",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "927d6d09",
+            "offset": 1420
+          },
+          {
+            "encoding": "9100802a",
+            "offset": 1424
+          },
+          {
+            "encoding": "9100800b",
+            "offset": 1428
+          },
+          {
+            "encoding": "aa0903ec",
+            "offset": 1432
+          },
+          {
+            "encoding": "ad7f0961",
+            "offset": 1436
+          },
+          {
+            "encoding": "acc21163",
+            "offset": 1440
+          },
+          {
+            "encoding": "ad7f1945",
+            "offset": 1444
+          },
+          {
+            "encoding": "ad404147",
+            "offset": 1448
+          },
+          {
+            "encoding": "4fc01025",
+            "offset": 1452
+          },
+          {
+            "encoding": "4fc01046",
+            "offset": 1456
+          },
+          {
+            "encoding": "4fc01067",
+            "offset": 1460
+          },
+          {
+            "encoding": "4fc01090",
+            "offset": 1464
+          },
+          {
+            "encoding": "ad3f1945",
+            "offset": 1468
+          },
+          {
+            "encoding": "ac824147",
+            "offset": 1472
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1476
+          },
+          {
+            "encoding": "54fffea1",
+            "offset": 1480
+          }
+        ],
+        "offset": 1420,
+        "size": 64
+      },
+      {
+        "encoding_sha256": "a73c4c6d10d9a26f2a0810f70ef38604d936f4f94e77a4cebd5af2997e98fcca",
+        "executions": 511000,
+        "instructions": [
+          {
+            "encoding": "ad7f0961",
+            "offset": 1436
+          },
+          {
+            "encoding": "acc21163",
+            "offset": 1440
+          },
+          {
+            "encoding": "ad7f1945",
+            "offset": 1444
+          },
+          {
+            "encoding": "ad404147",
+            "offset": 1448
+          },
+          {
+            "encoding": "4fc01025",
+            "offset": 1452
+          },
+          {
+            "encoding": "4fc01046",
+            "offset": 1456
+          },
+          {
+            "encoding": "4fc01067",
+            "offset": 1460
+          },
+          {
+            "encoding": "4fc01090",
+            "offset": 1464
+          },
+          {
+            "encoding": "ad3f1945",
+            "offset": 1468
+          },
+          {
+            "encoding": "ac824147",
+            "offset": 1472
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1476
+          },
+          {
+            "encoding": "54fffea1",
+            "offset": 1480
+          }
+        ],
+        "offset": 1436,
+        "size": 48
+      },
+      {
+        "encoding_sha256": "95c1e2f67e7b0758eeefeccc81823a04592f6e28d3504cfd09e5df895eeb4d48",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "eb08013f",
+            "offset": 1484
+          },
+          {
+            "encoding": "54000061",
+            "offset": 1488
+          }
+        ],
+        "offset": 1484,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "bddfc279f9b18095058e69708e27e8b084ced44412e83441ef3b7efd8990a9eb",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "1400000c",
+            "offset": 1492
+          }
+        ],
+        "offset": 1492,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d65f03c0",
+            "offset": 1540
+          }
+        ],
+        "offset": 1540,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "42865d577715ebf234fb851e66d85001a6bbdc2ad3b5c49e2a2c6e3cead66f23",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "7100045f",
+            "offset": 1544
+          },
+          {
+            "encoding": "5400038b",
+            "offset": 1548
+          }
+        ],
+        "offset": 1544,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "a69952fb74f206499df74b888cda5fbfb6fa7ba5cb70798626571c9e796fb1d0",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d2800009",
+            "offset": 1552
+          },
+          {
+            "encoding": "2a0203e8",
+            "offset": 1556
+          },
+          {
+            "encoding": "7100205f",
+            "offset": 1560
+          },
+          {
+            "encoding": "54000203",
+            "offset": 1564
+          }
+        ],
+        "offset": 1552,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "050a34175698ce5d7ef43891844d4114871012c4b018353a0d0e0e4512d77f8e",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "cb00002a",
+            "offset": 1568
+          },
+          {
+            "encoding": "f100fd5f",
+            "offset": 1572
+          },
+          {
+            "encoding": "540001a9",
+            "offset": 1576
+          }
+        ],
+        "offset": 1568,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "9ed3ac81d5a2d327e0bb07cb29a84a030fe1d93dbb484e8be5356567a3c6fa4b",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "927d6d09",
+            "offset": 1580
+          },
+          {
+            "encoding": "9100802a",
+            "offset": 1584
+          },
+          {
+            "encoding": "9100800b",
+            "offset": 1588
+          },
+          {
+            "encoding": "aa0903ec",
+            "offset": 1592
+          },
+          {
+            "encoding": "ad7f0560",
+            "offset": 1596
+          },
+          {
+            "encoding": "acc20d62",
+            "offset": 1600
+          },
+          {
+            "encoding": "ad3f0540",
+            "offset": 1604
+          },
+          {
+            "encoding": "ac820d42",
+            "offset": 1608
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1612
+          },
+          {
+            "encoding": "54ffff61",
+            "offset": 1616
+          }
+        ],
+        "offset": 1580,
+        "size": 40
+      },
+      {
+        "encoding_sha256": "8b06dc2ee9387f2fb8d5ed281d2bfcf9d011eda21c16b3136f7dc514e67169db",
+        "executions": 511000,
+        "instructions": [
+          {
+            "encoding": "ad7f0560",
+            "offset": 1596
+          },
+          {
+            "encoding": "acc20d62",
+            "offset": 1600
+          },
+          {
+            "encoding": "ad3f0540",
+            "offset": 1604
+          },
+          {
+            "encoding": "ac820d42",
+            "offset": 1608
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1612
+          },
+          {
+            "encoding": "54ffff61",
+            "offset": 1616
+          }
+        ],
+        "offset": 1596,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "5465f3ebba2d5eb1cc200399e30db1054f4e897392d3785d30370f001f85ef3e",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "eb08013f",
+            "offset": 1620
+          },
+          {
+            "encoding": "54000120",
+            "offset": 1624
+          }
+        ],
+        "offset": 1620,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d65f03c0",
+            "offset": 1660
+          }
+        ],
+        "offset": 1660,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "642d35e1c2735d4fca4b06d327f4348e1bd2fe619d2e0374e54b1830dfdcf566",
+        "executions": 10946,
+        "instructions": [
+          {
+            "encoding": "a9be4ff4",
+            "offset": 1664
+          },
+          {
+            "encoding": "a9017bfd",
+            "offset": 1668
+          },
+          {
+            "encoding": "910043fd",
+            "offset": 1672
+          },
+          {
+            "encoding": "7100081f",
+            "offset": 1676
+          },
+          {
+            "encoding": "540000ca",
+            "offset": 1680
+          }
+        ],
+        "offset": 1664,
+        "size": 20
+      },
+      {
+        "encoding_sha256": "35b8d2869a9a5d70240e4e60a82391bb74c66f0cb8ae2de622764a2ef983e771",
+        "executions": 4181,
+        "instructions": [
+          {
+            "encoding": "d2800013",
+            "offset": 1684
+          },
+          {
+            "encoding": "8b20c260",
+            "offset": 1688
+          },
+          {
+            "encoding": "a9417bfd",
+            "offset": 1692
+          },
+          {
+            "encoding": "a8c24ff4",
+            "offset": 1696
+          },
+          {
+            "encoding": "d65f03c0",
+            "offset": 1700
+          }
+        ],
+        "offset": 1684,
+        "size": 20
+      },
+      {
+        "encoding_sha256": "539c3c34a2aaedd08f6a42e032f01c0d2799f3251ee1ba7411490085b147b4df",
+        "executions": 6765,
+        "instructions": [
+          {
+            "encoding": "d2800013",
+            "offset": 1704
+          },
+          {
+            "encoding": "aa0003f4",
+            "offset": 1708
+          },
+          {
+            "encoding": "51000680",
+            "offset": 1712
+          },
+          {
+            "encoding": "97fffff3",
+            "offset": 1716
+          }
+        ],
+        "offset": 1704,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "80524afb31890bf9f790a7e690fc1f32c217a39918c8d947bbb6fce237702612",
+        "executions": 4180,
+        "instructions": [
+          {
+            "encoding": "51000680",
+            "offset": 1712
+          },
+          {
+            "encoding": "97fffff3",
+            "offset": 1716
+          }
+        ],
+        "offset": 1712,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "b942b3db2d7c7851f9278980bd090345ebe21a24e58e29b490ee2828f59b9bad",
+        "executions": 10945,
+        "instructions": [
+          {
+            "encoding": "aa0003e8",
+            "offset": 1720
+          },
+          {
+            "encoding": "51000a80",
+            "offset": 1724
+          },
+          {
+            "encoding": "8b130113",
+            "offset": 1728
+          },
+          {
+            "encoding": "7100129f",
+            "offset": 1732
+          },
+          {
+            "encoding": "aa0003f4",
+            "offset": 1736
+          },
+          {
+            "encoding": "54ffff22",
+            "offset": 1740
+          }
+        ],
+        "offset": 1720,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "90b47771dbadd75d235a7d9aec58dd3a40168c96b9b429f8bee8e19c1aa45047",
+        "executions": 6765,
+        "instructions": [
+          {
+            "encoding": "8b20c260",
+            "offset": 1744
+          },
+          {
+            "encoding": "a9417bfd",
+            "offset": 1748
+          },
+          {
+            "encoding": "a8c24ff4",
+            "offset": 1752
+          },
+          {
+            "encoding": "d65f03c0",
+            "offset": 1756
+          }
+        ],
+        "offset": 1744,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "b600016b1cf3b42bd0edca45817603066be2e40a41001dcb17d1b7344d957b14",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "d10203ff",
+            "offset": 1760
+          },
+          {
+            "encoding": "6d0323e9",
+            "offset": 1764
+          },
+          {
+            "encoding": "a9045ff8",
+            "offset": 1768
+          },
+          {
+            "encoding": "a90557f6",
+            "offset": 1772
+          },
+          {
+            "encoding": "a9064ff4",
+            "offset": 1776
+          },
+          {
+            "encoding": "a9077bfd",
+            "offset": 1780
+          },
+          {
+            "encoding": "9101c3fd",
+            "offset": 1784
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1788
+          },
+          {
+            "encoding": "940000a9",
+            "offset": 1792
+          }
+        ],
+        "offset": 1760,
+        "size": 36
+      },
+      {
+        "encoding_sha256": "bc1619494ef520853c56184544b486c9b55eeb253199dc1af765ffdeb33718f2",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f3",
+            "offset": 1796
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1800
+          },
+          {
+            "encoding": "940000a6",
+            "offset": 1804
+          }
+        ],
+        "offset": 1796,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "c8740a34159814eba6ca73cda717a6849068fccc15ac146268fd101f94540cb4",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f4",
+            "offset": 1808
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1812
+          },
+          {
+            "encoding": "940000a3",
+            "offset": 1816
+          }
+        ],
+        "offset": 1808,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "d1ea7d3ade27948a156e42ebe5b71c1dec320d4b3666f600d5babaa34f7448b1",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f5",
+            "offset": 1820
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1824
+          },
+          {
+            "encoding": "940000a0",
+            "offset": 1828
+          }
+        ],
+        "offset": 1820,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "ed205ed1851b9d7ff37604ee98ff056b2ce1dda59cec53002785f716b5817e9b",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f6",
+            "offset": 1832
+          },
+          {
+            "encoding": "cb130288",
+            "offset": 1836
+          },
+          {
+            "encoding": "f101011f",
+            "offset": 1840
+          },
+          {
+            "encoding": "540008e3",
+            "offset": 1844
+          }
+        ],
+        "offset": 1832,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "5e134f0ff9715262b02e272c1738e250e99809513cfa18a1ba792e256d0a49bb",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "cb1302a8",
+            "offset": 1848
+          },
+          {
+            "encoding": "f101011f",
+            "offset": 1852
+          },
+          {
+            "encoding": "54000883",
+            "offset": 1856
+          }
+        ],
+        "offset": 1848,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "6dce13a4a9a2fb36f96c74c5e04787056341a52277c4209978f12e5db0fe090f",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "cb1402a8",
+            "offset": 1860
+          },
+          {
+            "encoding": "f101011f",
+            "offset": 1864
+          },
+          {
+            "encoding": "54000823",
+            "offset": 1868
+          }
+        ],
+        "offset": 1860,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "7225ea635c9690b6172fcaff0c4dbe9a5050b8f7da4bf444911c6f76af6ad03d",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "910082a8",
+            "offset": 1872
+          },
+          {
+            "encoding": "91008289",
+            "offset": 1876
+          },
+          {
+            "encoding": "9000000a",
+            "offset": 1880
+          },
+          {
+            "encoding": "fd44e140",
+            "offset": 1884
+          },
+          {
+            "encoding": "9000000a",
+            "offset": 1888
+          },
+          {
+            "encoding": "3dc27541",
+            "offset": 1892
+          },
+          {
+            "encoding": "9100826a",
+            "offset": 1896
+          },
+          {
+            "encoding": "5282000b",
+            "offset": 1900
+          },
+          {
+            "encoding": "0f000442",
+            "offset": 1904
+          },
+          {
+            "encoding": "0f000483",
+            "offset": 1908
+          },
+          {
+            "encoding": "0f0004c4",
+            "offset": 1912
+          },
+          {
+            "encoding": "6f03f405",
+            "offset": 1916
+          },
+          {
+            "encoding": "0f000426",
+            "offset": 1920
+          },
+          {
+            "encoding": "0f000467",
+            "offset": 1924
+          },
+          {
+            "encoding": "0f0004b0",
+            "offset": 1928
+          },
+          {
+            "encoding": "0f0004f1",
+            "offset": 1932
+          },
+          {
+            "encoding": "6f03f612",
+            "offset": 1936
+          },
+          {
+            "encoding": "6f00e413",
+            "offset": 1940
+          },
+          {
+            "encoding": "5280010c",
+            "offset": 1944
+          },
+          {
+            "encoding": "4e080d94",
+            "offset": 1948
+          },
+          {
+            "encoding": "0f000515",
+            "offset": 1952
+          },
+          {
+            "encoding": "0ea28416",
+            "offset": 1956
+          },
+          {
+            "encoding": "0ea38417",
+            "offset": 1960
+          },
+          {
+            "encoding": "0ea48418",
+            "offset": 1964
+          },
+          {
+            "encoding": "2f20a419",
+            "offset": 1968
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 1972
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 1976
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 1980
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 1984
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 1988
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 1992
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 1996
+          },
+          {
+            "encoding": "6e65df39",
+            "offset": 2000
+          },
+          {
+            "encoding": "6e65ded6",
+            "offset": 2004
+          },
+          {
+            "encoding": "6e65def7",
+            "offset": 2008
+          },
+          {
+            "encoding": "6e65df18",
+            "offset": 2012
+          },
+          {
+            "encoding": "ad3f5959",
+            "offset": 2016
+          },
+          {
+            "encoding": "ac826157",
+            "offset": 2020
+          },
+          {
+            "encoding": "0ea12836",
+            "offset": 2024
+          },
+          {
+            "encoding": "0ea686d7",
+            "offset": 2028
+          },
+          {
+            "encoding": "0ea786d8",
+            "offset": 2032
+          },
+          {
+            "encoding": "0eb086d9",
+            "offset": 2036
+          },
+          {
+            "encoding": "0eb186d6",
+            "offset": 2040
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 2044
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 2048
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 2052
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 2056
+          },
+          {
+            "encoding": "2f20a739",
+            "offset": 2060
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 2064
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 2068
+          },
+          {
+            "encoding": "6e77fe57",
+            "offset": 2072
+          },
+          {
+            "encoding": "6e78fe58",
+            "offset": 2076
+          },
+          {
+            "encoding": "ad3f6137",
+            "offset": 2080
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 2084
+          },
+          {
+            "encoding": "6e79fe57",
+            "offset": 2088
+          },
+          {
+            "encoding": "6e76fe56",
+            "offset": 2092
+          },
+          {
+            "encoding": "ac825937",
+            "offset": 2096
+          },
+          {
+            "encoding": "ad3f4d13",
+            "offset": 2100
+          },
+          {
+            "encoding": "ac824d13",
+            "offset": 2104
+          },
+          {
+            "encoding": "4ef48421",
+            "offset": 2108
+          },
+          {
+            "encoding": "0eb58400",
+            "offset": 2112
+          },
+          {
+            "encoding": "f100216b",
+            "offset": 2116
+          },
+          {
+            "encoding": "54fffae1",
+            "offset": 2120
+          }
+        ],
+        "offset": 1872,
+        "size": 252
+      },
+      {
+        "encoding_sha256": "b63575b2a288aeeebd10f7b0f105b2a41515673c06756518a35b731215b529a6",
+        "executions": 511,
+        "instructions": [
+          {
+            "encoding": "0ea28416",
+            "offset": 1956
+          },
+          {
+            "encoding": "0ea38417",
+            "offset": 1960
+          },
+          {
+            "encoding": "0ea48418",
+            "offset": 1964
+          },
+          {
+            "encoding": "2f20a419",
+            "offset": 1968
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 1972
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 1976
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 1980
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 1984
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 1988
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 1992
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 1996
+          },
+          {
+            "encoding": "6e65df39",
+            "offset": 2000
+          },
+          {
+            "encoding": "6e65ded6",
+            "offset": 2004
+          },
+          {
+            "encoding": "6e65def7",
+            "offset": 2008
+          },
+          {
+            "encoding": "6e65df18",
+            "offset": 2012
+          },
+          {
+            "encoding": "ad3f5959",
+            "offset": 2016
+          },
+          {
+            "encoding": "ac826157",
+            "offset": 2020
+          },
+          {
+            "encoding": "0ea12836",
+            "offset": 2024
+          },
+          {
+            "encoding": "0ea686d7",
+            "offset": 2028
+          },
+          {
+            "encoding": "0ea786d8",
+            "offset": 2032
+          },
+          {
+            "encoding": "0eb086d9",
+            "offset": 2036
+          },
+          {
+            "encoding": "0eb186d6",
+            "offset": 2040
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 2044
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 2048
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 2052
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 2056
+          },
+          {
+            "encoding": "2f20a739",
+            "offset": 2060
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 2064
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 2068
+          },
+          {
+            "encoding": "6e77fe57",
+            "offset": 2072
+          },
+          {
+            "encoding": "6e78fe58",
+            "offset": 2076
+          },
+          {
+            "encoding": "ad3f6137",
+            "offset": 2080
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 2084
+          },
+          {
+            "encoding": "6e79fe57",
+            "offset": 2088
+          },
+          {
+            "encoding": "6e76fe56",
+            "offset": 2092
+          },
+          {
+            "encoding": "ac825937",
+            "offset": 2096
+          },
+          {
+            "encoding": "ad3f4d13",
+            "offset": 2100
+          },
+          {
+            "encoding": "ac824d13",
+            "offset": 2104
+          },
+          {
+            "encoding": "4ef48421",
+            "offset": 2108
+          },
+          {
+            "encoding": "0eb58400",
+            "offset": 2112
+          },
+          {
+            "encoding": "f100216b",
+            "offset": 2116
+          },
+          {
+            "encoding": "54fffae1",
+            "offset": 2120
+          }
+        ],
+        "offset": 1956,
+        "size": 168
+      },
+      {
+        "encoding_sha256": "f9d155ad087e22f4ced4fa5d92146843f0cca0c44a210f2203e185e30efa2e26",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "1400000d",
+            "offset": 2124
+          }
+        ],
+        "offset": 2124,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "f346d73bd165d3cbc215322892c3ccbf4f4bdc9ecd3b89f522d61577379d241e",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "2f00e409",
+            "offset": 2176
+          },
+          {
+            "encoding": "52807d17",
+            "offset": 2180
+          },
+          {
+            "encoding": "d29db1a8",
+            "offset": 2184
+          },
+          {
+            "encoding": "f2b416a8",
+            "offset": 2188
+          },
+          {
+            "encoding": "f2d8dee8",
+            "offset": 2192
+          },
+          {
+            "encoding": "f2e7d608",
+            "offset": 2196
+          },
+          {
+            "encoding": "9e670108",
+            "offset": 2200
+          },
+          {
+            "encoding": "aa1303e0",
+            "offset": 2204
+          },
+          {
+            "encoding": "aa1403e1",
+            "offset": 2208
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2212
+          },
+          {
+            "encoding": "97ffff02",
+            "offset": 2216
+          }
+        ],
+        "offset": 2176,
+        "size": 44
+      },
+      {
+        "encoding_sha256": "b2bef854d91dc5803c9e4b65ba543fea478a7d4ce6e09b787aafb3db0fc1f205",
+        "executions": 999,
+        "instructions": [
+          {
+            "encoding": "aa1303e0",
+            "offset": 2204
+          },
+          {
+            "encoding": "aa1403e1",
+            "offset": 2208
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2212
+          },
+          {
+            "encoding": "97ffff02",
+            "offset": 2216
+          }
+        ],
+        "offset": 2204,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "3f6491db70d525e24afed90c507b83d8f062afe356dce5c094ca7358534403b6",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "1e692809",
+            "offset": 2220
+          },
+          {
+            "encoding": "1e604100",
+            "offset": 2224
+          },
+          {
+            "encoding": "aa1303e0",
+            "offset": 2228
+          },
+          {
+            "encoding": "aa1503e1",
+            "offset": 2232
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2236
+          },
+          {
+            "encoding": "97ffff28",
+            "offset": 2240
+          }
+        ],
+        "offset": 2220,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "a3ac1697650be147ffcc90d29acf18941c2062f99ac4e4c62144e2576d9dbea1",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "aa1503e0",
+            "offset": 2244
+          },
+          {
+            "encoding": "aa1603e1",
+            "offset": 2248
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2252
+          },
+          {
+            "encoding": "97ffff4e",
+            "offset": 2256
+          }
+        ],
+        "offset": 2244,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "f79c8b1c2b495ad7abedd099d1f3fc4b825ab72a7b384875d0aafac739fb919a",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "710006f7",
+            "offset": 2260
+          },
+          {
+            "encoding": "54fffe21",
+            "offset": 2264
+          }
+        ],
+        "offset": 2260,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "34aa1aa8bcce9612cd2eca9957b771adf916b68241c33a3fb6c97871cf30876c",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52800280",
+            "offset": 2268
+          },
+          {
+            "encoding": "97ffff68",
+            "offset": 2272
+          }
+        ],
+        "offset": 2268,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "fc6e9376a2c7c0a58fbc5c79332c16e0344f3a972252b558701261581497318f",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "fd4002a0",
+            "offset": 2276
+          },
+          {
+            "encoding": "fd4006c1",
+            "offset": 2280
+          },
+          {
+            "encoding": "f9000fe0",
+            "offset": 2284
+          },
+          {
+            "encoding": "6d0087e0",
+            "offset": 2288
+          },
+          {
+            "encoding": "fd0003e9",
+            "offset": 2292
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2296
+          },
+          {
+            "encoding": "91278000",
+            "offset": 2300
+          },
+          {
+            "encoding": "9400002c",
+            "offset": 2304
+          }
+        ],
+        "offset": 2276,
+        "size": 32
+      },
+      {
+        "encoding_sha256": "fb71063cbf5ce748dc0918e0119be4838b91aadb45d27f9dd4bb652bf2cef7a3",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52807d08",
+            "offset": 2308
+          },
+          {
+            "encoding": "a900a3e8",
+            "offset": 2312
+          },
+          {
+            "encoding": "f90003e8",
+            "offset": 2316
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2320
+          },
+          {
+            "encoding": "91282400",
+            "offset": 2324
+          },
+          {
+            "encoding": "94000026",
+            "offset": 2328
+          }
+        ],
+        "offset": 2308,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "d4042eaeb3a37ffdd9954dd957d002d4525d8eb65f05d0a262fac41e4acf83e7",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52a01f48",
+            "offset": 2332
+          },
+          {
+            "encoding": "f9000be8",
+            "offset": 2336
+          },
+          {
+            "encoding": "52a00fa8",
+            "offset": 2340
+          },
+          {
+            "encoding": "a90023e8",
+            "offset": 2344
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2348
+          },
+          {
+            "encoding": "9128ec00",
+            "offset": 2352
+          },
+          {
+            "encoding": "9400001f",
+            "offset": 2356
+          }
+        ],
+        "offset": 2332,
+        "size": 28
+      },
+      {
+        "encoding_sha256": "6f4bba13d7cb7f9afad6344f8d1b0ff456f8957c5617fa1ecb0271bee11613f1",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52a03e88",
+            "offset": 2360
+          },
+          {
+            "encoding": "a901a3e8",
+            "offset": 2364
+          },
+          {
+            "encoding": "f9000be8",
+            "offset": 2368
+          },
+          {
+            "encoding": "52a07d08",
+            "offset": 2372
+          },
+          {
+            "encoding": "a90023e8",
+            "offset": 2376
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2380
+          },
+          {
+            "encoding": "912a2800",
+            "offset": 2384
+          },
+          {
+            "encoding": "94000017",
+            "offset": 2388
+          }
+        ],
+        "offset": 2360,
+        "size": 32
+      },
+      {
+        "encoding_sha256": "eff688310c9e89a023260c300094da100b611ff7032749b4d6748d2b9f54534b",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1303e0",
+            "offset": 2392
+          },
+          {
+            "encoding": "9400000f",
+            "offset": 2396
+          }
+        ],
+        "offset": 2392,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "1fb2c8d79d24af73f199bacdbf2757d817a84c5988e1d0065c2e60e0004a3aff",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1403e0",
+            "offset": 2400
+          },
+          {
+            "encoding": "9400000d",
+            "offset": 2404
+          }
+        ],
+        "offset": 2400,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "c94190bba46e4b01ad82451e1b5190a378c48a16d60657af8b2e88fda468a89d",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1503e0",
+            "offset": 2408
+          },
+          {
+            "encoding": "9400000b",
+            "offset": 2412
+          }
+        ],
+        "offset": 2408,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "f9613304f12680aa0a06ddbaee16e3519a2f2866f4a5d642781c4640f16bcbbc",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1603e0",
+            "offset": 2416
+          },
+          {
+            "encoding": "94000009",
+            "offset": 2420
+          }
+        ],
+        "offset": 2416,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "98ec8b16ed0d15bbe8c4c7570b56e45cc9df7cdc6f56bc443793a0bf9dd1e1a0",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52800000",
+            "offset": 2424
+          },
+          {
+            "encoding": "a9477bfd",
+            "offset": 2428
+          },
+          {
+            "encoding": "a9464ff4",
+            "offset": 2432
+          },
+          {
+            "encoding": "a94557f6",
+            "offset": 2436
+          },
+          {
+            "encoding": "a9445ff8",
+            "offset": 2440
+          },
+          {
+            "encoding": "6d4323e9",
+            "offset": 2444
+          },
+          {
+            "encoding": "910203ff",
+            "offset": 2448
+          },
+          {
+            "encoding": "d65f03c0",
+            "offset": 2452
+          }
+        ],
+        "offset": 2424,
+        "size": 32
+      },
+      {
+        "encoding_sha256": "6ee38399f4b201d1bd6677e8b86d83edd263a48724abf7f1d395f25c547d41d9",
+        "executions": 4,
+        "instructions": [
+          {
+            "encoding": "90000030",
+            "offset": 2456
+          },
+          {
+            "encoding": "f9400210",
+            "offset": 2460
+          },
+          {
+            "encoding": "d61f0200",
+            "offset": 2464
+          }
+        ],
+        "offset": 2456,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "db14c4c802a83f50fe9754b7c07bf81bbafed9b21b6c125bf245ec5fd622d82d",
+        "executions": 4,
+        "instructions": [
+          {
+            "encoding": "90000030",
+            "offset": 2468
+          },
+          {
+            "encoding": "f9400610",
+            "offset": 2472
+          },
+          {
+            "encoding": "d61f0200",
+            "offset": 2476
+          }
+        ],
+        "offset": 2468,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "3fcac050cdbf8a76a24f575ea3463c21d1b66af323cfd7880d6c3f1f65ee560d",
+        "executions": 4,
+        "instructions": [
+          {
+            "encoding": "90000030",
+            "offset": 2480
+          },
+          {
+            "encoding": "f9400a10",
+            "offset": 2484
+          },
+          {
+            "encoding": "d61f0200",
+            "offset": 2488
+          }
+        ],
+        "offset": 2480,
+        "size": 12
+      }
+    ],
+    "dynamorio_only_sequences": 0,
+    "frida": [
+      {
+        "encoding_sha256": "b197d12e99dea81ba7b93e4d2470969925d9f69093f796c7bffd512c1bf3266e",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "7100045f",
+            "offset": 1200
+          },
+          {
+            "encoding": "540000eb",
+            "offset": 1204
+          }
+        ],
+        "offset": 1200,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "d63fbfb44265d1268a262c97d65f15282375784fc38d9a944e1161f462b0c62a",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "2a0203e8",
+            "offset": 1208
+          },
+          {
+            "encoding": "71001c5f",
+            "offset": 1212
+          },
+          {
+            "encoding": "540000c8",
+            "offset": 1216
+          }
+        ],
+        "offset": 1208,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "ece96dfe5384e8157792ca71ad81b7d43c0690b8ccf551eb513ec4e15c37ce06",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "927d6d09",
+            "offset": 1240
+          },
+          {
+            "encoding": "9100802a",
+            "offset": 1244
+          },
+          {
+            "encoding": "9100800b",
+            "offset": 1248
+          },
+          {
+            "encoding": "6f00e400",
+            "offset": 1252
+          },
+          {
+            "encoding": "aa0903ec",
+            "offset": 1256
+          },
+          {
+            "encoding": "6f00e401",
+            "offset": 1260
+          },
+          {
+            "encoding": "6f00e402",
+            "offset": 1264
+          },
+          {
+            "encoding": "6f00e403",
+            "offset": 1268
+          },
+          {
+            "encoding": "ad7f1564",
+            "offset": 1272
+          },
+          {
+            "encoding": "acc21d66",
+            "offset": 1276
+          },
+          {
+            "encoding": "ad7f4550",
+            "offset": 1280
+          },
+          {
+            "encoding": "acc24d52",
+            "offset": 1284
+          },
+          {
+            "encoding": "4e64ce00",
+            "offset": 1288
+          },
+          {
+            "encoding": "4e65ce21",
+            "offset": 1292
+          },
+          {
+            "encoding": "4e66ce42",
+            "offset": 1296
+          },
+          {
+            "encoding": "4e67ce63",
+            "offset": 1300
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1304
+          },
+          {
+            "encoding": "54fffee1",
+            "offset": 1308
+          }
+        ],
+        "offset": 1240,
+        "size": 72
+      },
+      {
+        "encoding_sha256": "8b77d0dac43c45e46c385aa69141096267a4c8a44497c830e93ed7815883e55d",
+        "executions": 511000,
+        "instructions": [
+          {
+            "encoding": "ad7f1564",
+            "offset": 1272
+          },
+          {
+            "encoding": "acc21d66",
+            "offset": 1276
+          },
+          {
+            "encoding": "ad7f4550",
+            "offset": 1280
+          },
+          {
+            "encoding": "acc24d52",
+            "offset": 1284
+          },
+          {
+            "encoding": "4e64ce00",
+            "offset": 1288
+          },
+          {
+            "encoding": "4e65ce21",
+            "offset": 1292
+          },
+          {
+            "encoding": "4e66ce42",
+            "offset": 1296
+          },
+          {
+            "encoding": "4e67ce63",
+            "offset": 1300
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1304
+          },
+          {
+            "encoding": "54fffee1",
+            "offset": 1308
+          }
+        ],
+        "offset": 1272,
+        "size": 40
+      },
+      {
+        "encoding_sha256": "80a359b1382dfe6710f91f0235808c75176adfbbd7c83a3f01bc40eafc256999",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "4e60d420",
+            "offset": 1312
+          },
+          {
+            "encoding": "4e62d461",
+            "offset": 1316
+          },
+          {
+            "encoding": "4e60d420",
+            "offset": 1320
+          },
+          {
+            "encoding": "7e70d800",
+            "offset": 1324
+          },
+          {
+            "encoding": "eb08013f",
+            "offset": 1328
+          },
+          {
+            "encoding": "54000140",
+            "offset": 1332
+          }
+        ],
+        "offset": 1312,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d65f03c0",
+            "offset": 1372
+          }
+        ],
+        "offset": 1372,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "e62bcc8c3b0b5b8559159d1348a1abd64adebe67b31c4363c102d74a2e815c60",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "7100045f",
+            "offset": 1376
+          },
+          {
+            "encoding": "5400050b",
+            "offset": 1380
+          }
+        ],
+        "offset": 1376,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "df547fc49afd73aa637fd6944ed476dc41c21e089f39650ceac5fa7489a389c9",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "2a0203e8",
+            "offset": 1384
+          },
+          {
+            "encoding": "71001c5f",
+            "offset": 1388
+          },
+          {
+            "encoding": "54000349",
+            "offset": 1392
+          }
+        ],
+        "offset": 1384,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "f5732ddb860315a25fadcd76ee728397fee7192b36cbad02825daa8e37e02faa",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d37df109",
+            "offset": 1396
+          },
+          {
+            "encoding": "8b09002a",
+            "offset": 1400
+          },
+          {
+            "encoding": "8b090009",
+            "offset": 1404
+          },
+          {
+            "encoding": "eb01013f",
+            "offset": 1408
+          },
+          {
+            "encoding": "fa408140",
+            "offset": 1412
+          },
+          {
+            "encoding": "54000288",
+            "offset": 1416
+          }
+        ],
+        "offset": 1396,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "383bb1f773ce6b3215adf6c3e9003c54adf5c500fcc94f1b09add267dbc96fbb",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "927d6d09",
+            "offset": 1420
+          },
+          {
+            "encoding": "9100802a",
+            "offset": 1424
+          },
+          {
+            "encoding": "9100800b",
+            "offset": 1428
+          },
+          {
+            "encoding": "aa0903ec",
+            "offset": 1432
+          },
+          {
+            "encoding": "ad7f0961",
+            "offset": 1436
+          },
+          {
+            "encoding": "acc21163",
+            "offset": 1440
+          },
+          {
+            "encoding": "ad7f1945",
+            "offset": 1444
+          },
+          {
+            "encoding": "ad404147",
+            "offset": 1448
+          },
+          {
+            "encoding": "4fc01025",
+            "offset": 1452
+          },
+          {
+            "encoding": "4fc01046",
+            "offset": 1456
+          },
+          {
+            "encoding": "4fc01067",
+            "offset": 1460
+          },
+          {
+            "encoding": "4fc01090",
+            "offset": 1464
+          },
+          {
+            "encoding": "ad3f1945",
+            "offset": 1468
+          },
+          {
+            "encoding": "ac824147",
+            "offset": 1472
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1476
+          },
+          {
+            "encoding": "54fffea1",
+            "offset": 1480
+          }
+        ],
+        "offset": 1420,
+        "size": 64
+      },
+      {
+        "encoding_sha256": "a73c4c6d10d9a26f2a0810f70ef38604d936f4f94e77a4cebd5af2997e98fcca",
+        "executions": 511000,
+        "instructions": [
+          {
+            "encoding": "ad7f0961",
+            "offset": 1436
+          },
+          {
+            "encoding": "acc21163",
+            "offset": 1440
+          },
+          {
+            "encoding": "ad7f1945",
+            "offset": 1444
+          },
+          {
+            "encoding": "ad404147",
+            "offset": 1448
+          },
+          {
+            "encoding": "4fc01025",
+            "offset": 1452
+          },
+          {
+            "encoding": "4fc01046",
+            "offset": 1456
+          },
+          {
+            "encoding": "4fc01067",
+            "offset": 1460
+          },
+          {
+            "encoding": "4fc01090",
+            "offset": 1464
+          },
+          {
+            "encoding": "ad3f1945",
+            "offset": 1468
+          },
+          {
+            "encoding": "ac824147",
+            "offset": 1472
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1476
+          },
+          {
+            "encoding": "54fffea1",
+            "offset": 1480
+          }
+        ],
+        "offset": 1436,
+        "size": 48
+      },
+      {
+        "encoding_sha256": "95c1e2f67e7b0758eeefeccc81823a04592f6e28d3504cfd09e5df895eeb4d48",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "eb08013f",
+            "offset": 1484
+          },
+          {
+            "encoding": "54000061",
+            "offset": 1488
+          }
+        ],
+        "offset": 1484,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "bddfc279f9b18095058e69708e27e8b084ced44412e83441ef3b7efd8990a9eb",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "1400000c",
+            "offset": 1492
+          }
+        ],
+        "offset": 1492,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d65f03c0",
+            "offset": 1540
+          }
+        ],
+        "offset": 1540,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "42865d577715ebf234fb851e66d85001a6bbdc2ad3b5c49e2a2c6e3cead66f23",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "7100045f",
+            "offset": 1544
+          },
+          {
+            "encoding": "5400038b",
+            "offset": 1548
+          }
+        ],
+        "offset": 1544,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "a69952fb74f206499df74b888cda5fbfb6fa7ba5cb70798626571c9e796fb1d0",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d2800009",
+            "offset": 1552
+          },
+          {
+            "encoding": "2a0203e8",
+            "offset": 1556
+          },
+          {
+            "encoding": "7100205f",
+            "offset": 1560
+          },
+          {
+            "encoding": "54000203",
+            "offset": 1564
+          }
+        ],
+        "offset": 1552,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "050a34175698ce5d7ef43891844d4114871012c4b018353a0d0e0e4512d77f8e",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "cb00002a",
+            "offset": 1568
+          },
+          {
+            "encoding": "f100fd5f",
+            "offset": 1572
+          },
+          {
+            "encoding": "540001a9",
+            "offset": 1576
+          }
+        ],
+        "offset": 1568,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "9ed3ac81d5a2d327e0bb07cb29a84a030fe1d93dbb484e8be5356567a3c6fa4b",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "927d6d09",
+            "offset": 1580
+          },
+          {
+            "encoding": "9100802a",
+            "offset": 1584
+          },
+          {
+            "encoding": "9100800b",
+            "offset": 1588
+          },
+          {
+            "encoding": "aa0903ec",
+            "offset": 1592
+          },
+          {
+            "encoding": "ad7f0560",
+            "offset": 1596
+          },
+          {
+            "encoding": "acc20d62",
+            "offset": 1600
+          },
+          {
+            "encoding": "ad3f0540",
+            "offset": 1604
+          },
+          {
+            "encoding": "ac820d42",
+            "offset": 1608
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1612
+          },
+          {
+            "encoding": "54ffff61",
+            "offset": 1616
+          }
+        ],
+        "offset": 1580,
+        "size": 40
+      },
+      {
+        "encoding_sha256": "8b06dc2ee9387f2fb8d5ed281d2bfcf9d011eda21c16b3136f7dc514e67169db",
+        "executions": 511000,
+        "instructions": [
+          {
+            "encoding": "ad7f0560",
+            "offset": 1596
+          },
+          {
+            "encoding": "acc20d62",
+            "offset": 1600
+          },
+          {
+            "encoding": "ad3f0540",
+            "offset": 1604
+          },
+          {
+            "encoding": "ac820d42",
+            "offset": 1608
+          },
+          {
+            "encoding": "f100218c",
+            "offset": 1612
+          },
+          {
+            "encoding": "54ffff61",
+            "offset": 1616
+          }
+        ],
+        "offset": 1596,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "5465f3ebba2d5eb1cc200399e30db1054f4e897392d3785d30370f001f85ef3e",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "eb08013f",
+            "offset": 1620
+          },
+          {
+            "encoding": "54000120",
+            "offset": 1624
+          }
+        ],
+        "offset": 1620,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "110f46b5b35c069160560c6ad6786f647dd44e8760a52a46fc22dbbcd7630b91",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "d65f03c0",
+            "offset": 1660
+          }
+        ],
+        "offset": 1660,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "642d35e1c2735d4fca4b06d327f4348e1bd2fe619d2e0374e54b1830dfdcf566",
+        "executions": 10946,
+        "instructions": [
+          {
+            "encoding": "a9be4ff4",
+            "offset": 1664
+          },
+          {
+            "encoding": "a9017bfd",
+            "offset": 1668
+          },
+          {
+            "encoding": "910043fd",
+            "offset": 1672
+          },
+          {
+            "encoding": "7100081f",
+            "offset": 1676
+          },
+          {
+            "encoding": "540000ca",
+            "offset": 1680
+          }
+        ],
+        "offset": 1664,
+        "size": 20
+      },
+      {
+        "encoding_sha256": "35b8d2869a9a5d70240e4e60a82391bb74c66f0cb8ae2de622764a2ef983e771",
+        "executions": 4181,
+        "instructions": [
+          {
+            "encoding": "d2800013",
+            "offset": 1684
+          },
+          {
+            "encoding": "8b20c260",
+            "offset": 1688
+          },
+          {
+            "encoding": "a9417bfd",
+            "offset": 1692
+          },
+          {
+            "encoding": "a8c24ff4",
+            "offset": 1696
+          },
+          {
+            "encoding": "d65f03c0",
+            "offset": 1700
+          }
+        ],
+        "offset": 1684,
+        "size": 20
+      },
+      {
+        "encoding_sha256": "539c3c34a2aaedd08f6a42e032f01c0d2799f3251ee1ba7411490085b147b4df",
+        "executions": 6765,
+        "instructions": [
+          {
+            "encoding": "d2800013",
+            "offset": 1704
+          },
+          {
+            "encoding": "aa0003f4",
+            "offset": 1708
+          },
+          {
+            "encoding": "51000680",
+            "offset": 1712
+          },
+          {
+            "encoding": "97fffff3",
+            "offset": 1716
+          }
+        ],
+        "offset": 1704,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "80524afb31890bf9f790a7e690fc1f32c217a39918c8d947bbb6fce237702612",
+        "executions": 4180,
+        "instructions": [
+          {
+            "encoding": "51000680",
+            "offset": 1712
+          },
+          {
+            "encoding": "97fffff3",
+            "offset": 1716
+          }
+        ],
+        "offset": 1712,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "b942b3db2d7c7851f9278980bd090345ebe21a24e58e29b490ee2828f59b9bad",
+        "executions": 10945,
+        "instructions": [
+          {
+            "encoding": "aa0003e8",
+            "offset": 1720
+          },
+          {
+            "encoding": "51000a80",
+            "offset": 1724
+          },
+          {
+            "encoding": "8b130113",
+            "offset": 1728
+          },
+          {
+            "encoding": "7100129f",
+            "offset": 1732
+          },
+          {
+            "encoding": "aa0003f4",
+            "offset": 1736
+          },
+          {
+            "encoding": "54ffff22",
+            "offset": 1740
+          }
+        ],
+        "offset": 1720,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "90b47771dbadd75d235a7d9aec58dd3a40168c96b9b429f8bee8e19c1aa45047",
+        "executions": 6765,
+        "instructions": [
+          {
+            "encoding": "8b20c260",
+            "offset": 1744
+          },
+          {
+            "encoding": "a9417bfd",
+            "offset": 1748
+          },
+          {
+            "encoding": "a8c24ff4",
+            "offset": 1752
+          },
+          {
+            "encoding": "d65f03c0",
+            "offset": 1756
+          }
+        ],
+        "offset": 1744,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "b600016b1cf3b42bd0edca45817603066be2e40a41001dcb17d1b7344d957b14",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "d10203ff",
+            "offset": 1760
+          },
+          {
+            "encoding": "6d0323e9",
+            "offset": 1764
+          },
+          {
+            "encoding": "a9045ff8",
+            "offset": 1768
+          },
+          {
+            "encoding": "a90557f6",
+            "offset": 1772
+          },
+          {
+            "encoding": "a9064ff4",
+            "offset": 1776
+          },
+          {
+            "encoding": "a9077bfd",
+            "offset": 1780
+          },
+          {
+            "encoding": "9101c3fd",
+            "offset": 1784
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1788
+          },
+          {
+            "encoding": "940000a9",
+            "offset": 1792
+          }
+        ],
+        "offset": 1760,
+        "size": 36
+      },
+      {
+        "encoding_sha256": "bc1619494ef520853c56184544b486c9b55eeb253199dc1af765ffdeb33718f2",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f3",
+            "offset": 1796
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1800
+          },
+          {
+            "encoding": "940000a6",
+            "offset": 1804
+          }
+        ],
+        "offset": 1796,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "c8740a34159814eba6ca73cda717a6849068fccc15ac146268fd101f94540cb4",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f4",
+            "offset": 1808
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1812
+          },
+          {
+            "encoding": "940000a3",
+            "offset": 1816
+          }
+        ],
+        "offset": 1808,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "d1ea7d3ade27948a156e42ebe5b71c1dec320d4b3666f600d5babaa34f7448b1",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f5",
+            "offset": 1820
+          },
+          {
+            "encoding": "52900000",
+            "offset": 1824
+          },
+          {
+            "encoding": "940000a0",
+            "offset": 1828
+          }
+        ],
+        "offset": 1820,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "ed205ed1851b9d7ff37604ee98ff056b2ce1dda59cec53002785f716b5817e9b",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa0003f6",
+            "offset": 1832
+          },
+          {
+            "encoding": "cb130288",
+            "offset": 1836
+          },
+          {
+            "encoding": "f101011f",
+            "offset": 1840
+          },
+          {
+            "encoding": "540008e3",
+            "offset": 1844
+          }
+        ],
+        "offset": 1832,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "5e134f0ff9715262b02e272c1738e250e99809513cfa18a1ba792e256d0a49bb",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "cb1302a8",
+            "offset": 1848
+          },
+          {
+            "encoding": "f101011f",
+            "offset": 1852
+          },
+          {
+            "encoding": "54000883",
+            "offset": 1856
+          }
+        ],
+        "offset": 1848,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "6dce13a4a9a2fb36f96c74c5e04787056341a52277c4209978f12e5db0fe090f",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "cb1402a8",
+            "offset": 1860
+          },
+          {
+            "encoding": "f101011f",
+            "offset": 1864
+          },
+          {
+            "encoding": "54000823",
+            "offset": 1868
+          }
+        ],
+        "offset": 1860,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "7225ea635c9690b6172fcaff0c4dbe9a5050b8f7da4bf444911c6f76af6ad03d",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "910082a8",
+            "offset": 1872
+          },
+          {
+            "encoding": "91008289",
+            "offset": 1876
+          },
+          {
+            "encoding": "9000000a",
+            "offset": 1880
+          },
+          {
+            "encoding": "fd44e140",
+            "offset": 1884
+          },
+          {
+            "encoding": "9000000a",
+            "offset": 1888
+          },
+          {
+            "encoding": "3dc27541",
+            "offset": 1892
+          },
+          {
+            "encoding": "9100826a",
+            "offset": 1896
+          },
+          {
+            "encoding": "5282000b",
+            "offset": 1900
+          },
+          {
+            "encoding": "0f000442",
+            "offset": 1904
+          },
+          {
+            "encoding": "0f000483",
+            "offset": 1908
+          },
+          {
+            "encoding": "0f0004c4",
+            "offset": 1912
+          },
+          {
+            "encoding": "6f03f405",
+            "offset": 1916
+          },
+          {
+            "encoding": "0f000426",
+            "offset": 1920
+          },
+          {
+            "encoding": "0f000467",
+            "offset": 1924
+          },
+          {
+            "encoding": "0f0004b0",
+            "offset": 1928
+          },
+          {
+            "encoding": "0f0004f1",
+            "offset": 1932
+          },
+          {
+            "encoding": "6f03f612",
+            "offset": 1936
+          },
+          {
+            "encoding": "6f00e413",
+            "offset": 1940
+          },
+          {
+            "encoding": "5280010c",
+            "offset": 1944
+          },
+          {
+            "encoding": "4e080d94",
+            "offset": 1948
+          },
+          {
+            "encoding": "0f000515",
+            "offset": 1952
+          },
+          {
+            "encoding": "0ea28416",
+            "offset": 1956
+          },
+          {
+            "encoding": "0ea38417",
+            "offset": 1960
+          },
+          {
+            "encoding": "0ea48418",
+            "offset": 1964
+          },
+          {
+            "encoding": "2f20a419",
+            "offset": 1968
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 1972
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 1976
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 1980
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 1984
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 1988
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 1992
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 1996
+          },
+          {
+            "encoding": "6e65df39",
+            "offset": 2000
+          },
+          {
+            "encoding": "6e65ded6",
+            "offset": 2004
+          },
+          {
+            "encoding": "6e65def7",
+            "offset": 2008
+          },
+          {
+            "encoding": "6e65df18",
+            "offset": 2012
+          },
+          {
+            "encoding": "ad3f5959",
+            "offset": 2016
+          },
+          {
+            "encoding": "ac826157",
+            "offset": 2020
+          },
+          {
+            "encoding": "0ea12836",
+            "offset": 2024
+          },
+          {
+            "encoding": "0ea686d7",
+            "offset": 2028
+          },
+          {
+            "encoding": "0ea786d8",
+            "offset": 2032
+          },
+          {
+            "encoding": "0eb086d9",
+            "offset": 2036
+          },
+          {
+            "encoding": "0eb186d6",
+            "offset": 2040
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 2044
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 2048
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 2052
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 2056
+          },
+          {
+            "encoding": "2f20a739",
+            "offset": 2060
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 2064
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 2068
+          },
+          {
+            "encoding": "6e77fe57",
+            "offset": 2072
+          },
+          {
+            "encoding": "6e78fe58",
+            "offset": 2076
+          },
+          {
+            "encoding": "ad3f6137",
+            "offset": 2080
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 2084
+          },
+          {
+            "encoding": "6e79fe57",
+            "offset": 2088
+          },
+          {
+            "encoding": "6e76fe56",
+            "offset": 2092
+          },
+          {
+            "encoding": "ac825937",
+            "offset": 2096
+          },
+          {
+            "encoding": "ad3f4d13",
+            "offset": 2100
+          },
+          {
+            "encoding": "ac824d13",
+            "offset": 2104
+          },
+          {
+            "encoding": "4ef48421",
+            "offset": 2108
+          },
+          {
+            "encoding": "0eb58400",
+            "offset": 2112
+          },
+          {
+            "encoding": "f100216b",
+            "offset": 2116
+          },
+          {
+            "encoding": "54fffae1",
+            "offset": 2120
+          }
+        ],
+        "offset": 1872,
+        "size": 252
+      },
+      {
+        "encoding_sha256": "b63575b2a288aeeebd10f7b0f105b2a41515673c06756518a35b731215b529a6",
+        "executions": 511,
+        "instructions": [
+          {
+            "encoding": "0ea28416",
+            "offset": 1956
+          },
+          {
+            "encoding": "0ea38417",
+            "offset": 1960
+          },
+          {
+            "encoding": "0ea48418",
+            "offset": 1964
+          },
+          {
+            "encoding": "2f20a419",
+            "offset": 1968
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 1972
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 1976
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 1980
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 1984
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 1988
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 1992
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 1996
+          },
+          {
+            "encoding": "6e65df39",
+            "offset": 2000
+          },
+          {
+            "encoding": "6e65ded6",
+            "offset": 2004
+          },
+          {
+            "encoding": "6e65def7",
+            "offset": 2008
+          },
+          {
+            "encoding": "6e65df18",
+            "offset": 2012
+          },
+          {
+            "encoding": "ad3f5959",
+            "offset": 2016
+          },
+          {
+            "encoding": "ac826157",
+            "offset": 2020
+          },
+          {
+            "encoding": "0ea12836",
+            "offset": 2024
+          },
+          {
+            "encoding": "0ea686d7",
+            "offset": 2028
+          },
+          {
+            "encoding": "0ea786d8",
+            "offset": 2032
+          },
+          {
+            "encoding": "0eb086d9",
+            "offset": 2036
+          },
+          {
+            "encoding": "0eb186d6",
+            "offset": 2040
+          },
+          {
+            "encoding": "2f20a6f7",
+            "offset": 2044
+          },
+          {
+            "encoding": "6e61daf7",
+            "offset": 2048
+          },
+          {
+            "encoding": "2f20a718",
+            "offset": 2052
+          },
+          {
+            "encoding": "6e61db18",
+            "offset": 2056
+          },
+          {
+            "encoding": "2f20a739",
+            "offset": 2060
+          },
+          {
+            "encoding": "6e61db39",
+            "offset": 2064
+          },
+          {
+            "encoding": "2f20a6d6",
+            "offset": 2068
+          },
+          {
+            "encoding": "6e77fe57",
+            "offset": 2072
+          },
+          {
+            "encoding": "6e78fe58",
+            "offset": 2076
+          },
+          {
+            "encoding": "ad3f6137",
+            "offset": 2080
+          },
+          {
+            "encoding": "6e61dad6",
+            "offset": 2084
+          },
+          {
+            "encoding": "6e79fe57",
+            "offset": 2088
+          },
+          {
+            "encoding": "6e76fe56",
+            "offset": 2092
+          },
+          {
+            "encoding": "ac825937",
+            "offset": 2096
+          },
+          {
+            "encoding": "ad3f4d13",
+            "offset": 2100
+          },
+          {
+            "encoding": "ac824d13",
+            "offset": 2104
+          },
+          {
+            "encoding": "4ef48421",
+            "offset": 2108
+          },
+          {
+            "encoding": "0eb58400",
+            "offset": 2112
+          },
+          {
+            "encoding": "f100216b",
+            "offset": 2116
+          },
+          {
+            "encoding": "54fffae1",
+            "offset": 2120
+          }
+        ],
+        "offset": 1956,
+        "size": 168
+      },
+      {
+        "encoding_sha256": "f9d155ad087e22f4ced4fa5d92146843f0cca0c44a210f2203e185e30efa2e26",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "1400000d",
+            "offset": 2124
+          }
+        ],
+        "offset": 2124,
+        "size": 4
+      },
+      {
+        "encoding_sha256": "f346d73bd165d3cbc215322892c3ccbf4f4bdc9ecd3b89f522d61577379d241e",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "2f00e409",
+            "offset": 2176
+          },
+          {
+            "encoding": "52807d17",
+            "offset": 2180
+          },
+          {
+            "encoding": "d29db1a8",
+            "offset": 2184
+          },
+          {
+            "encoding": "f2b416a8",
+            "offset": 2188
+          },
+          {
+            "encoding": "f2d8dee8",
+            "offset": 2192
+          },
+          {
+            "encoding": "f2e7d608",
+            "offset": 2196
+          },
+          {
+            "encoding": "9e670108",
+            "offset": 2200
+          },
+          {
+            "encoding": "aa1303e0",
+            "offset": 2204
+          },
+          {
+            "encoding": "aa1403e1",
+            "offset": 2208
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2212
+          },
+          {
+            "encoding": "97ffff02",
+            "offset": 2216
+          }
+        ],
+        "offset": 2176,
+        "size": 44
+      },
+      {
+        "encoding_sha256": "b2bef854d91dc5803c9e4b65ba543fea478a7d4ce6e09b787aafb3db0fc1f205",
+        "executions": 999,
+        "instructions": [
+          {
+            "encoding": "aa1303e0",
+            "offset": 2204
+          },
+          {
+            "encoding": "aa1403e1",
+            "offset": 2208
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2212
+          },
+          {
+            "encoding": "97ffff02",
+            "offset": 2216
+          }
+        ],
+        "offset": 2204,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "3f6491db70d525e24afed90c507b83d8f062afe356dce5c094ca7358534403b6",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "1e692809",
+            "offset": 2220
+          },
+          {
+            "encoding": "1e604100",
+            "offset": 2224
+          },
+          {
+            "encoding": "aa1303e0",
+            "offset": 2228
+          },
+          {
+            "encoding": "aa1503e1",
+            "offset": 2232
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2236
+          },
+          {
+            "encoding": "97ffff28",
+            "offset": 2240
+          }
+        ],
+        "offset": 2220,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "a3ac1697650be147ffcc90d29acf18941c2062f99ac4e4c62144e2576d9dbea1",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "aa1503e0",
+            "offset": 2244
+          },
+          {
+            "encoding": "aa1603e1",
+            "offset": 2248
+          },
+          {
+            "encoding": "52820002",
+            "offset": 2252
+          },
+          {
+            "encoding": "97ffff4e",
+            "offset": 2256
+          }
+        ],
+        "offset": 2244,
+        "size": 16
+      },
+      {
+        "encoding_sha256": "f79c8b1c2b495ad7abedd099d1f3fc4b825ab72a7b384875d0aafac739fb919a",
+        "executions": 1000,
+        "instructions": [
+          {
+            "encoding": "710006f7",
+            "offset": 2260
+          },
+          {
+            "encoding": "54fffe21",
+            "offset": 2264
+          }
+        ],
+        "offset": 2260,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "34aa1aa8bcce9612cd2eca9957b771adf916b68241c33a3fb6c97871cf30876c",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52800280",
+            "offset": 2268
+          },
+          {
+            "encoding": "97ffff68",
+            "offset": 2272
+          }
+        ],
+        "offset": 2268,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "fc6e9376a2c7c0a58fbc5c79332c16e0344f3a972252b558701261581497318f",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "fd4002a0",
+            "offset": 2276
+          },
+          {
+            "encoding": "fd4006c1",
+            "offset": 2280
+          },
+          {
+            "encoding": "f9000fe0",
+            "offset": 2284
+          },
+          {
+            "encoding": "6d0087e0",
+            "offset": 2288
+          },
+          {
+            "encoding": "fd0003e9",
+            "offset": 2292
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2296
+          },
+          {
+            "encoding": "91278000",
+            "offset": 2300
+          },
+          {
+            "encoding": "9400002c",
+            "offset": 2304
+          }
+        ],
+        "offset": 2276,
+        "size": 32
+      },
+      {
+        "encoding_sha256": "fb71063cbf5ce748dc0918e0119be4838b91aadb45d27f9dd4bb652bf2cef7a3",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52807d08",
+            "offset": 2308
+          },
+          {
+            "encoding": "a900a3e8",
+            "offset": 2312
+          },
+          {
+            "encoding": "f90003e8",
+            "offset": 2316
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2320
+          },
+          {
+            "encoding": "91282400",
+            "offset": 2324
+          },
+          {
+            "encoding": "94000026",
+            "offset": 2328
+          }
+        ],
+        "offset": 2308,
+        "size": 24
+      },
+      {
+        "encoding_sha256": "d4042eaeb3a37ffdd9954dd957d002d4525d8eb65f05d0a262fac41e4acf83e7",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52a01f48",
+            "offset": 2332
+          },
+          {
+            "encoding": "f9000be8",
+            "offset": 2336
+          },
+          {
+            "encoding": "52a00fa8",
+            "offset": 2340
+          },
+          {
+            "encoding": "a90023e8",
+            "offset": 2344
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2348
+          },
+          {
+            "encoding": "9128ec00",
+            "offset": 2352
+          },
+          {
+            "encoding": "9400001f",
+            "offset": 2356
+          }
+        ],
+        "offset": 2332,
+        "size": 28
+      },
+      {
+        "encoding_sha256": "6f4bba13d7cb7f9afad6344f8d1b0ff456f8957c5617fa1ecb0271bee11613f1",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52a03e88",
+            "offset": 2360
+          },
+          {
+            "encoding": "a901a3e8",
+            "offset": 2364
+          },
+          {
+            "encoding": "f9000be8",
+            "offset": 2368
+          },
+          {
+            "encoding": "52a07d08",
+            "offset": 2372
+          },
+          {
+            "encoding": "a90023e8",
+            "offset": 2376
+          },
+          {
+            "encoding": "90000000",
+            "offset": 2380
+          },
+          {
+            "encoding": "912a2800",
+            "offset": 2384
+          },
+          {
+            "encoding": "94000017",
+            "offset": 2388
+          }
+        ],
+        "offset": 2360,
+        "size": 32
+      },
+      {
+        "encoding_sha256": "eff688310c9e89a023260c300094da100b611ff7032749b4d6748d2b9f54534b",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1303e0",
+            "offset": 2392
+          },
+          {
+            "encoding": "9400000f",
+            "offset": 2396
+          }
+        ],
+        "offset": 2392,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "1fb2c8d79d24af73f199bacdbf2757d817a84c5988e1d0065c2e60e0004a3aff",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1403e0",
+            "offset": 2400
+          },
+          {
+            "encoding": "9400000d",
+            "offset": 2404
+          }
+        ],
+        "offset": 2400,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "c94190bba46e4b01ad82451e1b5190a378c48a16d60657af8b2e88fda468a89d",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1503e0",
+            "offset": 2408
+          },
+          {
+            "encoding": "9400000b",
+            "offset": 2412
+          }
+        ],
+        "offset": 2408,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "f9613304f12680aa0a06ddbaee16e3519a2f2866f4a5d642781c4640f16bcbbc",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "aa1603e0",
+            "offset": 2416
+          },
+          {
+            "encoding": "94000009",
+            "offset": 2420
+          }
+        ],
+        "offset": 2416,
+        "size": 8
+      },
+      {
+        "encoding_sha256": "98ec8b16ed0d15bbe8c4c7570b56e45cc9df7cdc6f56bc443793a0bf9dd1e1a0",
+        "executions": 1,
+        "instructions": [
+          {
+            "encoding": "52800000",
+            "offset": 2424
+          },
+          {
+            "encoding": "a9477bfd",
+            "offset": 2428
+          },
+          {
+            "encoding": "a9464ff4",
+            "offset": 2432
+          },
+          {
+            "encoding": "a94557f6",
+            "offset": 2436
+          },
+          {
+            "encoding": "a9445ff8",
+            "offset": 2440
+          },
+          {
+            "encoding": "6d4323e9",
+            "offset": 2444
+          },
+          {
+            "encoding": "910203ff",
+            "offset": 2448
+          },
+          {
+            "encoding": "d65f03c0",
+            "offset": 2452
+          }
+        ],
+        "offset": 2424,
+        "size": 32
+      },
+      {
+        "encoding_sha256": "6ee38399f4b201d1bd6677e8b86d83edd263a48724abf7f1d395f25c547d41d9",
+        "executions": 4,
+        "instructions": [
+          {
+            "encoding": "90000030",
+            "offset": 2456
+          },
+          {
+            "encoding": "f9400210",
+            "offset": 2460
+          },
+          {
+            "encoding": "d61f0200",
+            "offset": 2464
+          }
+        ],
+        "offset": 2456,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "db14c4c802a83f50fe9754b7c07bf81bbafed9b21b6c125bf245ec5fd622d82d",
+        "executions": 4,
+        "instructions": [
+          {
+            "encoding": "90000030",
+            "offset": 2468
+          },
+          {
+            "encoding": "f9400610",
+            "offset": 2472
+          },
+          {
+            "encoding": "d61f0200",
+            "offset": 2476
+          }
+        ],
+        "offset": 2468,
+        "size": 12
+      },
+      {
+        "encoding_sha256": "3fcac050cdbf8a76a24f575ea3463c21d1b66af323cfd7880d6c3f1f65ee560d",
+        "executions": 4,
+        "instructions": [
+          {
+            "encoding": "90000030",
+            "offset": 2480
+          },
+          {
+            "encoding": "f9400a10",
+            "offset": 2484
+          },
+          {
+            "encoding": "d61f0200",
+            "offset": 2488
+          }
+        ],
+        "offset": 2480,
+        "size": 12
+      }
+    ],
+    "frida_only_sequences": 0,
+    "shared_sequences": 55
+  },
+  "coverage": {
+    "dynamorio": {
+      "excluded_modules": [],
+      "faults": 0,
+      "signals": 0,
+      "skipped_instruction_executions": {},
+      "start": "process_start",
+      "threads": [
+        59996714
+      ]
+    },
+    "frida": {
+      "block_count_point": "entry",
+      "end": "atexit",
+      "excluded_instruction_executions": null,
+      "excluded_modules": [
+        "./framework/build/frida-count-image-validation/fprof_count.dylib",
+        "/usr/lib/libSystem.B.dylib",
+        "/usr/lib/system/libcache.dylib",
+        "/usr/lib/system/libcommonCrypto.dylib",
+        "/usr/lib/system/libcompiler_rt.dylib",
+        "/usr/lib/system/libcopyfile.dylib",
+        "/usr/lib/system/libcorecrypto.dylib",
+        "/usr/lib/system/libdispatch.dylib",
+        "/usr/lib/system/libdyld.dylib",
+        "/usr/lib/system/libkeymgr.dylib",
+        "/usr/lib/system/libmacho.dylib",
+        "/usr/lib/system/libquarantine.dylib",
+        "/usr/lib/system/libremovefile.dylib",
+        "/usr/lib/system/libsystem_asl.dylib",
+        "/usr/lib/system/libsystem_blocks.dylib",
+        "/usr/lib/system/libsystem_c.dylib",
+        "/usr/lib/system/libsystem_collections.dylib",
+        "/usr/lib/system/libsystem_configuration.dylib",
+        "/usr/lib/system/libsystem_containermanager.dylib",
+        "/usr/lib/system/libsystem_coreservices.dylib",
+        "/usr/lib/system/libsystem_darwin.dylib",
+        "/usr/lib/system/libsystem_darwindirectory.dylib",
+        "/usr/lib/system/libsystem_dnssd.dylib",
+        "/usr/lib/system/libsystem_eligibility.dylib",
+        "/usr/lib/system/libsystem_featureflags.dylib",
+        "/usr/lib/system/libsystem_info.dylib",
+        "/usr/lib/system/libsystem_m.dylib",
+        "/usr/lib/system/libsystem_malloc.dylib",
+        "/usr/lib/system/libsystem_networkextension.dylib",
+        "/usr/lib/system/libsystem_notify.dylib",
+        "/usr/lib/system/libsystem_sandbox.dylib",
+        "/usr/lib/system/libsystem_sanitizers.dylib",
+        "/usr/lib/system/libsystem_secinit.dylib",
+        "/usr/lib/system/libsystem_kernel.dylib",
+        "/usr/lib/system/libsystem_platform.dylib",
+        "/usr/lib/system/libsystem_pthread.dylib",
+        "/usr/lib/system/libsystem_symptoms.dylib",
+        "/usr/lib/system/libsystem_trace.dylib",
+        "/usr/lib/system/libsystem_trial.dylib",
+        "/usr/lib/system/libunwind.dylib",
+        "/usr/lib/system/libxpc.dylib",
+        "/usr/lib/libobjc.A.dylib",
+        "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+        "/usr/lib/swift/libswiftCore.dylib",
+        "/usr/lib/libc++abi.dylib",
+        "/usr/lib/libRosetta.dylib",
+        "/usr/lib/libc++.1.dylib",
+        "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+        "/usr/lib/swift/libswiftObjectiveC.dylib",
+        "/usr/lib/libswiftPrespecialized.dylib",
+        "/System/Library/Frameworks/SystemConfiguration.framework/Versions/A/SystemConfiguration",
+        "/usr/lib/libz.1.dylib",
+        "/System/Library/PrivateFrameworks/CoreAutoLayout.framework/Versions/A/CoreAutoLayout",
+        "/usr/lib/libfakelink.dylib",
+        "/usr/lib/libcompression.dylib",
+        "/System/Library/Frameworks/CFNetwork.framework/Versions/A/CFNetwork",
+        "/System/Library/Frameworks/DiskArbitration.framework/Versions/A/DiskArbitration",
+        "/usr/lib/libarchive.2.dylib",
+        "/usr/lib/libDiagnosticMessagesClient.dylib",
+        "/usr/lib/libicucore.A.dylib",
+        "/usr/lib/libxml2.2.dylib",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/CoreServices",
+        "/usr/lib/liblangid.dylib",
+        "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+        "/System/Library/Frameworks/Combine.framework/Versions/A/Combine",
+        "/System/Library/PrivateFrameworks/CollectionsInternal.framework/Versions/A/CollectionsInternal",
+        "/System/Library/PrivateFrameworks/ReflectionInternal.framework/Versions/A/ReflectionInternal",
+        "/System/Library/PrivateFrameworks/RuntimeInternal.framework/Versions/A/RuntimeInternal",
+        "/System/Library/PrivateFrameworks/SoftLinking.framework/Versions/A/SoftLinking",
+        "/usr/lib/swift/libswiftCoreFoundation.dylib",
+        "/usr/lib/swift/libswiftDarwin.dylib",
+        "/usr/lib/swift/libswiftDispatch.dylib",
+        "/usr/lib/swift/libswiftIOKit.dylib",
+        "/usr/lib/swift/libswiftSystem.dylib",
+        "/usr/lib/swift/libswiftXPC.dylib",
+        "/usr/lib/swift/libswift_Builtin_float.dylib",
+        "/usr/lib/swift/libswift_Concurrency.dylib",
+        "/usr/lib/swift/libswift_DarwinFoundation1.dylib",
+        "/usr/lib/swift/libswift_StringProcessing.dylib",
+        "/usr/lib/swift/libswiftos.dylib",
+        "/System/Library/PrivateFrameworks/CoreServicesInternal.framework/Versions/A/CoreServicesInternal",
+        "/usr/lib/liboah.dylib",
+        "/System/Library/Frameworks/Security.framework/Versions/A/Security",
+        "/System/Library/PrivateFrameworks/DiskImages.framework/Versions/A/DiskImages",
+        "/System/Library/Frameworks/NetFS.framework/Versions/A/NetFS",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/FSEvents.framework/Versions/A/FSEvents",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/CarbonCore.framework/Versions/A/CarbonCore",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/Metadata.framework/Versions/A/Metadata",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/OSServices.framework/Versions/A/OSServices",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/SearchKit.framework/Versions/A/SearchKit",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/AE.framework/Versions/A/AE",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/LaunchServices.framework/Versions/A/LaunchServices",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/DictionaryServices.framework/Versions/A/DictionaryServices",
+        "/System/Library/Frameworks/CoreServices.framework/Versions/A/Frameworks/SharedFileList.framework/Versions/A/SharedFileList",
+        "/usr/lib/libapple_nghttp2.dylib",
+        "/usr/lib/libsqlite3.dylib",
+        "/System/Library/PrivateFrameworks/AppSupport.framework/Versions/A/AppSupport",
+        "/System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics",
+        "/System/Library/Frameworks/CoreGraphics.framework/Versions/A/CoreGraphics",
+        "/System/Library/Frameworks/GSS.framework/Versions/A/GSS",
+        "/System/Library/PrivateFrameworks/RunningBoardServices.framework/Versions/A/RunningBoardServices",
+        "/System/Library/PrivateFrameworks/StreamingZip.framework/Versions/A/StreamingZip",
+        "/usr/lib/libenergytrace.dylib",
+        "/System/Library/Frameworks/Network.framework/Versions/A/Network",
+        "/usr/lib/libbsm.0.dylib",
+        "/usr/lib/system/libkxld.dylib",
+        "/System/Library/PrivateFrameworks/AppleKeyStore.framework/Versions/A/AppleKeyStore",
+        "/usr/lib/libCoreEntitlements.dylib",
+        "/System/Library/PrivateFrameworks/MessageSecurity.framework/Versions/A/MessageSecurity",
+        "/System/Library/PrivateFrameworks/ProtocolBuffer.framework/Versions/A/ProtocolBuffer",
+        "/System/Library/PrivateFrameworks/SymptomDiagnosticReporter.framework/Versions/A/SymptomDiagnosticReporter",
+        "/System/Library/PrivateFrameworks/CrashReporterSupport.framework/Versions/A/CrashReporterSupport",
+        "/usr/lib/libMobileGestalt.dylib",
+        "/System/Library/PrivateFrameworks/AppleFSCompression.framework/Versions/A/AppleFSCompression",
+        "/usr/lib/libcoretls.dylib",
+        "/usr/lib/libcoretls_cfhelpers.dylib",
+        "/usr/lib/libpam.2.dylib",
+        "/usr/lib/libxar.1.dylib",
+        "/System/Library/PrivateFrameworks/APFS.framework/Versions/A/APFS",
+        "/System/Library/PrivateFrameworks/SwiftASN1Internal.framework/Versions/A/SwiftASN1Internal",
+        "/usr/lib/libutil.dylib",
+        "/System/Library/PrivateFrameworks/AppleSystemInfo.framework/Versions/A/AppleSystemInfo",
+        "/System/Library/PrivateFrameworks/IOMobileFramebuffer.framework/Versions/A/IOMobileFramebuffer",
+        "/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface",
+        "/System/Library/PrivateFrameworks/LoggingSupport.framework/Versions/A/LoggingSupport",
+        "/System/Library/PrivateFrameworks/MobileAsset.framework/Versions/A/MobileAsset",
+        "/System/Library/PrivateFrameworks/PowerLog.framework/Versions/A/PowerLog",
+        "/System/Library/Frameworks/SwiftData.framework/Versions/A/SwiftData",
+        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/Versions/A/UniformTypeIdentifiers",
+        "/System/Library/PrivateFrameworks/UserManagement.framework/Versions/A/UserManagement",
+        "/usr/lib/libboringssl.dylib",
+        "/usr/lib/libdns_services.dylib",
+        "/usr/lib/libquic.dylib",
+        "/usr/lib/libusrtcp.dylib",
+        "/System/Library/PrivateFrameworks/AtomicsInternal.framework/Versions/A/AtomicsInternal",
+        "/System/Library/PrivateFrameworks/InternalSwiftProtobuf.framework/Versions/A/InternalSwiftProtobuf",
+        "/usr/lib/swift/libswiftDistributed.dylib",
+        "/usr/lib/swift/libswiftObservation.dylib",
+        "/usr/lib/swift/libswiftSynchronization.dylib",
+        "/System/Library/PrivateFrameworks/AggregateDictionary.framework/Versions/A/AggregateDictionary",
+        "/System/Library/PrivateFrameworks/BiomeLibrary.framework/Versions/A/BiomeLibrary",
+        "/System/Library/PrivateFrameworks/BiomeStreams.framework/Versions/A/BiomeStreams",
+        "/System/Library/PrivateFrameworks/BiomeFoundation.framework/Versions/A/BiomeFoundation",
+        "/System/Library/PrivateFrameworks/BiomePubSub.framework/Versions/A/BiomePubSub",
+        "/System/Library/Frameworks/CoreData.framework/Versions/A/CoreData",
+        "/System/Library/PrivateFrameworks/ProactiveSupport.framework/Versions/A/ProactiveSupport",
+        "/usr/lib/liblzma.5.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate",
+        "/System/Library/PrivateFrameworks/MobileKeyBag.framework/Versions/A/MobileKeyBag",
+        "/System/Library/PrivateFrameworks/InternationalTextSearch.framework/Versions/A/InternationalTextSearch",
+        "/System/Library/PrivateFrameworks/SoftwareUpdateCoreSupport.framework/Versions/A/SoftwareUpdateCoreSupport",
+        "/System/Library/PrivateFrameworks/SoftwareUpdateCoreConnect.framework/Versions/A/SoftwareUpdateCoreConnect",
+        "/System/Library/PrivateFrameworks/RemoteServiceDiscovery.framework/Versions/A/RemoteServiceDiscovery",
+        "/System/Library/PrivateFrameworks/MSUDataAccessor.framework/Versions/A/MSUDataAccessor",
+        "/usr/lib/libbootpolicy.dylib",
+        "/System/Library/PrivateFrameworks/RemoteXPC.framework/Versions/A/RemoteXPC",
+        "/usr/lib/libFDR.dylib",
+        "/usr/lib/libamsupport.dylib",
+        "/usr/lib/libReverseProxyDevice.dylib",
+        "/System/Library/PrivateFrameworks/AppleDeviceQuerySupport.framework/Versions/A/AppleDeviceQuerySupport",
+        "/usr/lib/libpartition2_dynamic.dylib",
+        "/System/Library/PrivateFrameworks/AppleSauce.framework/Versions/A/AppleSauce",
+        "/usr/lib/libAppleArchive.dylib",
+        "/usr/lib/libbz2.1.0.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vImage.framework/Versions/A/vImage",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/vecLib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libvMisc.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBLAS.dylib",
+        "/System/Library/Frameworks/CoreVideo.framework/Versions/A/CoreVideo",
+        "/System/Library/Frameworks/ColorSync.framework/Versions/A/ColorSync",
+        "/System/Library/Frameworks/CoreText.framework/Versions/A/CoreText",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/ImageIO",
+        "/System/Library/PrivateFrameworks/SkyLight.framework/Versions/A/SkyLight",
+        "/System/Library/PrivateFrameworks/FontServices.framework/libFontParser.dylib",
+        "/System/Library/PrivateFrameworks/BaseBoard.framework/Versions/A/BaseBoard",
+        "/System/Library/PrivateFrameworks/BoardServices.framework/Versions/A/BoardServices",
+        "/System/Library/PrivateFrameworks/BackBoardServices.framework/Versions/A/BackBoardServices",
+        "/System/Library/PrivateFrameworks/BackBoardHIDEventFoundation.framework/Versions/A/BackBoardHIDEventFoundation",
+        "/System/Library/Frameworks/CoreDisplay.framework/Versions/A/CoreDisplay",
+        "/System/Library/Frameworks/VideoToolbox.framework/Versions/A/VideoToolbox",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/MetalPerformanceShaders",
+        "/System/Library/PrivateFrameworks/ProDisplayLibrary.framework/Versions/A/ProDisplayLibrary",
+        "/System/Library/PrivateFrameworks/IOSurfaceAccelerator.framework/Versions/A/IOSurfaceAccelerator",
+        "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+        "/System/Library/PrivateFrameworks/IOAccelerator.framework/Versions/A/IOAccelerator",
+        "/System/Library/Frameworks/CoreMedia.framework/Versions/A/CoreMedia",
+        "/System/Library/PrivateFrameworks/TCC.framework/Versions/A/TCC",
+        "/System/Library/PrivateFrameworks/WatchdogClient.framework/Versions/A/WatchdogClient",
+        "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+        "/System/Library/PrivateFrameworks/MultitouchSupport.framework/Versions/A/MultitouchSupport",
+        "/usr/lib/swift/libswiftOSLog.dylib",
+        "/usr/lib/swift/libswiftsimd.dylib",
+        "/System/Library/PrivateFrameworks/BiomeStorage.framework/Versions/A/BiomeStorage",
+        "/System/Library/PrivateFrameworks/IntelligencePlatformLibrary.framework/Versions/A/IntelligencePlatformLibrary",
+        "/System/Library/PrivateFrameworks/PoirotSchematizer.framework/Versions/A/PoirotSchematizer",
+        "/System/Library/PrivateFrameworks/BiomeSync.framework/Versions/A/BiomeSync",
+        "/System/Library/PrivateFrameworks/BiomeDSL.framework/Versions/A/BiomeDSL",
+        "/System/Library/PrivateFrameworks/FeatureFlags.framework/Versions/A/FeatureFlags",
+        "/System/Library/PrivateFrameworks/PoirotUDFs.framework/Versions/A/PoirotUDFs",
+        "/System/Library/PrivateFrameworks/PoirotSQLite.framework/Versions/A/PoirotSQLite",
+        "/System/Library/PrivateFrameworks/CoreTime.framework/Versions/A/CoreTime",
+        "/usr/lib/libiconv.2.dylib",
+        "/usr/lib/libcharset.1.dylib",
+        "/usr/lib/swift/libswift_RegexParser.dylib",
+        "/System/Library/PrivateFrameworks/CascadeSets.framework/Versions/A/CascadeSets",
+        "/System/Library/PrivateFrameworks/CorePhoneNumbers.framework/Versions/A/CorePhoneNumbers",
+        "/System/Library/PrivateFrameworks/AppleJPEG.framework/Versions/A/AppleJPEG",
+        "/usr/lib/libexpat.1.dylib",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/Resources/libPng.dylib",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/Resources/libTIFF.dylib",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/Resources/libGIF.dylib",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/Resources/libJP2.dylib",
+        "/usr/lib/libate.dylib",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/Resources/libJPEG.dylib",
+        "/System/Library/Frameworks/ImageIO.framework/Versions/A/Resources/libRadiance.dylib",
+        "/System/Library/PrivateFrameworks/GPUCompiler.framework/Versions/32023/Libraries/libllvm-flatbuffers.dylib",
+        "/System/Library/PrivateFrameworks/FramePacing.framework/Versions/A/FramePacing",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libCoreFSCache.dylib",
+        "/System/Library/PrivateFrameworks/GPUCompiler.framework/Versions/32023/Libraries/libGPUCompilerUtils.dylib",
+        "/System/Library/PrivateFrameworks/GraphicsServices.framework/Versions/A/GraphicsServices",
+        "/usr/lib/swift/libswiftMetal.dylib",
+        "/usr/lib/swift/libswiftQuartzCore.dylib",
+        "/usr/lib/swift/libswiftUniformTypeIdentifiers.dylib",
+        "/System/Library/Frameworks/CoreImage.framework/Versions/A/CoreImage",
+        "/System/Library/PrivateFrameworks/ASEProcessing.framework/Versions/A/ASEProcessing",
+        "/System/Library/PrivateFrameworks/Symbolication.framework/Versions/A/Symbolication",
+        "/System/Library/PrivateFrameworks/PhotosensitivityProcessing.framework/Versions/A/PhotosensitivityProcessing",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/OpenGL",
+        "/System/Library/PrivateFrameworks/GraphVisualizer.framework/Versions/A/GraphVisualizer",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libGLU.dylib",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libGFXShared.dylib",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libGL.dylib",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libGLImage.dylib",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libCVMSPluginSupport.dylib",
+        "/System/Library/Frameworks/OpenGL.framework/Versions/A/Libraries/libCoreVMClient.dylib",
+        "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/FontServices",
+        "/System/Library/PrivateFrameworks/OTSVG.framework/Versions/A/OTSVG",
+        "/System/Library/Frameworks/ApplicationServices.framework/Versions/A/Frameworks/ATS.framework/Versions/A/Resources/libFontRegistry.dylib",
+        "/usr/lib/libhvf.dylib",
+        "/System/Library/PrivateFrameworks/ParsingInternal.framework/Versions/A/ParsingInternal",
+        "/System/Library/PrivateFrameworks/FontServices.framework/libXTFontStaticRegistryData.dylib",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSCore.framework/Versions/A/MPSCore",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSImage.framework/Versions/A/MPSImage",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSNeuralNetwork.framework/Versions/A/MPSNeuralNetwork",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSMatrix.framework/Versions/A/MPSMatrix",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSRayIntersector.framework/Versions/A/MPSRayIntersector",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSNDArray.framework/Versions/A/MPSNDArray",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSFunctions.framework/Versions/A/MPSFunctions",
+        "/System/Library/Frameworks/MetalPerformanceShaders.framework/Versions/A/Frameworks/MPSBenchmarkLoop.framework/Versions/A/MPSBenchmarkLoop",
+        "/System/Library/PrivateFrameworks/MetalTools.framework/Versions/A/MetalTools",
+        "/System/Library/PrivateFrameworks/IOAccelMemoryInfo.framework/Versions/A/IOAccelMemoryInfo",
+        "/System/Library/PrivateFrameworks/kperf.framework/Versions/A/kperf",
+        "/System/Library/PrivateFrameworks/GPURawCounter.framework/Versions/A/GPURawCounter",
+        "/System/Library/PrivateFrameworks/CoreSymbolication.framework/Versions/A/CoreSymbolication",
+        "/System/Library/PrivateFrameworks/MallocStackLogging.framework/Versions/A/MallocStackLogging",
+        "/System/Library/PrivateFrameworks/DebugSymbols.framework/Versions/A/DebugSymbols",
+        "/System/Library/PrivateFrameworks/OSAnalytics.framework/Versions/A/OSAnalytics",
+        "/System/Library/PrivateFrameworks/DeviceRecovery.framework/Versions/A/DeviceRecovery",
+        "/System/Library/Frameworks/ExtensionFoundation.framework/Versions/A/ExtensionFoundation",
+        "/System/Library/PrivateFrameworks/AppServerSupport.framework/Versions/A/AppServerSupport",
+        "/System/Library/PrivateFrameworks/PlugInKit.framework/Versions/A/PlugInKit",
+        "/System/Library/PrivateFrameworks/AssertionServices.framework/Versions/A/AssertionServices",
+        "/usr/lib/swift/libswiftAccelerate.dylib",
+        "/System/Library/Frameworks/AudioToolbox.framework/Versions/A/AudioToolbox",
+        "/System/Library/PrivateFrameworks/AudioToolboxCore.framework/Versions/A/AudioToolboxCore",
+        "/System/Library/PrivateFrameworks/AudioSession.framework/Versions/A/AudioSession",
+        "/System/Library/Frameworks/CoreMIDI.framework/Versions/A/CoreMIDI",
+        "/usr/lib/libAudioStatistics.dylib",
+        "/System/Library/PrivateFrameworks/caulk.framework/Versions/A/caulk",
+        "/System/Library/Frameworks/CoreAudio.framework/Versions/A/CoreAudio",
+        "/usr/lib/libAudioToolboxUtility.dylib",
+        "/usr/lib/swift/libswiftCoreAudio.dylib",
+        "/usr/lib/swift/libswiftCoreMIDI.dylib",
+        "/System/Library/PrivateFrameworks/perfdata.framework/Versions/A/perfdata",
+        "/System/Library/PrivateFrameworks/SystemPolicy.framework/Versions/A/SystemPolicy",
+        "/usr/lib/libSMC.dylib",
+        "/usr/lib/libperfcheck.dylib",
+        "/System/Library/PrivateFrameworks/AudioAnalytics.framework/Versions/A/AudioAnalytics",
+        "/usr/lib/swift/libswift_DarwinFoundation2.dylib",
+        "/usr/lib/swift/libswift_DarwinFoundation3.dylib",
+        "/System/Library/Frameworks/OSLog.framework/Versions/A/OSLog",
+        "/usr/lib/libmis.dylib",
+        "/System/Library/PrivateFrameworks/MediaExperience.framework/Versions/A/MediaExperience",
+        "/System/Library/PrivateFrameworks/AudioSession.framework/libSessionUtility.dylib",
+        "/System/Library/PrivateFrameworks/CMCaptureCore.framework/Versions/A/CMCaptureCore",
+        "/usr/lib/libspindump.dylib",
+        "/System/Library/PrivateFrameworks/HID.framework/Versions/A/HID",
+        "/System/Library/Frameworks/SecurityFoundation.framework/Versions/A/SecurityFoundation",
+        "/System/Library/PrivateFrameworks/Lexicon.framework/Versions/A/Lexicon",
+        "/usr/lib/libgermantok.dylib",
+        "/System/Library/PrivateFrameworks/LinguisticData.framework/Versions/A/LinguisticData",
+        "/System/Library/PrivateFrameworks/MediaKit.framework/Versions/A/MediaKit",
+        "/System/Library/Frameworks/DiscRecording.framework/Versions/A/DiscRecording",
+        "/usr/lib/libheimdal-asn1.dylib",
+        "/System/Library/Frameworks/OpenDirectory.framework/Versions/A/OpenDirectory",
+        "/System/Library/Frameworks/OpenDirectory.framework/Versions/A/Frameworks/CFOpenDirectory.framework/Versions/A/CFOpenDirectory",
+        "/System/Library/PrivateFrameworks/VideoToolboxParavirtualizationSupport.framework/Versions/A/VideoToolboxParavirtualizationSupport",
+        "/System/Library/PrivateFrameworks/AppleVA.framework/Versions/A/AppleVA",
+        "/System/Library/PrivateFrameworks/GPUWrangler.framework/Versions/A/GPUWrangler",
+        "/System/Library/PrivateFrameworks/IOPresentment.framework/Versions/A/IOPresentment",
+        "/System/Library/PrivateFrameworks/DSExternalDisplay.framework/Versions/A/DSExternalDisplay",
+        "/System/Library/PrivateFrameworks/AppleMobileFileIntegrity.framework/Versions/A/AppleMobileFileIntegrity",
+        "/usr/lib/libTLE.dylib",
+        "/System/Library/PrivateFrameworks/ConfigProfileHelper.framework/Versions/A/ConfigProfileHelper",
+        "/System/Library/PrivateFrameworks/MIL.framework/Versions/A/MIL",
+        "/usr/lib/libCRFSuite.dylib",
+        "/System/Library/PrivateFrameworks/CoreNLP.framework/Versions/A/CoreNLP",
+        "/usr/lib/libmecab.dylib",
+        "/usr/lib/libThaiTokenizer.dylib",
+        "/System/Library/PrivateFrameworks/HIDDisplay.framework/Versions/A/HIDDisplay",
+        "/System/Library/Frameworks/Kerberos.framework/Versions/A/Kerberos",
+        "/usr/lib/libresolv.9.dylib",
+        "/System/Library/PrivateFrameworks/Heimdal.framework/Versions/A/Heimdal",
+        "/System/Library/Frameworks/Kerberos.framework/Versions/A/Libraries/libHeimdalProxy.dylib",
+        "/System/Library/PrivateFrameworks/CommonAuth.framework/Versions/A/CommonAuth",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libvDSP.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libLAPACK.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libLinearAlgebra.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libSparseBLAS.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libQuadrature.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libBNNS.dylib",
+        "/System/Library/Frameworks/Accelerate.framework/Versions/A/Frameworks/vecLib.framework/Versions/A/libSparse.dylib",
+        "/System/Library/PrivateFrameworks/NetAuth.framework/Versions/A/NetAuth",
+        "/System/Library/PrivateFrameworks/login.framework/Versions/A/Frameworks/loginsupport.framework/Versions/A/loginsupport",
+        "/usr/lib/libCheckFix.dylib",
+        "/System/Library/PrivateFrameworks/MetadataUtilities.framework/Versions/A/MetadataUtilities",
+        "/System/Library/PrivateFrameworks/InstalledContentLibrary.framework/Versions/A/InstalledContentLibrary",
+        "/System/Library/PrivateFrameworks/CoreServicesStore.framework/Versions/A/CoreServicesStore",
+        "/usr/lib/libapp_launch_measurement.dylib",
+        "/System/Library/PrivateFrameworks/MobileSystemServices.framework/Versions/A/MobileSystemServices",
+        "/usr/lib/libxslt.1.dylib",
+        "/System/Library/PrivateFrameworks/BackgroundTaskManagement.framework/Versions/A/BackgroundTaskManagement",
+        "/usr/lib/libcurl.4.dylib",
+        "/usr/lib/libcrypto.46.dylib",
+        "/usr/lib/libssl.48.dylib",
+        "/System/Library/Frameworks/LDAP.framework/Versions/A/LDAP",
+        "/System/Library/PrivateFrameworks/TrustEvaluationAgent.framework/Versions/A/TrustEvaluationAgent",
+        "/usr/lib/libsasl2.2.dylib",
+        "/usr/lib/dyld"
+      ],
+      "faults": null,
+      "module_scope": "main_executable_only",
+      "signals": null,
+      "start": "main_entry",
+      "thread_scope": "initial_thread_only",
+      "threads": [
+        259
+      ]
+    }
+  },
+  "function_summaries": {
+    "(unmapped)": {
+      "comparison_rows": 9,
+      "differing_rows": 0,
+      "dynamorio": 36,
+      "frida": 36
+    },
+    "_axpy": {
+      "comparison_rows": 31,
+      "differing_rows": 0,
+      "dynamorio": 6163000,
+      "frida": 6163000
+    },
+    "_copy": {
+      "comparison_rows": 22,
+      "differing_rows": 0,
+      "dynamorio": 3088000,
+      "frida": 3088000
+    },
+    "_dot": {
+      "comparison_rows": 30,
+      "differing_rows": 0,
+      "dynamorio": 5140000,
+      "frida": 5140000
+    },
+    "_fib": {
+      "comparison_rows": 24,
+      "differing_rows": 0,
+      "dynamorio": 203785,
+      "frida": 203785
+    },
+    "_main": {
+      "comparison_rows": 162,
+      "differing_rows": 0,
+      "dynamorio": 37608,
+      "frida": 37608
+    }
+  },
+  "observation": "exact_by_offset_and_encoding",
+  "path": "./workloads/bin/w2_neon",
+  "row_status_counts": {
+    "exact": 278
+  },
+  "scopes": "Application counts only. Frida follows the initial thread from LC_MAIN to atexit. The DynamoRIO reference begins at process start.",
+  "totals": {
+    "dynamorio": 14632429,
+    "frida": 14632429
+  },
+  "union_rows": [
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "7100045f",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1200,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "540000eb",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1204,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "2a0203e8",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1208,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "71001c5f",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1212,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "540000c8",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1216,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "927d6d09",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1240,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "9100802a",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1244,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "9100800b",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1248,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "6f00e400",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1252,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa0903ec",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1256,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "6f00e401",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1260,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "6f00e402",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1264,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "6f00e403",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1268,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad7f1564",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1272,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "acc21d66",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1276,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad7f4550",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1280,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "acc24d52",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1284,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4e64ce00",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1288,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4e65ce21",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1292,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4e66ce42",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1296,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4e67ce63",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1300,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "f100218c",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1304,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "54fffee1",
+      "frida": 512000,
+      "function": "_dot",
+      "offset": 1308,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "4e60d420",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1312,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "4e62d461",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1316,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "4e60d420",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1320,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "7e70d800",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1324,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "eb08013f",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1328,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "54000140",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1332,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "d65f03c0",
+      "frida": 1000,
+      "function": "_dot",
+      "offset": 1372,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "7100045f",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1376,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "5400050b",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1380,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "2a0203e8",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1384,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "71001c5f",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1388,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "54000349",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1392,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "d37df109",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1396,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "8b09002a",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1400,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "8b090009",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1404,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "eb01013f",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1408,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "fa408140",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1412,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "54000288",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1416,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "927d6d09",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1420,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "9100802a",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1424,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "9100800b",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1428,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa0903ec",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1432,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad7f0961",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1436,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "acc21163",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1440,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad7f1945",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1444,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad404147",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1448,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4fc01025",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1452,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4fc01046",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1456,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4fc01067",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1460,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "4fc01090",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1464,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad3f1945",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1468,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ac824147",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1472,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "f100218c",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1476,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "54fffea1",
+      "frida": 512000,
+      "function": "_axpy",
+      "offset": 1480,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "eb08013f",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1484,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "54000061",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1488,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "1400000c",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1492,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "d65f03c0",
+      "frida": 1000,
+      "function": "_axpy",
+      "offset": 1540,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "7100045f",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1544,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "5400038b",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1548,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "d2800009",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1552,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "2a0203e8",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1556,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "7100205f",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1560,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "54000203",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1564,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "cb00002a",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1568,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "f100fd5f",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1572,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "540001a9",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1576,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "927d6d09",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1580,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "9100802a",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1584,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "9100800b",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1588,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa0903ec",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1592,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad7f0560",
+      "frida": 512000,
+      "function": "_copy",
+      "offset": 1596,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "acc20d62",
+      "frida": 512000,
+      "function": "_copy",
+      "offset": 1600,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ad3f0540",
+      "frida": 512000,
+      "function": "_copy",
+      "offset": 1604,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "ac820d42",
+      "frida": 512000,
+      "function": "_copy",
+      "offset": 1608,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "f100218c",
+      "frida": 512000,
+      "function": "_copy",
+      "offset": 1612,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512000,
+      "encoding": "54ffff61",
+      "frida": 512000,
+      "function": "_copy",
+      "offset": 1616,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "eb08013f",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1620,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "54000120",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1624,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "d65f03c0",
+      "frida": 1000,
+      "function": "_copy",
+      "offset": 1660,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10946,
+      "encoding": "a9be4ff4",
+      "frida": 10946,
+      "function": "_fib",
+      "offset": 1664,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10946,
+      "encoding": "a9017bfd",
+      "frida": 10946,
+      "function": "_fib",
+      "offset": 1668,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10946,
+      "encoding": "910043fd",
+      "frida": 10946,
+      "function": "_fib",
+      "offset": 1672,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10946,
+      "encoding": "7100081f",
+      "frida": 10946,
+      "function": "_fib",
+      "offset": 1676,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10946,
+      "encoding": "540000ca",
+      "frida": 10946,
+      "function": "_fib",
+      "offset": 1680,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4181,
+      "encoding": "d2800013",
+      "frida": 4181,
+      "function": "_fib",
+      "offset": 1684,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4181,
+      "encoding": "8b20c260",
+      "frida": 4181,
+      "function": "_fib",
+      "offset": 1688,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4181,
+      "encoding": "a9417bfd",
+      "frida": 4181,
+      "function": "_fib",
+      "offset": 1692,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4181,
+      "encoding": "a8c24ff4",
+      "frida": 4181,
+      "function": "_fib",
+      "offset": 1696,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4181,
+      "encoding": "d65f03c0",
+      "frida": 4181,
+      "function": "_fib",
+      "offset": 1700,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 6765,
+      "encoding": "d2800013",
+      "frida": 6765,
+      "function": "_fib",
+      "offset": 1704,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 6765,
+      "encoding": "aa0003f4",
+      "frida": 6765,
+      "function": "_fib",
+      "offset": 1708,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "51000680",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1712,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "97fffff3",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1716,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "aa0003e8",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1720,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "51000a80",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1724,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "8b130113",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1728,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "7100129f",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1732,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "aa0003f4",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1736,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 10945,
+      "encoding": "54ffff22",
+      "frida": 10945,
+      "function": "_fib",
+      "offset": 1740,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 6765,
+      "encoding": "8b20c260",
+      "frida": 6765,
+      "function": "_fib",
+      "offset": 1744,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 6765,
+      "encoding": "a9417bfd",
+      "frida": 6765,
+      "function": "_fib",
+      "offset": 1748,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 6765,
+      "encoding": "a8c24ff4",
+      "frida": 6765,
+      "function": "_fib",
+      "offset": 1752,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 6765,
+      "encoding": "d65f03c0",
+      "frida": 6765,
+      "function": "_fib",
+      "offset": 1756,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "d10203ff",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1760,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "6d0323e9",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1764,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a9045ff8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1768,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a90557f6",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1772,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a9064ff4",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1776,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a9077bfd",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1780,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9101c3fd",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1784,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52900000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1788,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "940000a9",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1792,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa0003f3",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1796,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52900000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1800,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "940000a6",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1804,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa0003f4",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1808,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52900000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1812,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "940000a3",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1816,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa0003f5",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1820,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52900000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1824,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "940000a0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1828,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa0003f6",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1832,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "cb130288",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1836,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f101011f",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1840,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "540008e3",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1844,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "cb1302a8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1848,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f101011f",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1852,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "54000883",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1856,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "cb1402a8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1860,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f101011f",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1864,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "54000823",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1868,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "910082a8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1872,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "91008289",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1876,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9000000a",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1880,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "fd44e140",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1884,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9000000a",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1888,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "3dc27541",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1892,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9100826a",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1896,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "5282000b",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1900,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f000442",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1904,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f000483",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1908,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f0004c4",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1912,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "6f03f405",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1916,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f000426",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1920,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f000467",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1924,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f0004b0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1928,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f0004f1",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1932,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "6f03f612",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1936,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "6f00e413",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1940,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "5280010c",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1944,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "4e080d94",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1948,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "0f000515",
+      "frida": 1,
+      "function": "_main",
+      "offset": 1952,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0ea28416",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1956,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0ea38417",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1960,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0ea48418",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1964,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a419",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1968,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61db39",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1972,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a6d6",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1976,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61dad6",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1980,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a6f7",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1984,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61daf7",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1988,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a718",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1992,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61db18",
+      "frida": 512,
+      "function": "_main",
+      "offset": 1996,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e65df39",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2000,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e65ded6",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2004,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e65def7",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2008,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e65df18",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2012,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "ad3f5959",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2016,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "ac826157",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2020,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0ea12836",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2024,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0ea686d7",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2028,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0ea786d8",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2032,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0eb086d9",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2036,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0eb186d6",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2040,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a6f7",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2044,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61daf7",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2048,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a718",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2052,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61db18",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2056,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a739",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2060,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61db39",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2064,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "2f20a6d6",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2068,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e77fe57",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2072,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e78fe58",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2076,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "ad3f6137",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2080,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e61dad6",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2084,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e79fe57",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2088,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "6e76fe56",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2092,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "ac825937",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2096,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "ad3f4d13",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2100,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "ac824d13",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2104,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "4ef48421",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2108,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "0eb58400",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2112,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "f100216b",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2116,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 512,
+      "encoding": "54fffae1",
+      "frida": 512,
+      "function": "_main",
+      "offset": 2120,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "1400000d",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2124,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "2f00e409",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2176,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52807d17",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2180,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "d29db1a8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2184,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f2b416a8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2188,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f2d8dee8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2192,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f2e7d608",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2196,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9e670108",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2200,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa1303e0",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2204,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa1403e1",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2208,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "52820002",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2212,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "97ffff02",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2216,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "1e692809",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2220,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "1e604100",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2224,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa1303e0",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2228,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa1503e1",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2232,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "52820002",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2236,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "97ffff28",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2240,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa1503e0",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2244,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "aa1603e1",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2248,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "52820002",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2252,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "97ffff4e",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2256,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "710006f7",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2260,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1000,
+      "encoding": "54fffe21",
+      "frida": 1000,
+      "function": "_main",
+      "offset": 2264,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52800280",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2268,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "97ffff68",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2272,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "fd4002a0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2276,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "fd4006c1",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2280,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f9000fe0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2284,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "6d0087e0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2288,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "fd0003e9",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2292,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "90000000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2296,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "91278000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2300,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9400002c",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2304,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52807d08",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2308,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a900a3e8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2312,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f90003e8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2316,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "90000000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2320,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "91282400",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2324,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "94000026",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2328,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52a01f48",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2332,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f9000be8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2336,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52a00fa8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2340,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a90023e8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2344,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "90000000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2348,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9128ec00",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2352,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9400001f",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2356,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52a03e88",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2360,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a901a3e8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2364,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "f9000be8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2368,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52a07d08",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2372,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a90023e8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2376,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "90000000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2380,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "912a2800",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2384,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "94000017",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2388,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa1303e0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2392,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9400000f",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2396,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa1403e0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2400,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9400000d",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2404,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa1503e0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2408,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "9400000b",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2412,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "aa1603e0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2416,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "94000009",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2420,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "52800000",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2424,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a9477bfd",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2428,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a9464ff4",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2432,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a94557f6",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2436,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "a9445ff8",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2440,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "6d4323e9",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2444,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "910203ff",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2448,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 1,
+      "encoding": "d65f03c0",
+      "frida": 1,
+      "function": "_main",
+      "offset": 2452,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "90000030",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2456,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "f9400210",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2460,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "d61f0200",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2464,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "90000030",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2468,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "f9400610",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2472,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "d61f0200",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2476,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "90000030",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2480,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "f9400a10",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2484,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    },
+    {
+      "delta": 0,
+      "dynamorio": 4,
+      "encoding": "d61f0200",
+      "frida": 4,
+      "function": "(unmapped)",
+      "offset": 2488,
+      "status": "exact",
+      "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+    }
+  ],
+  "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599"
+}

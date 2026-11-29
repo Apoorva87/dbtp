@@ -259,7 +259,7 @@
       </div>
       <figure class="frame">
         <a href="assets/timeline.png" aria-label="Open the full-size Metal timeline screenshot">
-          <img src="assets/timeline.png" width="1440" height="900" alt="Metal timeline with a command-buffer selector, estimated launch positions, and compute and bandwidth charts">
+          <img src="assets/timeline.png" width="1440" height="900" alt="Metal timeline with a command-buffer selector, estimated launch positions, and compute and bandwidth charts with markers above the combined copy reference">
         </a>
         <figcaption>Qwen3.5-2B on Metal · Launch positions are estimated inside measured command-buffer intervals.</figcaption>
       </figure>
@@ -358,7 +358,8 @@
     <div class="shell">
       <div class="section-head">
         <h2 id="reports-title">Read the reports</h2>
-        <p>The report index, timing timeline and Perfetto view show the timing experiment. The dependency view below comes from the separate clean recapture. Select a screenshot to see it at full size.</p>
+        <p>Open the <a href="reports/index.html">interactive evidence reports</a> for CPU instruction counts, sampled runtime, Frida and DynamoRIO agreement, and GPU replay. The evidence pages link to downloadable comparison data and receipts.</p>
+        <p>GPU replay estimates cover 339 of 357 historical CB46 launches and 347 of 357 in the diagnostic phase. Whole-step predictions remain unavailable. The static screenshots below illustrate the report views.</p>
       </div>
       <div class="grid two">
         <figure class="frame figure-card">
@@ -366,7 +367,7 @@
           <figcaption><h3>Report index</h3><p>Check how to reproduce the run, then use the throughput, timing coverage and kernel ranking to pick a view.</p></figcaption>
         </figure>
         <figure class="frame figure-card">
-          <a href="assets/timeline.png" aria-label="Open the full-size timeline screenshot"><img loading="lazy" src="assets/timeline.png" width="1440" height="900" alt="Timeline report with command-buffer selection, zoom, estimated launch positions and a modeled compute-rate strip"></a>
+          <a href="assets/timeline.png" aria-label="Open the full-size timeline screenshot"><img loading="lazy" src="assets/timeline.png" width="1440" height="900" alt="Timeline report with command-buffer selection, zoom, estimated launch positions, modeled rates and markers above the combined copy reference"></a>
           <figcaption><h3>Timeline</h3><p>Select a command buffer and zoom into launches. Compare the modeled FLOP/s and bandwidth estimates with the command-buffer averages.</p></figcaption>
         </figure>
         <figure class="frame figure-card">

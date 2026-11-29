@@ -1,0 +1,2740 @@
+{
+  "repeat" : 36,
+  "results" : [
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        3.870832733809948e-05,
+        3.8624973967671394e-05,
+        3.8750004023313522e-05,
+        3.9000064134597778e-05,
+        3.8791680708527565e-05,
+        3.887503407895565e-05,
+        3.8499943912029266e-05
+      ],
+      "stage_samples_s" : [
+        3.8667000000000001e-05,
+        3.8625000000000004e-05,
+        3.875e-05,
+        3.8999999999999999e-05,
+        3.8833000000000006e-05,
+        3.8875000000000003e-05,
+        3.8541000000000003e-05
+      ],
+      "stage_median_s" : 3.875e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        4.3625012040138245e-05,
+        8.6208339780569077e-05,
+        4.2208237573504448e-05,
+        0.00069799995981156826,
+        5.3874915465712547e-05,
+        4.208320751786232e-05,
+        4.1624996811151505e-05
+      ],
+      "stage_samples_s" : [
+        4.3625000000000003e-05,
+        8.6167000000000004e-05,
+        4.2208e-05,
+        0.00069804100000000005,
+        5.3875000000000002e-05,
+        4.2042000000000002e-05,
+        4.1666000000000004e-05
+      ],
+      "stage_median_s" : 4.3625000000000003e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        0.0001943749375641346,
+        0.00052037485875189304,
+        0.00055620819330215454,
+        0.00019400008022785187,
+        0.0001932498998939991,
+        0.00019308342598378658,
+        0.00019279168918728828
+      ],
+      "stage_samples_s" : [
+        0.00019437500000000002,
+        0.000520416,
+        0.00055620799999999998,
+        0.000194,
+        0.00019325000000000001,
+        0.00019304200000000001,
+        0.00019279200000000001
+      ],
+      "stage_median_s" : 0.000194
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.4499985203146935e-05,
+        7.2374939918518066e-05,
+        7.2499969974160194e-05,
+        7.2374939918518066e-05,
+        7.2249909862875938e-05,
+        7.2374939918518066e-05,
+        7.258332334458828e-05
+      ],
+      "stage_samples_s" : [
+        7.4500000000000008e-05,
+        7.2334000000000002e-05,
+        7.25e-05,
+        7.2375000000000011e-05,
+        7.2291000000000003e-05,
+        7.2375000000000011e-05,
+        7.2542000000000011e-05
+      ],
+      "stage_median_s" : 7.2375000000000011e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.7083241194486618e-05,
+        7.6875090599060059e-05,
+        7.7000120654702187e-05,
+        7.4875075370073318e-05,
+        7.6750060543417931e-05,
+        7.72085040807724e-05,
+        7.3083443567156792e-05
+      ],
+      "stage_samples_s" : [
+        7.7083000000000007e-05,
+        7.6874999999999998e-05,
+        7.7000000000000001e-05,
+        7.4875000000000004e-05,
+        7.6750000000000009e-05,
+        7.720800000000001e-05,
+        7.3083000000000005e-05
+      ],
+      "stage_median_s" : 7.6874999999999998e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.3625007644295692e-05,
+        7.2916736826300621e-05,
+        7.2999857366085052e-05,
+        7.3125120252370834e-05,
+        7.312488742172718e-05,
+        7.3833391070365906e-05,
+        7.3625007644295692e-05
+      ],
+      "stage_samples_s" : [
+        7.3625000000000001e-05,
+        7.2917000000000007e-05,
+        7.3041000000000008e-05,
+        7.3125000000000002e-05,
+        7.3125000000000002e-05,
+        7.383300000000001e-05,
+        7.3666000000000009e-05
+      ],
+      "stage_median_s" : 7.3125000000000002e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.395818829536438e-05,
+        7.4499985203146935e-05,
+        7.3625007644295692e-05,
+        7.3499977588653564e-05,
+        7.3083443567156792e-05,
+        7.337518036365509e-05,
+        7.3999864980578423e-05
+      ],
+      "stage_samples_s" : [
+        7.3957999999999999e-05,
+        7.4500000000000008e-05,
+        7.3625000000000001e-05,
+        7.3541000000000006e-05,
+        7.304200000000001e-05,
+        7.3334e-05,
+        7.400000000000001e-05
+      ],
+      "stage_median_s" : 7.3625000000000001e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.3374947533011436e-05,
+        7.320847362279892e-05,
+        7.3291594162583351e-05,
+        7.3541654273867607e-05,
+        7.3374947533011436e-05,
+        7.3875067755579948e-05,
+        7.3625007644295692e-05
+      ],
+      "stage_samples_s" : [
+        7.3375000000000008e-05,
+        7.3208000000000008e-05,
+        7.3333000000000011e-05,
+        7.3583000000000003e-05,
+        7.3375000000000008e-05,
+        7.3833999999999998e-05,
+        7.3584000000000006e-05
+      ],
+      "stage_median_s" : 7.3375000000000008e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.4124895036220551e-05,
+        7.4125127866864204e-05,
+        7.375003769993782e-05,
+        7.4083218351006508e-05,
+        7.4125127866864204e-05,
+        7.3833158239722252e-05,
+        7.4125127866864204e-05
+      ],
+      "stage_samples_s" : [
+        7.4166000000000008e-05,
+        7.4124999999999999e-05,
+        7.3790999999999999e-05,
+        7.4042000000000007e-05,
+        7.4124999999999999e-05,
+        7.3792000000000001e-05,
+        7.4084000000000004e-05
+      ],
+      "stage_median_s" : 7.4084000000000004e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.9374993219971657e-05,
+        7.7749835327267647e-05,
+        8.0624828115105629e-05,
+        7.758336141705513e-05,
+        7.8333308920264244e-05,
+        8.0499798059463501e-05,
+        7.4083218351006508e-05
+      ],
+      "stage_samples_s" : [
+        7.9375000000000005e-05,
+        7.7750000000000006e-05,
+        8.0666000000000003e-05,
+        7.7542000000000011e-05,
+        7.8292000000000002e-05,
+        8.0500000000000005e-05,
+        7.4083000000000002e-05
+      ],
+      "stage_median_s" : 7.8292000000000002e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.3791714385151863e-05,
+        7.4083218351006508e-05,
+        7.4125127866864204e-05,
+        7.4125127866864204e-05,
+        7.3875067755579948e-05,
+        7.3874834924936295e-05,
+        7.4666691944003105e-05
+      ],
+      "stage_samples_s" : [
+        7.383300000000001e-05,
+        7.4042000000000007e-05,
+        7.4084000000000004e-05,
+        7.4084000000000004e-05,
+        7.3875000000000007e-05,
+        7.3875000000000007e-05,
+        7.4708000000000004e-05
+      ],
+      "stage_median_s" : 7.4042000000000007e-05
+    },
+    {
+      "submitted_batches" : 8,
+      "isolated_command_buffer_s" : [
+        7.3291594162583351e-05,
+        7.3374947533011436e-05,
+        7.3166796937584877e-05,
+        7.3041534051299095e-05,
+        7.2916736826300621e-05,
+        7.3250150308012962e-05,
+        7.3333503678441048e-05
+      ],
+      "stage_samples_s" : [
+        7.3292000000000002e-05,
+        7.3334e-05,
+        7.3208000000000008e-05,
+        7.304200000000001e-05,
+        7.2917000000000007e-05,
+        7.3250000000000005e-05,
+        7.3292000000000002e-05
+      ],
+      "stage_median_s" : 7.3250000000000005e-05
+    }
+  ],
+  "device" : "Apple M4 Max",
+  "sequences" : {
+
+  },
+  "cases" : [
+    {
+      "checks" : [
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 2
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 64
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 66
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 128
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 512
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 514
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 576
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 578
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 640
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 1024
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 1026
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 1088
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 1090
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 1152
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 1536
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 1538
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 1600
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 1602
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 1664
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 2048
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 2050
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 2112
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 2114
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 2176
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 2560
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 2562
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 2624
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 2626
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 2688
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 3072
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 3074
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 3136
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 3138
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 3200
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 3584
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 3586
+        },
+        {
+          "slot" : 1,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 3648
+        },
+        {
+          "slot" : 1,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 3650
+        },
+        {
+          "slot" : 1,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 3712
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 524288,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "hex" : "1d000000010000000000000000000000"
+        }
+      ],
+      "shader_sha256" : "2078accf98d52c82673704b6db796e14819aabdd9726c75fc65293ed536f4776",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/2078accf98d52c82673704b6db796e14819aabdd9726c75fc65293ed536f4776.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40",
+      "grid" : [
+        256,
+        8,
+        1
+      ],
+      "group" : [
+        256,
+        1,
+        1
+      ],
+      "pipeline_id" : "b2e11338c48772409d0fec32f60c0faf035c86689e1881bcfc12cf80b7fa3b45",
+      "name" : "qwen35_queries",
+      "seeds" : [
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 128
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 640
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 1152
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 1664
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 2176
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 2688
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 3200
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 3712
+        },
+        {
+          "slot" : 1,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 64
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 512
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 576
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 1024
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 1088
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 1536
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 1600
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 2048
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 2112
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 2560
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 2624
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 3072
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 3136
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 3584
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 3648
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 2,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 14336
+        },
+        {
+          "slot" : 2,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 15360
+        },
+        {
+          "slot" : 2,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 14848
+        },
+        {
+          "slot" : 2,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 14850
+        },
+        {
+          "slot" : 2,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 14912
+        },
+        {
+          "slot" : 2,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 14914
+        },
+        {
+          "slot" : 2,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 14976
+        },
+        {
+          "slot" : 2,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 61952
+        },
+        {
+          "slot" : 2,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 62976
+        },
+        {
+          "slot" : 2,
+          "count" : 1,
+          "hex" : "adbd",
+          "offset" : 62464
+        },
+        {
+          "slot" : 2,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 62466
+        },
+        {
+          "slot" : 2,
+          "count" : 1,
+          "hex" : "b5bf",
+          "offset" : 62528
+        },
+        {
+          "slot" : 2,
+          "compare" : "bf16_zero",
+          "count" : 31,
+          "hex" : "0000",
+          "offset" : 62530
+        },
+        {
+          "slot" : 2,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 62592
+        },
+        {
+          "slot" : 3,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 14336
+        },
+        {
+          "slot" : 3,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 15360
+        },
+        {
+          "slot" : 3,
+          "count" : 256,
+          "hex" : "0040",
+          "offset" : 14848
+        },
+        {
+          "slot" : 3,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 61952
+        },
+        {
+          "slot" : 3,
+          "count" : 256,
+          "hex" : "e040",
+          "offset" : 62976
+        },
+        {
+          "slot" : 3,
+          "count" : 256,
+          "hex" : "0040",
+          "offset" : 62464
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 131072,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 95232,
+          "allocation" : "2",
+          "offset" : 0
+        },
+        {
+          "bytes" : 95232,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "hex" : "1d0000005d0000000000000000000000"
+        }
+      ],
+      "shader_sha256" : "2078accf98d52c82673704b6db796e14819aabdd9726c75fc65293ed536f4776",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/2078accf98d52c82673704b6db796e14819aabdd9726c75fc65293ed536f4776.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8",
+      "grid" : [
+        256,
+        2,
+        1
+      ],
+      "group" : [
+        256,
+        1,
+        1
+      ],
+      "pipeline_id" : "38a441a9988603474498eca002bbd664e0273215e80a4dd239661c12dcf31689",
+      "name" : "qwen35_keys",
+      "seeds" : [
+        {
+          "slot" : 1,
+          "count" : 512,
+          "hex" : "0040",
+          "offset" : 0
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 128
+        },
+        {
+          "slot" : 0,
+          "count" : 192,
+          "hex" : "803f",
+          "offset" : 640
+        },
+        {
+          "slot" : 2,
+          "count" : 47616,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 3,
+          "count" : 47616,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 64
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 512
+        },
+        {
+          "slot" : 0,
+          "count" : 1,
+          "hex" : "803f",
+          "offset" : 576
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 5,
+          "count" : 8,
+          "hex" : "00000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 6,
+          "count" : 8,
+          "hex" : "0000f041",
+          "offset" : 0
+        },
+        {
+          "slot" : 7,
+          "count" : 2048,
+          "hex" : "00007042",
+          "offset" : 0
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 524288,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 95232,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 95232,
+          "allocation" : "2",
+          "offset" : 0
+        },
+        {
+          "hex" : "0000803d"
+        },
+        {
+          "hex" : "1d000000010000005d0000000100000000000000010000000000000000000000"
+        },
+        {
+          "bytes" : 65536,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 65536,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 16777216,
+          "allocation" : "5",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "53fb6bd57e8ef87cfeb2f4e64cb6c1ee655147f030f97b827dd268a3614de7cc",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/53fb6bd57e8ef87cfeb2f4e64cb6c1ee655147f030f97b827dd268a3614de7cc.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2",
+      "grid" : [
+        512,
+        1,
+        2
+      ],
+      "group" : [
+        512,
+        1,
+        1
+      ],
+      "pipeline_id" : "e5608a9e0635a9ad309bf3d44281133d92f7ba57a263a00ead247df85e077290",
+      "name" : "custom_kernel_qwen35_attn_partial_bfloat16_t_bfloat16_t_bfloat16_t_floatc_int32_t_float_float_float",
+      "seeds" : [
+        {
+          "slot" : 2,
+          "count" : 47616,
+          "hex" : "0040",
+          "offset" : 0
+        },
+        {
+          "slot" : 5,
+          "count" : 8,
+          "hex" : "0000e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 6,
+          "count" : 8,
+          "hex" : "0000e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 7,
+          "count" : 2048,
+          "hex" : "0000e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 4,
+          "count" : 2048,
+          "hex" : "0040",
+          "offset" : 0
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 65536,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 65536,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 16777216,
+          "allocation" : "2",
+          "offset" : 0
+        },
+        {
+          "hex" : "1d000000010000005d0000000100000000000000010000000000000000000000"
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "3",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "a75ef3c5a22bc1f735d5460069c9c8e8fcdec7f3720b2e6a62ae9f7d12c4ee51",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/a75ef3c5a22bc1f735d5460069c9c8e8fcdec7f3720b2e6a62ae9f7d12c4ee51.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078",
+      "grid" : [
+        32,
+        8,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "943fa80eb2fca2f170b11a10a6ca80537661867650c24418ab51f2f967809049",
+      "name" : "custom_kernel_qwen35_attn_merge_float_float_float_int32_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 1,
+          "count" : 8,
+          "hex" : "00008040",
+          "offset" : 0
+        },
+        {
+          "slot" : 2,
+          "count" : 2048,
+          "hex" : "00000041",
+          "offset" : 0
+        },
+        {
+          "slot" : 4,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 286068992
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 286068736
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 286118144
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "f0a56ab7d386d1ce29687257585bf6c32443ae75f95a960a1538402df4f91946",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 319194112
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 319193856
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 319243264
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "a1479bbea3ab010bb6375cc17f1eb74fd5c6c709487adf623f2a08f8e74718f6",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 672696320
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 672696064
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 672745472
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "02c65f985ed03ac1745fdcbe20f51994d6647ef497915afcd927c852d39f22d8",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 864197632
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 864197376
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 864246784
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "14fc72fb1f5ee674364eacd9ee47997ac22e0499ae10618a3830f1948a00f782",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 897322752
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 897322496
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 897371904
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "4218dc5c9b5e22969860b6dbf333251db89ffb7641bcc1a090c942baf92272ab",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 930447872
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 930447616
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 930497024
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "527d05eb53c2f8e450381ecbb68c3ebe348845a978a48039203d42dd494619a7",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 993073408
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 993073152
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 993122560
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "8ad7e7e93a76e58d1d814c981b5c5489080ed4a5dc10eb08cbfbe87296c3689e",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    },
+    {
+      "checks" : [
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "0000",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "tolerance" : 0.002,
+          "count" : 16,
+          "hex" : "fb3a003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "003f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 12288
+        },
+        {
+          "slot" : 13,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 24576
+        }
+      ],
+      "buffers" : [
+        {
+          "bytes" : 1572864,
+          "allocation" : "0",
+          "offset" : 0
+        },
+        {
+          "bytes" : 36864,
+          "allocation" : "1",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 1026198528
+        },
+        {
+          "bytes" : 2048,
+          "allocation" : "3",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "4",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "5",
+          "offset" : 0
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 1026198272
+        },
+        {
+          "bytes" : 1059323392,
+          "allocation" : "2",
+          "offset" : 1026247680
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "6",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "7",
+          "offset" : 0
+        },
+        {
+          "bytes" : 524288,
+          "allocation" : "8",
+          "offset" : 0
+        },
+        {
+          "bytes" : 8192,
+          "allocation" : "9",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4096,
+          "allocation" : "10",
+          "offset" : 0
+        },
+        {
+          "bytes" : 4718592,
+          "allocation" : "11",
+          "offset" : 0
+        }
+      ],
+      "shader_sha256" : "c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed",
+      "source" : "./framework/build/review/w7-cb46-pilot-successor/1-diagnostic/kernels/c61215893652387309bf1103083d46d0c7c6c44cda8570181f2cab912ecca3ed.metal",
+      "dispatch_kind" : "threads",
+      "failure_key" : "45e1a2e3271410475ba23e1deac27fd863a6842727dd7d8b946bfd234247aa47",
+      "grid" : [
+        32,
+        48,
+        1
+      ],
+      "group" : [
+        32,
+        1,
+        1
+      ],
+      "pipeline_id" : "026e38c1625e90ce9ee3dd1f308a9f39cfa022198d5ec2521dd3dcf194228ee7",
+      "name" : "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t",
+      "seeds" : [
+        {
+          "slot" : 3,
+          "count" : 1,
+          "hex" : "00000000010000000200000003000000",
+          "offset" : 0
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "803f",
+          "offset" : 12288
+        },
+        {
+          "slot" : 1,
+          "count" : 6144,
+          "hex" : "0040",
+          "offset" : 24576
+        },
+        {
+          "slot" : 0,
+          "count" : 6144,
+          "hex" : "4040",
+          "offset" : 0
+        },
+        {
+          "slot" : 8,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 9,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 10,
+          "count" : 2048,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 11,
+          "count" : 32,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 12,
+          "count" : 16,
+          "hex" : "e040",
+          "offset" : 0
+        },
+        {
+          "slot" : 13,
+          "count" : 18432,
+          "hex" : "e040",
+          "offset" : 0
+        }
+      ]
+    }
+  ]
+}

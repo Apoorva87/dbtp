@@ -1,0 +1,4 @@
+result acc=2043552.448052 y0=0.000000 z1=0.000500 fib=6765
+expected calls: dot=1000 axpy=1000 copy=1000 fib=21891
+expected FLOPs (double precision): dot=8192000 axpy=8192000 copy=0 fib=0 total=16384000
+expected bytes: dot read=65536000; axpy read=65536000 write=32768000; copy read=32768000 write=32768000

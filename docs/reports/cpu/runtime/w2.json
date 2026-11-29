@@ -1,0 +1,267 @@
+{
+  "count_run": {
+    "argv": [
+      "./workloads/bin/w2_neon"
+    ],
+    "binary_sha256": "cf4478bb5ac6058cd004b835fe3c79489784e8dbccba4fd591d0bafb5f02f392",
+    "collector_argv": [
+      "./dynamorio/build/release/bin64/drrun",
+      "-disable_traces",
+      "-max_elide_jmp",
+      "0",
+      "-max_elide_call",
+      "0",
+      "-c",
+      "./dynamorio/build/dbtprof-count/libdbtprof.dylib",
+      "-out",
+      "./framework/build/runs/w2_neon/dynamorio/20261129T064331.170498Z/raw/legacy.csv",
+      "-count",
+      "./framework/build/runs/w2_neon/dynamorio/20261129T064331.170498Z/raw/blocks.json",
+      "--",
+      "./workloads/bin/w2_neon"
+    ],
+    "collector_sha256": "01970a8d3f73959c11f71fdf6278d7be3925a6ad6699e9a1a53f558f2d1c5be3",
+    "cwd": "./workloads",
+    "environment": {
+      "LANG": "C",
+      "LC_ALL": "C",
+      "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+      "PYTHONDONTWRITEBYTECODE": "1",
+      "PYTHONHASHSEED": "0",
+      "TZ": "UTC"
+    },
+    "id": "20261129T064331.170498Z",
+    "input_sha256s": {},
+    "spec_sha256": "6533cf4da13422bd28e067d09d7c255f2aaf36a6629e4e5e21052033d05ee659",
+    "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+    "tool": "dynamorio",
+    "workload": "w2_neon",
+    "workload_modules": []
+  },
+  "runs": [
+    {
+      "folder": "build/review/cpu-runtime/w2-1",
+      "hashes": {
+        "stdout.txt": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "samples.xml": "4ce09419a4ed24f54fe99891c9d06ed5e2a68fb8233b55adef4ceb993cdc05cc",
+        "profile.xml": "269f55fc643aa894493275a65caf95b944c7b40661504b7dd098d316ad513e08",
+        "identity.json": "0bde81b85d0f012bb78cb2978c7aed315a98230388de72de323801a220f4e5d2"
+      },
+      "identity": {
+        "binary_sha256": "cf4478bb5ac6058cd004b835fe3c79489784e8dbccba4fd591d0bafb5f02f392",
+        "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "argv": [
+          "./workloads/bin/w2_neon"
+        ],
+        "cwd": "./workloads",
+        "environment": {
+          "LANG": "C",
+          "LC_ALL": "C",
+          "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+          "PYTHONDONTWRITEBYTECODE": "1",
+          "PYTHONHASHSEED": "0",
+          "TZ": "UTC"
+        }
+      },
+      "rows": [
+        {
+          "run": "1",
+          "pid": 96131,
+          "tid": 60092424,
+          "time_ns": 605345500,
+          "pc": 4334452680,
+          "load": null,
+          "offset": null,
+          "uuid": "",
+          "weight_ns": 1000000,
+          "candidates": [],
+          "block": null,
+          "reason": "unknown image UUID"
+        },
+        {
+          "run": "1",
+          "pid": 96131,
+          "tid": 60092424,
+          "time_ns": 606345166,
+          "pc": 6690336768,
+          "load": 6690324480,
+          "offset": 12288,
+          "uuid": "530fc11d-a495-375d-b2b9-81ae3e701781",
+          "weight_ns": 1000000,
+          "candidates": [],
+          "block": null,
+          "reason": "no canonical instruction at offset"
+        },
+        {
+          "run": "1",
+          "pid": 96131,
+          "tid": 60092424,
+          "time_ns": 607345083,
+          "pc": 4330735044,
+          "load": 4330733568,
+          "offset": 1476,
+          "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+59c+ad7f0961"
+          ],
+          "block": "m4+59c+ad7f0961",
+          "reason": null
+        }
+      ],
+      "excluded": {
+        "Blocked / Stackshot": 2
+      }
+    },
+    {
+      "folder": "build/review/cpu-runtime/w2-2",
+      "hashes": {
+        "stdout.txt": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "samples.xml": "465b6d88ecb1b2f7b24c11b186f41e60be4b30ec69492f59566c5a1b6af5fa2a",
+        "profile.xml": "0868723981ee54a9e56bb5406c92304038865b2e902433aea4764818669c5e64",
+        "identity.json": "0bde81b85d0f012bb78cb2978c7aed315a98230388de72de323801a220f4e5d2"
+      },
+      "identity": {
+        "binary_sha256": "cf4478bb5ac6058cd004b835fe3c79489784e8dbccba4fd591d0bafb5f02f392",
+        "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "argv": [
+          "./workloads/bin/w2_neon"
+        ],
+        "cwd": "./workloads",
+        "environment": {
+          "LANG": "C",
+          "LC_ALL": "C",
+          "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+          "PYTHONDONTWRITEBYTECODE": "1",
+          "PYTHONHASHSEED": "0",
+          "TZ": "UTC"
+        }
+      },
+      "rows": [
+        {
+          "run": "1",
+          "pid": 96140,
+          "tid": 60093400,
+          "time_ns": 611924375,
+          "pc": 6686317676,
+          "load": 6686298112,
+          "offset": 19564,
+          "uuid": "b50f5a1a-be81-3068-92e1-3554f2be478a",
+          "weight_ns": 1000000,
+          "candidates": [],
+          "block": null,
+          "reason": "no canonical instruction at offset"
+        },
+        {
+          "run": "1",
+          "pid": 96140,
+          "tid": 60093400,
+          "time_ns": 612923875,
+          "pc": 6685758836,
+          "load": 6685753344,
+          "offset": 5492,
+          "uuid": "5a0aab4e-0c1a-3680-82c9-43dc4007a6e7",
+          "weight_ns": 1000000,
+          "candidates": [],
+          "block": null,
+          "reason": "unknown image UUID"
+        },
+        {
+          "run": "1",
+          "pid": 96140,
+          "tid": 60093400,
+          "time_ns": 613924708,
+          "pc": 4344661580,
+          "load": 4344659968,
+          "offset": 1612,
+          "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+63c+ad7f0560"
+          ],
+          "block": "m4+63c+ad7f0560",
+          "reason": null
+        }
+      ],
+      "excluded": {
+        "Blocked / Stackshot": 2
+      }
+    },
+    {
+      "folder": "build/review/cpu-runtime/w2-3",
+      "hashes": {
+        "stdout.txt": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "samples.xml": "2363792402775a1e47cfd3856ff1b03e7f7d0febd05712d0980c6c63d80198f8",
+        "profile.xml": "43912a52b68f9e19de1dcf93b72ed5e4b41cedecd11a8e4112b410c872de618a",
+        "identity.json": "0bde81b85d0f012bb78cb2978c7aed315a98230388de72de323801a220f4e5d2"
+      },
+      "identity": {
+        "binary_sha256": "cf4478bb5ac6058cd004b835fe3c79489784e8dbccba4fd591d0bafb5f02f392",
+        "stdout_sha256": "7765dffc7647f466bb8f79341355aef5716b68038d30faeffd88954bc6404619",
+        "argv": [
+          "./workloads/bin/w2_neon"
+        ],
+        "cwd": "./workloads",
+        "environment": {
+          "LANG": "C",
+          "LC_ALL": "C",
+          "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin",
+          "PYTHONDONTWRITEBYTECODE": "1",
+          "PYTHONHASHSEED": "0",
+          "TZ": "UTC"
+        }
+      },
+      "rows": [
+        {
+          "run": "1",
+          "pid": 96162,
+          "tid": 60094525,
+          "time_ns": 628781916,
+          "pc": 6686321976,
+          "load": 6686298112,
+          "offset": 23864,
+          "uuid": "b50f5a1a-be81-3068-92e1-3554f2be478a",
+          "weight_ns": 1000000,
+          "candidates": [],
+          "block": null,
+          "reason": "no canonical instruction at offset"
+        },
+        {
+          "run": "1",
+          "pid": 96162,
+          "tid": 60094525,
+          "time_ns": 629781666,
+          "pc": 4332340488,
+          "load": 4332339200,
+          "offset": 1288,
+          "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+4f8+ad7f1564"
+          ],
+          "block": "m4+4f8+ad7f1564",
+          "reason": null
+        },
+        {
+          "run": "1",
+          "pid": 96162,
+          "tid": 60094525,
+          "time_ns": 630780250,
+          "pc": 4332340488,
+          "load": 4332339200,
+          "offset": 1288,
+          "uuid": "599ba5ef-988d-36f4-bba4-f5dd27a40599",
+          "weight_ns": 1000000,
+          "candidates": [
+            "m4+4f8+ad7f1564"
+          ],
+          "block": "m4+4f8+ad7f1564",
+          "reason": null
+        }
+      ],
+      "excluded": {
+        "Blocked / Stackshot": 2
+      }
+    }
+  ]
+}

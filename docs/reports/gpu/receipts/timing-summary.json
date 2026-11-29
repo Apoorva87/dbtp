@@ -1,0 +1,428 @@
+{
+  "device": "Apple M4 Max",
+  "dispatches": {
+    "correctness": 12,
+    "timed": 9072,
+    "warmup": 1296
+  },
+  "estimator": "Median of three block medians; each sample is encoder batch ns divided by 36",
+  "execution": {
+    "accepted_blocks": [
+      "timing-1",
+      "timing-2",
+      "timing-3"
+    ],
+    "additional_elapsed_s": 3.517293957993388,
+    "additional_limit_s": 1769,
+    "correctness_passed": true,
+    "planned_correctness_dispatches": 12,
+    "planned_timed_dispatches": 9072,
+    "planned_warmup_dispatches": 1296,
+    "prior_execution_s": 30.401,
+    "stopped": null
+  },
+  "raw_receipt_hashes": {
+    "correctness.json": "8c970036f65bb12c6970d932b7c3c7721435dc63f59824e117726cb77f2b0536",
+    "timing-1.json": "35a7dcb66a164da71671bf5cc370fb98be32e1c0e3e7ea9dac8bdb546d7164ab",
+    "timing-2.json": "fcd2530acf47977d974f4c9c5d15a927b540c1187669e270f531cdbb46b4b309",
+    "timing-3.json": "d44f94843dc45fc3b1dd314c16ba2434110c1b7f89be94d90e73f3bb93a906e4"
+  },
+  "recipes": [
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 1083.3333333333333,
+          "median_ns": 1076.388888888889,
+          "min_ns": 1070.5833333333333
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 1079.861111111111,
+          "median_ns": 1070.5833333333333,
+          "min_ns": 1064.8055555555557
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 1082.1666666666667,
+          "median_ns": 1075.2222222222222,
+          "min_ns": 1071.75
+        }
+      ],
+      "estimate_ns": 1075.2222222222222,
+      "index": 0,
+      "key": "40a27b185547f9460f5fb8aeb96741c5ebba4b09c2228584f312fc8c5db7cc40",
+      "max_block_median_ns": 1076.388888888889,
+      "max_sample_ns": 1083.3333333333333,
+      "min_block_median_ns": 1070.5833333333333,
+      "min_sample_ns": 1064.8055555555557,
+      "name": "qwen35_queries"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 19390.027777777777,
+          "median_ns": 1211.8055555555557,
+          "min_ns": 1157.3888888888891
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 17710.66666666667,
+          "median_ns": 1190.9722222222224,
+          "min_ns": 1149.3055555555557
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 1190.9722222222224,
+          "median_ns": 1175.9166666666667,
+          "min_ns": 1157.4166666666667
+        }
+      ],
+      "estimate_ns": 1190.9722222222224,
+      "index": 1,
+      "key": "c9fcee482d4f8579ccce8a2f3bab429b6056dec06dbca4cdb50c07f9b99a52a8",
+      "max_block_median_ns": 1211.8055555555557,
+      "max_sample_ns": 19390.027777777777,
+      "min_block_median_ns": 1175.9166666666667,
+      "min_sample_ns": 1149.3055555555557,
+      "name": "qwen35_keys"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 15450.222222222223,
+          "median_ns": 5388.888888888889,
+          "min_ns": 5355.333333333333
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 24718.75,
+          "median_ns": 5406.25,
+          "min_ns": 5354.166666666668
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 5170.138888888889,
+          "median_ns": 5153.916666666667,
+          "min_ns": 5130.777777777777
+        }
+      ],
+      "estimate_ns": 5388.888888888889,
+      "index": 2,
+      "key": "42b20276b5e2c7a4d2f04041414397d994194c27c85792b2a175491d9744d3d2",
+      "max_block_median_ns": 5406.25,
+      "max_sample_ns": 24718.75,
+      "min_block_median_ns": 5153.916666666667,
+      "min_sample_ns": 5130.777777777777,
+      "name": "custom_kernel_qwen35_attn_partial_bfloat16_t_bfloat16_t_bfloat16_t_floatc_int32_t_float_float_float"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2069.444444444445,
+          "median_ns": 2010.416666666667,
+          "min_ns": 2008.0833333333333
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2156.25,
+          "median_ns": 2087.972222222222,
+          "min_ns": 2024.3055555555559
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2105.333333333334,
+          "median_ns": 2050.9444444444443,
+          "min_ns": 2027.7777777777778
+        }
+      ],
+      "estimate_ns": 2050.9444444444443,
+      "index": 3,
+      "key": "ff7d33803ccaea06982aaeeee24918e86610fa60827eb8ceca056ccd6d4cb078",
+      "max_block_median_ns": 2087.972222222222,
+      "max_sample_ns": 2156.25,
+      "min_block_median_ns": 2010.416666666667,
+      "min_sample_ns": 2008.0833333333333,
+      "name": "custom_kernel_qwen35_attn_merge_float_float_float_int32_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2144.666666666667,
+          "median_ns": 2135.4166666666665,
+          "min_ns": 2030.0833333333333
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2182.8611111111113,
+          "median_ns": 2061.3611111111113,
+          "min_ns": 2046.2777777777783
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2078.7222222222226,
+          "median_ns": 2064.833333333334,
+          "min_ns": 2052.0833333333335
+        }
+      ],
+      "estimate_ns": 2064.833333333334,
+      "index": 4,
+      "key": "f0a56ab7d386d1ce29687257585bf6c32443ae75f95a960a1538402df4f91946",
+      "max_block_median_ns": 2135.4166666666665,
+      "max_sample_ns": 2182.8611111111113,
+      "min_block_median_ns": 2061.3611111111113,
+      "min_sample_ns": 2030.0833333333333,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2050.916666666667,
+          "median_ns": 2031.25,
+          "min_ns": 2025.4722222222222
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2107.6388888888887,
+          "median_ns": 2060.166666666667,
+          "min_ns": 2027.7777777777778
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2305.555555555556,
+          "median_ns": 2037.0277777777783,
+          "min_ns": 2031.25
+        }
+      ],
+      "estimate_ns": 2037.0277777777783,
+      "index": 5,
+      "key": "a1479bbea3ab010bb6375cc17f1eb74fd5c6c709487adf623f2a08f8e74718f6",
+      "max_block_median_ns": 2060.166666666667,
+      "max_sample_ns": 2305.555555555556,
+      "min_block_median_ns": 2031.25,
+      "min_sample_ns": 2025.4722222222222,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2069.444444444445,
+          "median_ns": 2045.138888888889,
+          "min_ns": 2028.9444444444448
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2060.166666666667,
+          "median_ns": 2052.0833333333335,
+          "min_ns": 2040.5277777777778
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2072.916666666667,
+          "median_ns": 2059.027777777778,
+          "min_ns": 2054.4166666666665
+        }
+      ],
+      "estimate_ns": 2052.0833333333335,
+      "index": 6,
+      "key": "02c65f985ed03ac1745fdcbe20f51994d6647ef497915afcd927c852d39f22d8",
+      "max_block_median_ns": 2059.027777777778,
+      "max_sample_ns": 2072.916666666667,
+      "min_block_median_ns": 2045.138888888889,
+      "min_sample_ns": 2028.9444444444448,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2050.9444444444443,
+          "median_ns": 2038.1944444444448,
+          "min_ns": 2033.5555555555559
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2062.5,
+          "median_ns": 2045.138888888889,
+          "min_ns": 2024.3055555555559
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2099.5277777777783,
+          "median_ns": 2057.8611111111113,
+          "min_ns": 2048.6111111111113
+        }
+      ],
+      "estimate_ns": 2045.138888888889,
+      "index": 7,
+      "key": "14fc72fb1f5ee674364eacd9ee47997ac22e0499ae10618a3830f1948a00f782",
+      "max_block_median_ns": 2057.8611111111113,
+      "max_sample_ns": 2099.5277777777783,
+      "min_block_median_ns": 2038.1944444444448,
+      "min_sample_ns": 2024.3055555555559,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2060.166666666667,
+          "median_ns": 2057.8888888888887,
+          "min_ns": 2049.75
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 15098.361111111111,
+          "median_ns": 2068.3055555555557,
+          "min_ns": 2027.7777777777778
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2043.9722222222222,
+          "median_ns": 2031.25,
+          "min_ns": 2028.9444444444448
+        }
+      ],
+      "estimate_ns": 2057.8888888888887,
+      "index": 8,
+      "key": "4218dc5c9b5e22969860b6dbf333251db89ffb7641bcc1a090c942baf92272ab",
+      "max_block_median_ns": 2068.3055555555557,
+      "max_sample_ns": 15098.361111111111,
+      "min_block_median_ns": 2031.25,
+      "min_sample_ns": 2027.7777777777778,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2240.722222222222,
+          "median_ns": 2174.777777777778,
+          "min_ns": 2057.8611111111113
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2041.666666666667,
+          "median_ns": 2027.7777777777778,
+          "min_ns": 2020.8333333333333
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2298.6111111111113,
+          "median_ns": 2034.7222222222222,
+          "min_ns": 2030.0833333333333
+        }
+      ],
+      "estimate_ns": 2034.7222222222222,
+      "index": 9,
+      "key": "527d05eb53c2f8e450381ecbb68c3ebe348845a978a48039203d42dd494619a7",
+      "max_block_median_ns": 2174.777777777778,
+      "max_sample_ns": 2298.6111111111113,
+      "min_block_median_ns": 2027.7777777777778,
+      "min_sample_ns": 2020.8333333333333,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2075.222222222222,
+          "median_ns": 2056.722222222222,
+          "min_ns": 2050.916666666667
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2070.6111111111113,
+          "median_ns": 2054.3888888888887,
+          "min_ns": 2052.0833333333335
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2197.9166666666665,
+          "median_ns": 2186.3333333333335,
+          "min_ns": 2106.5
+        }
+      ],
+      "estimate_ns": 2056.722222222222,
+      "index": 10,
+      "key": "8ad7e7e93a76e58d1d814c981b5c5489080ed4a5dc10eb08cbfbe87296c3689e",
+      "max_block_median_ns": 2186.3333333333335,
+      "max_sample_ns": 2197.9166666666665,
+      "min_block_median_ns": 2054.3888888888887,
+      "min_sample_ns": 2050.916666666667,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    },
+    {
+      "blocks": [
+        {
+          "block": "timing-1",
+          "count": 7,
+          "max_ns": 2037.0555555555557,
+          "median_ns": 2034.7222222222222,
+          "min_ns": 2025.4722222222222
+        },
+        {
+          "block": "timing-2",
+          "count": 7,
+          "max_ns": 2087.972222222222,
+          "median_ns": 2052.0833333333335,
+          "min_ns": 2043.9722222222222
+        },
+        {
+          "block": "timing-3",
+          "count": 7,
+          "max_ns": 2082.166666666667,
+          "median_ns": 2034.7222222222222,
+          "min_ns": 2027.7777777777778
+        }
+      ],
+      "estimate_ns": 2034.7222222222222,
+      "index": 11,
+      "key": "45e1a2e3271410475ba23e1deac27fd863a6842727dd7d8b946bfd234247aa47",
+      "max_block_median_ns": 2052.0833333333335,
+      "max_sample_ns": 2087.972222222222,
+      "min_block_median_ns": 2034.7222222222222,
+      "min_sample_ns": 2025.4722222222222,
+      "name": "custom_kernel_qwen35_gdn_pre_bfloat16_t_bfloat16_t_bfloat16_t_int32_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t_bfloat16_t_bfloat16_t_float_bfloat16_t_bfloat16_t"
+    }
+  ]
+}
