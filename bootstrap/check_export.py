@@ -8,8 +8,12 @@ from pathlib import Path
 import re
 import socket
 import subprocess
+from struct import unpack_from
+import zlib
 
 LIMIT = 5_000_000
+SCREENSHOT_LIMIT = 1_000_000
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHECKS = {
     "home paths": rb"/(?:Users|home)/",
     "email addresses": rb"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}",
@@ -46,16 +50,54 @@ def identity_pattern(values):
     return rb"(?<![a-z0-9])(?:" + b"|".join(map(re.escape, sorted(values))) + rb")(?![a-z0-9])" if values else rb"(?!)"
 
 
+def valid_screenshot(data):
+    """Accept non-interlaced RGB or RGBA screenshots without PNG metadata."""
+    if not data.startswith(PNG_SIGNATURE) or len(data) < 33:
+        return False
+    length, kind, width, height, depth, color, compression, filtering, interlace = unpack_from(
+        ">I4sIIBBBBB", data, len(PNG_SIGNATURE)
+    )
+    if ((length, kind, width, height, depth) != (13, b"IHDR", 1440, 900, 8)
+            or color not in (2, 6) or (compression, filtering, interlace) != (0, 0, 0)):
+        return False
+    stride = 1 + width * (3 if color == 2 else 4)
+    expected = stride * height
+    compressed = bytearray()
+    offset = len(PNG_SIGNATURE)
+    while offset + 12 <= len(data):
+        length, kind = unpack_from(">I4s", data, offset)
+        end = offset + 8 + length
+        if end + 4 > len(data) or zlib.crc32(data[offset + 4:end]) != unpack_from(">I", data, end)[0]:
+            return False
+        if kind == b"IEND" and not length and end + 4 == len(data):
+            decoder = zlib.decompressobj()
+            try:
+                pixels = decoder.decompress(compressed, expected + 1)
+            except zlib.error:
+                return False
+            return (len(pixels) == expected and decoder.eof and not decoder.unused_data
+                    and all(value < 5 for value in pixels[::stride]))
+        if kind == b"IDAT":
+            compressed.extend(data[offset + 8:end])
+        elif offset != len(PNG_SIGNATURE):
+            return False
+        offset = end + 4
+    return False
+
+
 def checks(path, data, username=None, hostname=None):
+    screenshot = path.parent == Path("docs/assets") and path.suffix == ".png"
+    image_ok = screenshot and len(data) <= SCREENSHOT_LIMIT and valid_screenshot(data)
+    text_data = b"" if screenshot else data
     patterns = dict(CHECKS)
     patterns["local username"] = identity_pattern([getpass.getuser() if username is None else username])
     host = socket.gethostname() if hostname is None else hostname
     patterns["machine hostname"] = identity_pattern([host, host.split(".")[0]])
     found = {
         name for name, rx in patterns.items()
-        if re.search(rx, data, re.IGNORECASE) or re.search(rx, str(path).encode(), re.IGNORECASE)
+        if re.search(rx, text_data, re.IGNORECASE) or re.search(rx, str(path).encode(), re.IGNORECASE)
     }
-    candidates = ADDRESS.findall(data) + ADDRESS.findall(str(path).encode())
+    candidates = ADDRESS.findall(text_data) + ADDRESS.findall(str(path).encode())
     for candidate in candidates:
         try:
             ipaddress.ip_address(candidate.decode())
@@ -63,14 +105,18 @@ def checks(path, data, username=None, hostname=None):
             continue
         found.add("IP address literals")
         break
-    if len(data) > LIMIT:
+    if len(data) > (SCREENSHOT_LIMIT if screenshot else LIMIT):
         found.add("oversized files")
     parts = path.parts
     if (set(parts) & FORBIDDEN_PARTS or path.suffix in FORBIDDEN_SUFFIXES
             or path.name in {"capture.json", "qemu-plugin.h", "model.safetensors.index.json"}
             or parts[:2] in {("frida", "src"), ("dynamorio", "src"), ("qemu", "src"), ("tensorfold", "src")}):
         found.add("excluded material")
-    if b"\0" in data:
+    if (screenshot and not image_ok) or re.search(rb"[\x00-\x08\x0b\x0e-\x1f\x7f]", text_data):
+        found.add("binary files")
+    try:
+        text_data.decode("utf-8")
+    except UnicodeDecodeError:
         found.add("binary files")
     return found
 

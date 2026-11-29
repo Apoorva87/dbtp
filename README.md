@@ -2,6 +2,8 @@
 
 dbtp — a dynamic binary translation (DBT) profiler.
 
+[Project site and quick start](https://apoorva87.github.io/dbtp/)
+
 dbtp profiles programs on Apple silicon. It records native CPU work with
 Frida Gum or DynamoRIO, Linux guest CPU work with QEMU TCG, and Metal compute
 dispatches with the Frida and DynamoRIO backends. The CLI checks that the

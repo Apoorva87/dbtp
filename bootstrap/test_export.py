@@ -3,12 +3,23 @@ import json
 from pathlib import Path
 import unittest
 
-from check_export import checks, LIMIT
+from check_export import checks, LIMIT, SCREENSHOT_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class ExportChecks(unittest.TestCase):
+    def test_only_bounded_docs_screenshots_can_be_binary(self):
+        path = Path("docs/assets/timeline.png")
+        image = (ROOT / path).read_bytes()
+        self.assertEqual(checks(path, image), set())
+        for elsewhere in (Path("timeline.png"), path.with_suffix(".bin"), path.parent / "nested" / path.name):
+            with self.subTest(path=elsewhere):
+                self.assertIn("binary files", checks(elsewhere, image))
+        self.assertIn("binary files", checks(path, image[:24]))
+        self.assertIn("binary files", checks(path, image + b"trailing payload"))
+        self.assertIn("oversized files", checks(path, image + b"x" * SCREENSHOT_LIMIT))
+
     def test_rejects_personal_values_and_artifacts(self):
         probes = {
             "home paths": b"/" + b"Users/example/file",

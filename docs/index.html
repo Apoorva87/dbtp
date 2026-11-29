@@ -1,0 +1,449 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Profile CPU work and Metal dispatches on Apple silicon with dbtp, a dynamic binary translation profiler.">
+<title>dbtp · Dynamic binary translation profiler</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f8f8fc;
+    --surface: #fff;
+    --wash: #ededf9;
+    --ink: #17182a;
+    --muted: #51556e;
+    --line: #d9dbe9;
+    --accent: #4931aa;
+    --accent-ink: #fff;
+    --shadow: #27214c22;
+    --measure: #0b6653;
+    --model: #714409;
+    --replay: #4931aa;
+    --round: 20px;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151523;
+      --surface: #1d1e2e;
+      --wash: #27263e;
+      --ink: #f3f2fc;
+      --muted: #b9bcd2;
+      --line: #41435b;
+      --accent: #bfafff;
+      --accent-ink: #201449;
+      --shadow: #0006;
+      --measure: #83e5ca;
+      --model: #f2c87f;
+      --replay: #bfafff;
+    }
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-padding-top: 1.5rem; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    background: var(--bg);
+    font: 1rem/1.6 system-ui, sans-serif;
+  }
+  a { color: var(--accent); text-underline-offset: .2em; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 4px; }
+  p, h1, h2, h3, figure { margin: 0; }
+  h1, h2, h3 { line-height: 1.12; }
+  h1 { font-size: clamp(2.7rem, 5.35vw, 5.25rem); letter-spacing: -.045em; text-wrap: balance; }
+  h2 { font-size: clamp(2rem, 3.5vw, 3.45rem); letter-spacing: -.035em; }
+  h3 { font-size: 1.2rem; letter-spacing: -.02em; }
+  code { font: .9em var(--mono); overflow-wrap: anywhere; }
+  .shell { width: min(100% - 72px, 1200px); margin: 0 auto; }
+  .bar { border-bottom: 1px solid var(--line); }
+  .bar .shell, .footer .shell {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.25rem;
+    padding: 1rem 0;
+  }
+  .wordmark {
+    color: var(--ink);
+    font: 750 1.22rem var(--mono);
+    letter-spacing: -.06em;
+    text-decoration: none;
+  }
+  .wordmark::before {
+    display: inline-block;
+    width: .66em;
+    height: .66em;
+    margin-right: .52em;
+    border: .16em solid var(--accent);
+    border-radius: 50%;
+    content: "";
+  }
+  nav, .links, .actions { display: flex; flex-wrap: wrap; gap: .65rem 1.3rem; }
+  nav a { font-size: .9rem; font-weight: 680; text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  .hero {
+    background: radial-gradient(ellipse at 85% 38%, var(--wash), transparent 68%);
+    border-bottom: 1px solid var(--line);
+  }
+  .hero .shell {
+    display: grid;
+    grid-template-columns: 1fr .95fr;
+    align-items: center;
+    gap: clamp(2rem, 5vw, 5.5rem);
+    padding: clamp(3rem, 6vw, 6.75rem) 0;
+  }
+  .eyebrow {
+    color: var(--accent);
+    font-size: .81rem;
+    font-weight: 750;
+    letter-spacing: .045em;
+  }
+  .hero h1 { margin: .65rem 0 1.1rem; }
+  .hero-copy > p:not(.eyebrow) { color: var(--muted); max-width: 48ch; font-size: 1.09rem; }
+  .actions { align-items: center; margin-top: 1.55rem; }
+  .button, .button-outline {
+    border: 1px solid var(--accent);
+    border-radius: 9px;
+    padding: .57rem .96rem;
+    font-weight: 720;
+    text-decoration: none;
+  }
+  .button { background: var(--accent); color: var(--accent-ink); }
+  .button:hover, .button-outline:hover { box-shadow: 0 0 0 3px var(--wash); }
+  .frame {
+    border-radius: var(--round);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .hero .frame { box-shadow: 0 22px 55px var(--shadow); }
+  .frame img { display: block; width: 100%; height: auto; }
+  .hero figcaption {
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: .86rem;
+    padding: .8rem 1.05rem;
+  }
+  main > section:not(.hero) { padding: clamp(3rem, 6vw, 5.8rem) 0; border-bottom: 1px solid var(--line); }
+  .section-head { display: grid; gap: .8rem; margin-bottom: 1.8rem; }
+  .section-head p { color: var(--muted); max-width: 74ch; }
+  .grid { display: grid; gap: .9rem; }
+  .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--round);
+    padding: clamp(1rem, 2.5vw, 1.6rem);
+  }
+  .tile p { color: var(--muted); margin-top: .65rem; }
+  .split { display: grid; grid-template-columns: 1fr .8fr; align-items: start; gap: clamp(1.3rem, 4vw, 3.5rem); }
+  .workloads { margin: 0; }
+  .workloads > div {
+    display: grid;
+    grid-template-columns: minmax(0, 9.5rem) minmax(0, 1fr);
+    gap: .8rem;
+    border-bottom: 1px solid var(--line);
+    padding: .72rem 0;
+  }
+  .workloads > div:first-child { padding-top: 0; }
+  .workloads dt { font-weight: 740; }
+  .workloads dd { color: var(--muted); margin: 0; }
+  .notes { display: grid; gap: .75rem; }
+  .tinted { background: var(--wash); }
+  .path {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: .85rem;
+    list-style: none;
+    padding: 0;
+    margin: 0 0 2rem;
+  }
+  .path li { position: relative; }
+  .path li + li::before {
+    position: absolute;
+    top: 1.4rem;
+    left: -.6rem;
+    border-block: .25rem solid transparent;
+    border-left: .4rem solid var(--accent);
+    content: "";
+  }
+  #validation { margin: 0 0 1rem; }
+  .results { margin-bottom: 1.45rem; }
+  .tag {
+    font-size: .76rem;
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  .measured { color: var(--measure); }
+  .modeled { color: var(--model); }
+  .replayed { color: var(--replay); }
+  .result-value {
+    display: block;
+    color: var(--ink);
+    font-size: clamp(1.6rem, 3vw, 2.55rem);
+    font-weight: 750;
+    line-height: 1.14;
+    letter-spacing: -.045em;
+  }
+  .result-value small { font-size: .55em; letter-spacing: -.02em; }
+  .ranking { width: 100%; border-collapse: collapse; }
+  .ranking caption { text-align: left; margin-bottom: .65rem; font-size: 1.2rem; font-weight: 750; }
+  .ranking th, .ranking td { text-align: left; padding: .55rem .65rem .55rem 0; border-bottom: 1px solid var(--line); }
+  .ranking th { font-size: .82rem; }
+  .ranking td:nth-child(2) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ranking td:last-child { color: var(--muted); }
+  .figure-card { display: flex; flex-direction: column; }
+  .figure-card img { border-bottom: 1px solid var(--line); }
+  .figure-card figcaption { padding: 1.15rem 1.25rem 1.35rem; }
+  .figure-card p { margin-top: .45rem; color: var(--muted); }
+  .quick { margin: 0; padding-left: 1.3rem; }
+  .quick li + li { margin-top: .9rem; }
+  .quick li::marker { font-weight: 750; color: var(--accent); }
+  pre {
+    margin: .35rem 0 0;
+    padding: .62rem .75rem;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+  }
+  .footer { color: var(--muted); font-size: .9rem; }
+  @media (max-width: 850px) {
+    .hero .shell, .split { grid-template-columns: 1fr; }
+    .hero .frame { max-width: 630px; }
+    .path { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .path li:nth-child(3)::before { content: none; }
+  }
+  @media (max-width: 560px) {
+    .shell { width: calc(100% - 36px); }
+    .bar .shell, .footer .shell { align-items: flex-start; gap: .55rem; flex-direction: column; }
+    nav { gap: .35rem 1rem; }
+    .hero .shell { gap: 1.7rem; padding: 2.5rem 0; }
+    .grid.two, .grid.three, .path { grid-template-columns: 1fr; }
+    .path li + li::before { content: none; }
+    .workloads > div { gap: .12rem; grid-template-columns: 1fr; }
+    .ranking th, .ranking td { padding-right: .4rem; }
+    .ranking td { font-size: .86rem; }
+  }
+</style>
+</head>
+<body>
+<header class="bar" id="top">
+  <div class="shell">
+    <a class="wordmark" href="#top" aria-label="dbtp home">dbtp</a>
+    <nav aria-label="Page navigation">
+      <a href="#backends">Backends</a>
+      <a href="#results">Results</a>
+      <a href="#reports">Reports</a>
+      <a href="#quick-start">Quick start</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="title">
+    <div class="shell">
+      <div class="hero-copy">
+        <p class="eyebrow">Dynamic binary translation profiler</p>
+        <h1 id="title">Profile CPU and Metal on Apple silicon</h1>
+        <p>dbtp records native CPU work, Linux guest counters and Metal dispatches. Compare backends and inspect GPU timing and dependencies in your browser.</p>
+        <div class="actions">
+          <a class="button" href="#quick-start">Run your first profile</a>
+          <a class="button-outline" href="https://github.com/Apoorva87/dbtp">View on GitHub</a>
+        </div>
+      </div>
+      <figure class="frame">
+        <a href="assets/timeline.png" aria-label="Open the full-size Metal timeline screenshot">
+          <img src="assets/timeline.png" width="1440" height="900" alt="Metal timeline with a command-buffer selector, estimated launch positions, and compute and bandwidth charts">
+        </a>
+        <figcaption>Qwen3.5-2B on Metal · Launch positions are estimated inside measured command-buffer intervals.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="backends" aria-labelledby="backend-title">
+    <div class="shell">
+      <div class="section-head">
+        <h2 id="backend-title">How dbtp profiles a run</h2>
+        <p>Dynamic binary translation rewrites instruction blocks as they run so a profiler can count or time work. The CLI runs the workload, checks its output and renders reports from a common record.</p>
+      </div>
+      <div class="grid two">
+        <article class="tile"><h3>Frida Gum</h3><p>Frida injects a profiling agent into the native program. Gum Stalker follows CPU execution and instruments instructions and function regions. For GPU workloads a Metal hook records library and pipeline creation, dispatch metadata and command-buffer timing.</p></article>
+        <article class="tile"><h3>DynamoRIO</h3><p>A DynamoRIO client instruments native blocks at runtime and aggregates calls, instructions and memory operands by function or slice. Its Metal client records GPU launch geometry through the same reporting pipeline.</p></article>
+        <article class="tile"><h3>QEMU TCG</h3><p>A TCG plugin counts translated guest instructions as they execute in an AArch64 Linux VM. It records guest CPU work, including scalar and NEON instructions. Linux and macOS toolchains can generate different instruction sequences.</p></article>
+        <article class="tile"><h3>Metal capture and replay</h3><p>dbtp records Metal work submitted by the CPU. The binding-aware Frida capture records buffer ranges, inline constants and library provenance so the tools can reflect access modes, replay supported dispatches, and build a dependency graph.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="workloads" aria-labelledby="workload-title">
+    <div class="shell">
+      <div class="section-head">
+        <h2 id="workload-title">What we tested</h2>
+        <p>The workloads move from short CPU kernels with known outputs to Metal inference. Agreement is checked where the backends observe equivalent work.</p>
+      </div>
+      <div class="split">
+        <dl class="workloads">
+          <div><dt>w1 · Scalar C</dt><dd>Dot product, AXPY, copy and Fibonacci. Frida, DynamoRIO and QEMU were compared.</dd></div>
+          <div><dt>w2 · Arm NEON</dt><dd>SIMD versions of the CPU kernels. The same three backends were compared.</dd></div>
+          <div><dt>w3 · SME</dt><dd>QEMU verified the streaming matrix-multiply FLOP count against the matrix shape. The w3 fixture is outside this release.</dd></div>
+          <div><dt>w4 · Accelerate</dt><dd>Frida and DynamoRIO had partial CPU visibility into Apple’s BLAS call.</dd></div>
+          <div><dt>w5 · Python</dt><dd>Frida captured Python function activity. DynamoRIO observed native interpreter execution.</dd></div>
+          <div><dt>w6 · MLX</dt><dd>Frida and DynamoRIO agreed on Metal launch geometry and counts for a transformer block.</dd></div>
+          <div><dt>w7 · TensorFold</dt><dd>Frida captured Qwen3.5-2B on Metal for replay analysis and a clean dependency recapture. DynamoRIO could not start this workload.</dd></div>
+          <div><dt>w8 · SmolLM2</dt><dd>The Frida Metal report was exercised on a second model, using MLX with no model pack.</dd></div>
+        </dl>
+        <div class="notes">
+          <article class="tile"><h3>Identical CPU counts</h3><p>On w1, Frida and DynamoRIO matched the dot-product call, FLOP and read-byte counts. QEMU matched the same counters with a guest build that kept the repeated calls. On w2, the compiler’s final NEON reduction differed across the native and guest builds.</p></article>
+          <article class="tile"><h3>Identical launch counts</h3><p>On w6, Frida and DynamoRIO recorded <strong>97 launches</strong> with matching kernel names, grids and threadgroup sizes <span class="tag measured">measured</span>. Complete library provenance is a separate check.</p></article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="tinted" id="metal" aria-labelledby="metal-title">
+    <div class="shell">
+      <div class="section-head">
+        <h2 id="metal-title">From a Metal capture to a report</h2>
+        <p>Live capture records what the program submitted. Reflection, replay and reporting run afterward so each number carries its source.</p>
+      </div>
+      <ol class="path">
+        <li class="tile"><h3>Capture</h3><p>Record dispatches, pipeline identity, bindings, constants and command-buffer timestamps.</p></li>
+        <li class="tile"><h3>Offline reflection</h3><p>Rebuild pipelines using the captured source or matching metallib and resolve declared argument slots and access modes.</p></li>
+        <li class="tile"><h3>Replay timing</h3><p>Time eligible kernels with synthetic bindings sized for the captured workload. Replay can also measure the change when removing a kernel group from a sequence.</p></li>
+        <li class="tile"><h3>Reports</h3><p>Read measured command-buffer intervals, modeled work and replayed kernel timings alongside the launch order and dependencies.</p></li>
+      </ol>
+
+      <h3 id="validation">How we validate the evidence</h3>
+      <div class="grid three">
+        <article class="tile"><h3>Binding fixture</h3><p>A known Metal program exercises buffer rebinding and offsets, inline bytes, constant resets, and library loading. The captured bindings are compared with expected values.</p></article>
+        <article class="tile"><h3>Count closure</h3><p>For graph inputs, captured, recorded and filtered dispatch totals must reconcile. Reflection checks the pipeline IDs and removes undeclared slots. The CLI also checks the schema and workload output.</p></article>
+        <article class="tile"><h3>Clean w7 dependency check</h3><p><strong>47/47 links in 285/285 command buffers</strong> <span class="tag measured">measured</span>. This check follows one in-place residual stream through the layers. The graph also labels dependencies whose overlap is modeled or still uncertain.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="results" aria-labelledby="results-title">
+    <div class="shell">
+      <div class="section-head">
+        <h2 id="results-title">Where to look in w7</h2>
+        <p>These accepted results came from Qwen3.5-2B on an M4 Max using a locally adjusted TensorFold Metal build. Timed replay used synthetic buffers. The work estimates and roofline bound come from the model pack and hardware calibration.</p>
+      </div>
+      <div class="grid three results">
+        <article class="tile"><h3 class="result-value">85.2%</h3><p>Share of summed kernel time in the top 10 of 27 roles <span class="tag replayed">replayed</span>.</p></article>
+        <article class="tile"><h3 class="result-value">0.813 <small>ms</small></h3><p>Summed MLP down-projection time <span class="tag replayed">replayed</span>. It ran 24 times per decode step <span class="tag measured">measured</span>.</p></article>
+        <article class="tile"><h3 class="result-value">135.5 <small>vs</small> 142.8</h3><p>Tokens per second with the profiler and in the native baseline <span class="tag measured">measured</span>.</p></article>
+      </div>
+      <table class="ranking">
+        <caption>Four quantized matrix multiplies to investigate</caption>
+        <thead>
+          <tr><th scope="col">Kernel</th><th scope="col">Time per decode step</th><th scope="col">Basis</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row"><code>qmm 6144×2048</code></th><td>0.767 ms</td><td><span class="tag replayed">replayed</span> minus <span class="tag modeled">modeled</span> roofline bound</td></tr>
+          <tr><th scope="row"><code>qmm 2048×6144</code></th><td>0.402 ms</td><td><span class="tag replayed">replayed</span> minus <span class="tag modeled">modeled</span> roofline bound</td></tr>
+          <tr><th scope="row"><code>qmm 2048×2048</code></th><td>0.335 ms</td><td><span class="tag replayed">replayed</span> minus <span class="tag modeled">modeled</span> roofline bound</td></tr>
+          <tr><th scope="row"><code>qmm 16×2048</code></th><td>0.330 ms</td><td><span class="tag replayed">replayed</span> sequence ablation, a candidate for merging frequent small dispatches</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="reports" aria-labelledby="reports-title">
+    <div class="shell">
+      <div class="section-head">
+        <h2 id="reports-title">Read the reports</h2>
+        <p>The report index, timing timeline and Perfetto view show the timing experiment. The dependency view below comes from the separate clean recapture. Select a screenshot to see it at full size.</p>
+      </div>
+      <div class="grid two">
+        <figure class="frame figure-card">
+          <a href="assets/report-index.png" aria-label="Open the full-size report index screenshot"><img loading="lazy" src="assets/report-index.png" width="1440" height="900" alt="dbtp report index showing reproduction instructions, profiled throughput, GPU round time and launch coverage"></a>
+          <figcaption><h3>Report index</h3><p>Check how to reproduce the run, then use the throughput, timing coverage and kernel ranking to pick a view.</p></figcaption>
+        </figure>
+        <figure class="frame figure-card">
+          <a href="assets/timeline.png" aria-label="Open the full-size timeline screenshot"><img loading="lazy" src="assets/timeline.png" width="1440" height="900" alt="Timeline report with command-buffer selection, zoom, estimated launch positions and a modeled compute-rate strip"></a>
+          <figcaption><h3>Timeline</h3><p>Select a command buffer and zoom into launches. Compare the modeled FLOP/s and bandwidth estimates with the command-buffer averages.</p></figcaption>
+        </figure>
+        <figure class="frame figure-card">
+          <a href="assets/compute-graph.png" aria-label="Open the full-size compute graph screenshot"><img loading="lazy" src="assets/compute-graph.png" width="1440" height="900" alt="Clean compute graph with five validation checks and readiness withheld for a command buffer with possible dependencies"></a>
+          <figcaption><h3>Compute graph</h3><p>Inspect producer–consumer links within a step. Check the validation panel and edge labels before interpreting connectivity or readiness.</p></figcaption>
+        </figure>
+        <figure class="frame figure-card">
+          <a href="assets/perfetto.png" aria-label="Open the full-size Perfetto screenshot"><img loading="lazy" src="assets/perfetto.png" width="1440" height="900" alt="Perfetto with GPU command-buffer tracks and the counters for a selected output head kernel"></a>
+          <figcaption><h3>Perfetto</h3><p>Use “Open in Perfetto” from a locally served report, or load its trace JSON in Perfetto. Select a slice to see its launch arguments and timing source.</p></figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="quick-start" class="tinted" aria-labelledby="quick-title">
+    <div class="shell">
+      <div class="section-head">
+        <h2 id="quick-title">Run your first profile</h2>
+        <p>Use an Apple silicon Mac with macOS 26, Xcode command-line tools, Python 3.11, CMake and Ninja. Leave System Integrity Protection enabled.</p>
+      </div>
+      <div class="split">
+        <ol class="quick">
+          <li>Clone the source and enter the checkout.
+            <pre><code>git clone https://github.com/Apoorva87/dbtp.git
+cd dbtp</code></pre>
+          </li>
+          <li>Run the offline checks and build the scalar workload.
+            <pre><code>make check
+make -C workloads bin/w1_scalar</code></pre>
+          </li>
+          <li>Build pinned DynamoRIO with the project patches.
+            <pre><code>sh bootstrap/build.sh dynamorio</code></pre>
+          </li>
+          <li>Profile the scalar workload. dbtp checks the output and prints the report path.
+            <pre><code>framework/bin/dbtp run w1_scalar --tool dynamorio --mode cpu</code></pre>
+          </li>
+          <li>Replace <code>RUN_DIRECTORY</code> with the printed report’s parent run directory, the directory that contains <code>report/</code>. Recheck it and serve it on loopback.
+            <pre><code>framework/bin/dbtp check RUN_DIRECTORY
+framework/bin/dbtp serve RUN_DIRECTORY</code></pre>
+          </li>
+        </ol>
+        <div class="notes">
+          <article class="tile">
+            <h3>Add a model pack</h3>
+            <p>Create a workload spec in <code>framework/workloads/</code> and optionally set <code>model = "family"</code>. Add <code>framework/models/family.toml</code> for kernel labels, layer markers and roles. A sibling <code>family_cost.py</code> can estimate FLOPs and bytes and optionally provide bounded write extents for the graph.</p>
+            <p><a href="run-guide.html#own-model">Workload and model pack guide</a> · <a href="https://github.com/Apoorva87/dbtp/blob/main/framework/models/qwen35.toml">Worked Qwen pack</a></p>
+          </article>
+          <article class="tile">
+            <h3>More documentation</h3>
+            <p><a href="run-guide.html">Run guide</a> for the backend commands and replay setup. <a href="design.html">Design</a> for the workflow and data format. <a href="visualization.html">Visualization guide</a> for how the reports encode measurements.</p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="limits" aria-labelledby="limits-title">
+    <div class="shell">
+      <div class="section-head"><h2 id="limits-title">Known limits and licence</h2></div>
+      <div class="grid two">
+        <article class="tile">
+          <h3>Capture and replay limits</h3>
+          <p>The stock Frida Gum devkit can stall in CPU Stalker mode on macOS 26. The published Metal hook marks the w6 and w8 MLX captures incomplete when pipelines lack library provenance. Replayed timings depend on safe synthetic bindings and shape coverage.</p>
+        </article>
+        <article class="tile">
+          <h3>MIT licence</h3>
+          <p>dbtp source is available under the <a href="https://github.com/Apoorva87/dbtp/blob/main/LICENSE">MIT licence</a>. Bootstrap fetches separately licensed dependencies at pinned versions. See <a href="https://github.com/Apoorva87/dbtp/blob/main/THIRD_PARTY.md">third-party notices</a> for those terms.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+<footer class="footer">
+  <div class="shell">
+    <a class="wordmark" href="#top" aria-label="dbtp back to top">dbtp</a>
+    <div class="links"><a href="https://github.com/Apoorva87/dbtp">GitHub repository</a><a href="#top">Back to top</a></div>
+  </div>
+</footer>
+</body>
+</html>
