@@ -93,9 +93,26 @@ def event(kind, track, name, counters=None, args=None, source=None, **timing):
             **timing}
 
 
-def cpu_events(trace_file, tool, files, block_functions=None):
+def call_counts(client_callpaths):
+    """{call target address: calls} from the client's call paths (dbtp.callpaths/1 plus frame_pcs).
+
+    A node's calls are the BL/BLR calls and the tail calls (callpaths-schema.md, "Tail calls") of
+    its frame's target, so this counts the calls of every address the tool saw called."""
+    pcs, nodes = client_callpaths["frame_pcs"], client_callpaths["nodes"]
+    counts = Counter()
+    for frame, calls in zip(nodes["frame"], nodes["calls"]):
+        if frame >= 0:
+            counts[pcs[frame]] += calls
+    return counts
+
+
+def cpu_events(trace_file, tool, files, block_functions=None, calls_at=None):
     """CPU function slices from dbtprof.big.log. When block_functions is a dict, it also receives
-    {block start address: (slice name, module)} for every executed block."""
+    {block start address: (slice name, module)} for every executed block.
+
+    With calls_at ({address: calls}, from call_counts), a function's calls are the calls of its entry
+    address: BL/BLR calls plus tail calls, the call-path rule. Without it, they are the executions of
+    blocks that start at the entry, which also counts a branch back to the function's own start."""
     aggregate = runpy.run_path(str(tool / "scripts/aggregate.py"))
     blocks, records = aggregate["parse"](trace_file)
     if len(records["summary"]) != 1 or not any(block["count"] for block in blocks):
@@ -104,7 +121,7 @@ def cpu_events(trace_file, tool, files, block_functions=None):
     # One function per module and entry: names alone merge distinct functions, because drsyms'
     # default demangling drops template arguments and parameter types.
     functions = defaultdict(Counter)
-    addresses, bases, block_keys = {}, {}, {}
+    addresses, bases, block_keys, entries = {}, {}, {}, set()
     for block, resolved in zip(executed, aggregate["resolve"](executed)):
         key = (resolved["module"], resolved["entry"], resolved["function"])
         block_keys[block["start"]] = key
@@ -117,8 +134,12 @@ def cpu_events(trace_file, tool, files, block_functions=None):
         totals["bytes_read"] += count * block["ld_bytes"]
         totals["bytes_written"] += count * block["st_bytes"]
         totals["undecoded_instructions"] += count * block["xx"]
-        if resolved["entry_block"]:
+        if resolved["entry_block"] and calls_at is None:
             totals["calls"] += count
+        elif resolved["entry_block"] and (key, block["start"]) not in entries:
+            # One address can head several block records; count its calls once.
+            entries.add((key, block["start"]))
+            totals["calls"] += calls_at.get(block["start"], 0)
         if resolved["basis"] in ("drsyms", "nm"):
             slide = block["start"] - block["offs"]
             addresses.setdefault(key, (block["mod"], slide, slide + resolved["entry"]))
@@ -134,7 +155,9 @@ def cpu_events(trace_file, tool, files, block_functions=None):
         module = Path(image).name
         counters = dict(counts)
         source = locations.get(addresses.get(key))
-        args = {"module": module, "call_count_basis": "function entry block executions",
+        basis = ("calls and tail calls to the function entry (call paths)" if calls_at is not None
+                 else "function entry block executions")
+        args = {"module": module, "call_count_basis": basis,
                 "bytes_basis": "executed instructions × decoded memory operand widths",
                 "symbol_source": sources.get(bases[key])}
         if entry is not None:
@@ -371,8 +394,9 @@ def collect(*, spec, root, run_dir, mode):
     files = source_index(root, spec)
     if mode == "cpu":
         block_functions = {}
-        tracks, slices, aggregates = cpu_events(trace_file, tool, files, block_functions)
         recorded = json.loads((raw / CLIENT_CALLPATHS).read_text())
+        tracks, slices, aggregates = cpu_events(trace_file, tool, files, block_functions,
+                                                calls_at=call_counts(recorded))
         name_callpaths(raw / CLIENT_CALLPATHS, block_functions, raw / "callpaths.json",
                        stubs=stub_names(trace_file, recorded["frame_pcs"]))
     else:

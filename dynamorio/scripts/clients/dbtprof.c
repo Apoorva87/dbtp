@@ -329,6 +329,116 @@ cache_image(app_pc pc)
     return NULL;
 }
 
+/* Function starts of the dyld shared cache images, read on first use. The cache has no
+ * symbol table here, but each image keeps the linker's LC_FUNCTION_STARTS list (ULEB128
+ * deltas from the __TEXT start, mach-o/loader.h) in the cache's __LINKEDIT, at
+ * __LINKEDIT.vmaddr - __LINKEDIT.fileoff + dataoff (plus the cache slide). */
+typedef struct {
+    uint *offsets; /* from the image's __TEXT start, ascending */
+    uint count, cap;
+    bool loaded;
+} cache_starts_t;
+static cache_starts_t *cache_starts; /* parallel to cache_text; with -callpaths */
+static void *cache_starts_lock;
+
+static void
+cache_load_starts(cache_starts_t *s, const cache_text_t *image)
+{
+    s->loaded = true;
+    app_pc base = cache_base + (image->address - cache_preferred_base);
+    struct mach_header_64 header;
+    if (!dr_safe_read(base, sizeof(header), &header, NULL) || header.magic != MH_MAGIC_64)
+        return;
+    uint64 text_vm = 0, linkedit_vm = 0, linkedit_off = 0;
+    uint data_off = 0, data_size = 0;
+    bool text = false, linkedit = false;
+    app_pc command = base + sizeof(header);
+    uint remaining = header.sizeofcmds;
+    for (uint i = 0; i < header.ncmds && remaining >= sizeof(struct load_command); i++) {
+        struct load_command lc;
+        if (!dr_safe_read(command, sizeof(lc), &lc, NULL) || lc.cmdsize < sizeof(lc) ||
+            lc.cmdsize > remaining)
+            return;
+        if (lc.cmd == LC_SEGMENT_64 && lc.cmdsize >= sizeof(struct segment_command_64)) {
+            struct segment_command_64 seg;
+            if (!dr_safe_read(command, sizeof(seg), &seg, NULL))
+                return;
+            if (strncmp(seg.segname, "__TEXT", sizeof(seg.segname)) == 0) {
+                text = true;
+                text_vm = seg.vmaddr;
+            } else if (strncmp(seg.segname, "__LINKEDIT", sizeof(seg.segname)) == 0) {
+                linkedit = true;
+                linkedit_vm = seg.vmaddr;
+                linkedit_off = seg.fileoff;
+            }
+        } else if (lc.cmd == LC_FUNCTION_STARTS &&
+                   lc.cmdsize >= sizeof(struct linkedit_data_command)) {
+            struct linkedit_data_command data;
+            if (!dr_safe_read(command, sizeof(data), &data, NULL))
+                return;
+            data_off = data.dataoff;
+            data_size = data.datasize;
+        }
+        command += lc.cmdsize;
+        remaining -= lc.cmdsize;
+    }
+    if (!text || !linkedit || data_size == 0 || text_vm != image->address ||
+        data_off < linkedit_off)
+        return;
+    byte *data = dr_global_alloc(data_size);
+    app_pc at = (app_pc)(ptr_uint_t)(linkedit_vm + (data_off - linkedit_off) +
+                                     ((uint64)(ptr_uint_t)cache_base - cache_preferred_base));
+    if (!dr_safe_read(at, data_size, data, NULL)) {
+        dr_global_free(data, data_size);
+        return;
+    }
+    s->cap = data_size; /* each start takes at least one byte */
+    s->offsets = dr_global_alloc(s->cap * sizeof(uint));
+    uint64 offset = 0;
+    for (uint i = 0; i < data_size;) {
+        uint64 delta = 0;
+        uint shift = 0;
+        byte b;
+        do {
+            b = data[i++];
+            if (shift < 64)
+                delta |= (uint64)(b & 0x7f) << shift;
+            shift += 7;
+        } while ((b & 0x80) != 0 && i < data_size);
+        if (delta == 0)
+            break;
+        offset += delta;
+        if (offset >= image->size)
+            break;
+        s->offsets[s->count++] = (uint)offset;
+    }
+    dr_global_free(data, data_size);
+}
+
+/* The start of the function holding pc in a shared cache image; NULL when unknown. */
+static app_pc
+cache_function_start(const cache_text_t *image, app_pc pc)
+{
+    if (cache_starts == NULL)
+        return NULL;
+    cache_starts_t *s = &cache_starts[image - cache_text];
+    dr_mutex_lock(cache_starts_lock);
+    if (!s->loaded)
+        cache_load_starts(s, image);
+    dr_mutex_unlock(cache_starts_lock);
+    app_pc base = cache_base + (image->address - cache_preferred_base);
+    uint64 offset = (uint64)(pc - base);
+    uint lo = 0, hi = s->count; /* the first start above offset */
+    while (lo < hi) {
+        uint mid = lo + (hi - lo) / 2;
+        if (s->offsets[mid] <= offset)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo == 0 ? NULL : base + s->offsets[lo - 1];
+}
+
 /* The caller holds lock. */
 static count_module_t *
 intern_count_module(app_pc base, const char *path, const char *uuid, bool shared)
@@ -433,11 +543,15 @@ capture_instructions(bbrec_t *record, instr_t *first, const module_data_t *m,
  *    a thread add up to its running instruction total.
  *  - Calls (BL, BLR, BLRAA...) push (callee, return address); RET pops entries until one
  *    whose return address equals the return target; no match leaves the stack alone and
- *    counts an unmatched return. A direct B, or an indirect BR, to a function entry is a
- *    tail call and replaces the top frame. These run in clean calls at the branch.
- *  - Function entry: in a module DynamoRIO reports and drsyms can read, an address that
- *    starts a symbol (the per-function counts use the same drsyms names); elsewhere (the
- *    dyld shared cache, which has no symbols here) a branch into a different image.
+ *    counts an unmatched return. A branch without link (B, B.cond, CBZ/CBNZ, TBZ/TBNZ,
+ *    BR and its PAC forms) to the first instruction of a function other than the one
+ *    holding the branch is a tail call and replaces the top frame (callpaths-schema.md,
+ *    "Tail calls"); a branch to its own function's start is not a call. These run in clean
+ *    calls at the branch; a conditional one checks at run time that it is taken.
+ *  - Functions: in a module DynamoRIO reports and drsyms can read, the symbols (the
+ *    per-function counts use the same drsyms names); in the dyld shared cache, which has
+ *    no symbols here, each image's LC_FUNCTION_STARTS. Where neither covers the target,
+ *    a branch into a different image counts as a tail call.
  *  Call trees are never capped; each thread's event list keeps call_events_limit entries.
  */
 #define CP_ROOT_PARENT 0xffffffffu
@@ -454,8 +568,8 @@ typedef struct {
 } cp_frame_t;
 
 typedef struct {
-    app_pc target, image;
-    bool used, entry;
+    app_pc target, home, image;
+    bool used, tail;
 } cp_jump_t;
 
 typedef struct cp_thread {
@@ -474,7 +588,7 @@ typedef struct cp_thread {
     uint64 *ev_icount;
     uint64 num_events, cap_events, events_total;
     bool capped;
-    uint64 unmatched_returns, jumps_checked, tail_calls;
+    uint64 unmatched_returns, jumps_checked, cond_checked, tail_calls;
     cp_jump_t *jumps;
     uint num_jumps, cap_jumps;
     bool start_pending; /* the thread's start function has no frame yet */
@@ -487,7 +601,8 @@ typedef struct cp_thread {
 static int cp_tls = -1;
 static cp_thread_t *cp_threads, **cp_threads_tail = &cp_threads;
 static uint cp_thread_count;
-static volatile int cp_sites[4]; /* instrumented calls, returns, direct tail calls, BR */
+/* instrumented calls, returns, direct B tail calls, BR, conditional tail calls */
+static volatile int cp_sites[5];
 
 static size_t
 cp_pages(size_t bytes)
@@ -644,71 +759,6 @@ cp_image(app_pc pc)
     return start;
 }
 
-static bool
-cp_is_entry(app_pc target, app_pc branch_image)
-{
-    if (cache_image(target) == NULL) {
-        module_data_t *m = dr_lookup_module(target);
-        if (m != NULL) {
-            bool known = false, entry = false;
-            if (m->full_path != NULL) {
-                char name[16];
-                drsym_info_t si;
-                memset(&si, 0, sizeof(si));
-                si.struct_size = sizeof(si);
-                si.name = name;
-                si.name_size = sizeof(name);
-                size_t offs = target - m->start;
-                drsym_error_t se =
-                    drsym_lookup_address(m->full_path, offs, &si, DRSYM_DEFAULT_FLAGS);
-                if (se == DRSYM_SUCCESS || se == DRSYM_ERROR_LINE_NOT_AVAILABLE) {
-                    known = true;
-                    entry = si.start_offs == offs;
-                }
-            }
-            dr_free_module_data(m);
-            if (known)
-                return entry;
-        }
-    }
-    return cp_image(target) != branch_image;
-}
-
-/* cp_is_entry for a BR target, remembered per thread. */
-static bool
-cp_jump_is_entry(cp_thread_t *t, app_pc target, app_pc image)
-{
-    if ((t->num_jumps + 1) * 2 > t->cap_jumps) {
-        cp_jump_t *old = t->jumps;
-        uint old_cap = t->cap_jumps;
-        t->cap_jumps = old_cap == 0 ? 256 : 2 * old_cap;
-        t->jumps = cp_resize(NULL, 0, t->cap_jumps * sizeof(cp_jump_t));
-        for (uint i = 0; i < old_cap; i++) {
-            if (!old[i].used)
-                continue;
-            uint h = cp_hash((ptr_uint_t)old[i].target, (ptr_uint_t)old[i].image) &
-                (t->cap_jumps - 1);
-            while (t->jumps[h].used)
-                h = (h + 1) & (t->cap_jumps - 1);
-            t->jumps[h] = old[i];
-        }
-        if (old != NULL)
-            dr_raw_mem_free(old, cp_pages(old_cap * sizeof(cp_jump_t)));
-    }
-    uint h = cp_hash((ptr_uint_t)target, (ptr_uint_t)image) & (t->cap_jumps - 1);
-    for (; t->jumps[h].used; h = (h + 1) & (t->cap_jumps - 1)) {
-        if (t->jumps[h].target == target && t->jumps[h].image == image)
-            return t->jumps[h].entry;
-    }
-    cp_jump_t *j = &t->jumps[h];
-    j->used = true;
-    j->target = target;
-    j->image = image;
-    j->entry = cp_is_entry(target, image);
-    t->num_jumps++;
-    return j->entry;
-}
-
 /* The start of the drsyms symbol holding pc, in a module DR reports; else NULL. */
 static app_pc
 cp_function_entry(app_pc pc)
@@ -733,6 +783,73 @@ cp_function_entry(app_pc pc)
     }
     dr_free_module_data(m);
     return entry;
+}
+
+/* The start of the function holding pc: drsyms in a module DR reports, the image's
+ * LC_FUNCTION_STARTS in the dyld shared cache; NULL when neither knows. */
+static app_pc
+cp_function_start(app_pc pc)
+{
+    const cache_text_t *image = cache_image(pc);
+    return image != NULL ? cache_function_start(image, pc) : cp_function_entry(pc);
+}
+
+/* The tail-call rule (callpaths-schema.md, "Tail calls"): a branch without link is a tail
+ * call when its target is the first instruction of a function other than home, the
+ * function holding the branch (NULL when unknown). Where no function list covers the
+ * target, a branch into a different image counts as one. */
+static bool
+cp_is_tail(app_pc target, app_pc home, app_pc branch_image)
+{
+    app_pc start = cp_function_start(target);
+    if (start != NULL)
+        return start == target && target != home;
+    return cp_image(target) != branch_image;
+}
+
+/* cp_is_tail for a direct branch at pc, looking up its function only when needed. */
+static bool
+cp_direct_is_tail(app_pc target, app_pc pc)
+{
+    app_pc start = cp_function_start(target);
+    if (start != NULL)
+        return start == target && cp_function_start(pc) != target;
+    return cp_image(target) != cp_image(pc);
+}
+
+/* cp_is_tail for a BR target, remembered per thread. */
+static bool
+cp_jump_is_tail(cp_thread_t *t, app_pc target, app_pc home, app_pc image)
+{
+#define CP_JUMP_HASH(j) cp_hash((ptr_uint_t)(j).target, (ptr_uint_t)(j).home ^ (ptr_uint_t)(j).image)
+    if ((t->num_jumps + 1) * 2 > t->cap_jumps) {
+        cp_jump_t *old = t->jumps;
+        uint old_cap = t->cap_jumps;
+        t->cap_jumps = old_cap == 0 ? 256 : 2 * old_cap;
+        t->jumps = cp_resize(NULL, 0, t->cap_jumps * sizeof(cp_jump_t));
+        for (uint i = 0; i < old_cap; i++) {
+            if (!old[i].used)
+                continue;
+            uint h = CP_JUMP_HASH(old[i]) & (t->cap_jumps - 1);
+            while (t->jumps[h].used)
+                h = (h + 1) & (t->cap_jumps - 1);
+            t->jumps[h] = old[i];
+        }
+        if (old != NULL)
+            dr_raw_mem_free(old, cp_pages(old_cap * sizeof(cp_jump_t)));
+    }
+    cp_jump_t key = { target, home, image, true, false };
+    uint h = CP_JUMP_HASH(key) & (t->cap_jumps - 1);
+#undef CP_JUMP_HASH
+    for (; t->jumps[h].used; h = (h + 1) & (t->cap_jumps - 1)) {
+        cp_jump_t *j = &t->jumps[h];
+        if (j->target == target && j->home == home && j->image == image)
+            return j->tail;
+    }
+    key.tail = cp_is_tail(target, home, image);
+    t->jumps[h] = key;
+    t->num_jumps++;
+    return key.tail;
 }
 
 /* First event of a thread that DR started inside its start function (cp_thread_init):
@@ -811,7 +928,7 @@ cp_replace(cp_thread_t *t, app_pc target)
     cp_event(t, 0, node);
 }
 
-/* Clean call before a direct B whose target starts a function. */
+/* Clean call before a direct B that is a tail call (cp_direct_is_tail). */
 static void
 cp_on_tail(app_pc target, app_pc branch)
 {
@@ -821,15 +938,65 @@ cp_on_tail(app_pc target, app_pc branch)
     cp_replace(t, target);
 }
 
-/* Clean call before an indirect BR: a tail call when the target starts a function. */
+/* ConditionHolds() of the Arm ARM for a 4-bit condition and NZCV in bits 31..28. */
+static bool
+cp_condition_holds(uint cond, uint nzcv)
+{
+    bool n = (nzcv >> 31) & 1, z = (nzcv >> 30) & 1, c = (nzcv >> 29) & 1,
+         v = (nzcv >> 28) & 1, holds;
+    switch (cond >> 1) {
+    case 0: holds = z; break;            /* EQ */
+    case 1: holds = c; break;            /* CS */
+    case 2: holds = n; break;            /* MI */
+    case 3: holds = v; break;            /* VS */
+    case 4: holds = c && !z; break;      /* HI */
+    case 5: holds = n == v; break;       /* GE */
+    case 6: holds = n == v && !z; break; /* GT */
+    default: holds = true; break;        /* AL, NV */
+    }
+    return (cond & 1) != 0 && cond != 15 ? !holds : holds;
+}
+
+/* Clean call before a conditional branch (B.cond, CBZ/CBNZ, TBZ/TBNZ) that is a tail call
+ * when taken (cp_direct_is_tail). value is the application value of the X register that
+ * CBZ/CBNZ/TBZ/TBNZ test (0 for XZR and B.cond). B.cond reads NZCV from the machine
+ * context: the client's inline block code (moves, LDR/ADD/STR, STADD) keeps the flags. */
 static void
-cp_on_jump(app_pc target, app_pc image, app_pc branch)
+cp_on_cond(reg_t value, app_pc target, app_pc branch, ptr_uint_t encoding)
+{
+    bool taken;
+    if ((encoding & 0xff000000) == 0x54000000) { /* B.cond, BC.cond */
+        dr_mcontext_t mc;
+        memset(&mc, 0, sizeof(mc));
+        mc.size = sizeof(mc);
+        mc.flags = DR_MC_CONTROL;
+        if (!dr_get_mcontext(dr_get_current_drcontext(), &mc))
+            dr_abort();
+        taken = cp_condition_holds(encoding & 0xf, mc.xflags);
+    } else if ((encoding & 0x7e000000) == 0x34000000) { /* CBZ (op 0), CBNZ (op 1) */
+        if ((encoding >> 31) == 0)
+            value = (uint)value; /* W register */
+        taken = (value == 0) != (((encoding >> 24) & 1) != 0);
+    } else { /* TBZ (op 0), TBNZ (op 1): bit b5:b40 */
+        uint bit = (uint)(((encoding >> 31) << 5) | ((encoding >> 19) & 31));
+        taken = ((value >> bit) & 1) == ((encoding >> 24) & 1);
+    }
+    cp_thread_t *t = cp_self();
+    t->cond_checked++;
+    if (taken)
+        cp_on_tail(target, branch);
+}
+
+/* Clean call before an indirect BR: a tail call by cp_is_tail for the function home and
+ * image that hold the branch. */
+static void
+cp_on_jump(app_pc target, app_pc home, app_pc image, app_pc branch)
 {
     cp_thread_t *t = cp_self();
     cp_begin(t, branch);
     t->jumps_checked++;
     target = cp_strip(target);
-    if (!cp_jump_is_entry(t, target, image))
+    if (!cp_jump_is_tail(t, target, home, image))
         return;
     cp_flush(t);
     cp_replace(t, target);
@@ -864,30 +1031,40 @@ cp_insert_add(void *dc, instrlist_t *bb, instr_t *where, reg_id_t base, reg_id_t
                              XINST_CREATE_store(dc, field, opnd_create_reg(value)));
 }
 
-/* A clean call to callee(target, extra[, extra2]) (nargs 2 or 3), where target is the
- * application value of the branch target register. */
+/* A clean call to callee(value, extra[, extra2[, extra3]]) (nargs 2 to 4), where value is
+ * the application value of the pointer-sized register operand reg. */
 static void
-cp_insert_target_call(void *dc, instrlist_t *bb, instr_t *inst, void *callee,
-                      uint nargs, opnd_t extra, opnd_t extra2)
+cp_insert_reg_call(void *dc, instrlist_t *bb, instr_t *inst, void *callee, opnd_t reg,
+                   uint nargs, opnd_t extra, opnd_t extra2, opnd_t extra3)
 {
-    opnd_t target = instr_get_target(inst);
-    if (!opnd_is_reg(target) || reg_get_size(opnd_get_reg(target)) != OPSZ_PTR) {
-        dr_fprintf(STDERR, "dbtprof: unexpected branch target operand at %p\n",
+    if (!opnd_is_reg(reg) || reg_get_size(opnd_get_reg(reg)) != OPSZ_PTR) {
+        dr_fprintf(STDERR, "dbtprof: unexpected branch register operand at %p\n",
                    instr_get_app_pc(inst));
         dr_abort();
     }
     reg_id_t swap = DR_REG_NULL;
-    drreg_status_t res = drreg_restore_app_values(dc, bb, inst, target, &swap);
+    drreg_status_t res = drreg_restore_app_values(dc, bb, inst, reg, &swap);
     if (res != DRREG_SUCCESS && res != DRREG_ERROR_NO_APP_VALUE)
         dr_abort();
     if (swap != DR_REG_NULL)
-        opnd_replace_reg(&target, dr_get_stolen_reg(), swap);
+        opnd_replace_reg(&reg, dr_get_stolen_reg(), swap);
     if (nargs == 2)
-        dr_insert_clean_call_ex(dc, bb, inst, callee, 0, 2, target, extra);
+        dr_insert_clean_call_ex(dc, bb, inst, callee, 0, 2, reg, extra);
+    else if (nargs == 3)
+        dr_insert_clean_call_ex(dc, bb, inst, callee, 0, 3, reg, extra, extra2);
     else
-        dr_insert_clean_call_ex(dc, bb, inst, callee, 0, 3, target, extra, extra2);
+        dr_insert_clean_call_ex(dc, bb, inst, callee, 0, 4, reg, extra, extra2, extra3);
     if (swap != DR_REG_NULL && drreg_unreserve_register(dc, bb, inst, swap) != DRREG_SUCCESS)
         dr_abort();
+}
+
+/* cp_insert_reg_call with the branch target register. */
+static void
+cp_insert_target_call(void *dc, instrlist_t *bb, instr_t *inst, void *callee,
+                      uint nargs, opnd_t extra, opnd_t extra2, opnd_t extra3)
+{
+    cp_insert_reg_call(dc, bb, inst, callee, instr_get_target(inst), nargs, extra, extra2,
+                       extra3);
 }
 
 /* At the block's last instruction: the call-path event for its branch, if any. */
@@ -908,21 +1085,42 @@ cp_insert_branch(void *dc, instrlist_t *bb, instr_t *inst, bool translating)
                                     retaddr);
         else
             cp_insert_target_call(dc, bb, inst, (void *)cp_on_call, 2, retaddr,
-                                  opnd_create_null());
+                                  opnd_create_null(), opnd_create_null());
     } else if (instr_is_return(inst)) {
         dr_atomic_add32_return_sum(&cp_sites[1], site);
         cp_insert_target_call(dc, bb, inst, (void *)cp_on_return, 2,
-                              OPND_CREATE_INTPTR(pc), opnd_create_null());
+                              OPND_CREATE_INTPTR(pc), opnd_create_null(), opnd_create_null());
     } else if (instr_is_ubr(inst) && opnd_is_pc(instr_get_target(inst))) {
         app_pc target = opnd_get_pc(instr_get_target(inst));
-        if (cp_is_entry(target, cp_image(pc))) {
+        if (cp_direct_is_tail(target, pc)) {
             dr_atomic_add32_return_sum(&cp_sites[2], site);
             dr_insert_clean_call_ex(dc, bb, inst, (void *)cp_on_tail, 0, 2,
                                     OPND_CREATE_INTPTR(target), OPND_CREATE_INTPTR(pc));
         }
+    } else if (instr_is_cbr(inst) && opnd_is_pc(instr_get_target(inst))) {
+        app_pc target = opnd_get_pc(instr_get_target(inst));
+        uint encoding;
+        if (!cp_direct_is_tail(target, pc))
+            return;
+        if (!dr_safe_read(pc, sizeof(encoding), &encoding, NULL) ||
+            ((encoding & 0xff000000) != 0x54000000 && (encoding & 0x7c000000) != 0x34000000)) {
+            dr_fprintf(STDERR, "dbtprof: unexpected conditional branch at %p\n", pc);
+            dr_abort();
+        }
+        dr_atomic_add32_return_sum(&cp_sites[4], site);
+        uint rt = encoding & 31;
+        opnd_t args[3] = { OPND_CREATE_INTPTR(target), OPND_CREATE_INTPTR(pc),
+                           OPND_CREATE_INTPTR((ptr_uint_t)encoding) };
+        if ((encoding & 0xff000000) == 0x54000000 || rt == 31)
+            dr_insert_clean_call_ex(dc, bb, inst, (void *)cp_on_cond, 0, 4,
+                                    OPND_CREATE_INTPTR(0), args[0], args[1], args[2]);
+        else
+            cp_insert_reg_call(dc, bb, inst, (void *)cp_on_cond,
+                               opnd_create_reg(DR_REG_X0 + rt), 4, args[0], args[1], args[2]);
     } else if (instr_is_mbr(inst)) {
         dr_atomic_add32_return_sum(&cp_sites[3], site);
-        cp_insert_target_call(dc, bb, inst, (void *)cp_on_jump, 3,
+        cp_insert_target_call(dc, bb, inst, (void *)cp_on_jump, 4,
+                              OPND_CREATE_INTPTR(cp_function_start(pc)),
                               OPND_CREATE_INTPTR(cp_image(pc)), OPND_CREATE_INTPTR(pc));
     }
 }
@@ -1072,13 +1270,14 @@ static void
 cp_dump(void)
 {
     /* Settle every thread: a thread still running at exit has its last totals pending. */
-    uint64 total_nodes = 0, events = 0, unmatched = 0, jumps = 0, tails = 0;
+    uint64 total_nodes = 0, events = 0, unmatched = 0, jumps = 0, conds = 0, tails = 0;
     for (cp_thread_t *t = cp_threads; t != NULL; t = t->next) {
         cp_flush(t);
         total_nodes += t->num_nodes;
         events += t->events_total;
         unmatched += t->unmatched_returns;
         jumps += t->jumps_checked;
+        conds += t->cond_checked;
         tails += t->tail_calls;
     }
     /* Intern call targets as frames. */
@@ -1218,12 +1417,12 @@ cp_dump(void)
     dr_close_file(cp_file);
 #undef CP_FRAME_OF
     out("callpaths,threads=%u,nodes=%llu,frames=%u,events=%llu,unmatched_returns=%llu,"
-        "jumps_checked=%llu,tail_calls=%llu,sites_call=%d,sites_return=%d,sites_tail=%d,"
-        "sites_jump=%d\n",
+        "jumps_checked=%llu,conditionals_checked=%llu,tail_calls=%llu,sites_call=%d,"
+        "sites_return=%d,sites_tail=%d,sites_jump=%d,sites_conditional_tail=%d\n",
         cp_thread_count, (unsigned long long)total_nodes, num_frames,
         (unsigned long long)events, (unsigned long long)unmatched,
-        (unsigned long long)jumps, (unsigned long long)tails, cp_sites[0], cp_sites[1],
-        cp_sites[2], cp_sites[3]);
+        (unsigned long long)jumps, (unsigned long long)conds, (unsigned long long)tails,
+        cp_sites[0], cp_sites[1], cp_sites[2], cp_sites[3], cp_sites[4]);
 }
 
 static void
@@ -1839,6 +2038,8 @@ event_exit(void)
     drreg_exit();
     drmgr_exit();
     dr_mutex_destroy(lock);
+    if (cache_starts_lock != NULL)
+        dr_mutex_destroy(cache_starts_lock);
 }
 
 static void
@@ -1955,6 +2156,11 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
             dr_abort();
         if (cache_text_count == 0)
             init_cache_index();
+        if (cache_text_count > 0) {
+            cache_starts = dr_global_alloc(cache_text_count * sizeof(cache_starts_t));
+            memset(cache_starts, 0, cache_text_count * sizeof(cache_starts_t));
+            cache_starts_lock = dr_mutex_create();
+        }
     }
     drmgr_register_exit_event(event_exit);
     if (metal_prefix == NULL || !opt_nocount || opt_sme_native)

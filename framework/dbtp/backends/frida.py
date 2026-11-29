@@ -328,8 +328,9 @@ def _convert_stalker(functions: list[dict], python: list[dict] | None = None) ->
         args = {
             "module": module,
             "calls_basis": ("BL/BLR executions whose target is the function start (calls through "
-                            "a stub are credited to the stub's target) plus unconditional B "
-                            "tail calls from another function"),
+                            "a stub are credited to the stub's target) plus tail calls: taken B, "
+                            "B.cond, CBZ/CBNZ, TBZ/TBNZ and BR (any PAC form) to the function start "
+                            "from another function (the dbtp.callpaths/1 rule)"),
             "entries_basis": "executions of the block at the function start (any way in)",
             **{key: int(fn[col]) for key, col in _ARG_COLUMNS.items() if fn.get(col, "") not in ("", None)},
         }

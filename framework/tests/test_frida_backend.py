@@ -153,6 +153,9 @@ class StalkerJson(unittest.TestCase):
         self.assertEqual((c["flops"], c["flops_sp"], c["calls"], c["entries"]), (8218, 8210, 7, 9))
         self.assertEqual((c["bytes_read"], c["bytes_written"], c["instructions"], c["blocks"]), (128, 64, 999, 33))
         self.assertEqual(target["args"]["tail_calls"], 2)
+        # the dbtp.callpaths/1 tail-call rule: B, conditional branches and BR to a function start
+        for form in ("B.cond", "CBZ/CBNZ", "TBZ/TBNZ", "BR"):
+            self.assertIn(form, target["args"]["calls_basis"])
         self.assertEqual(target["args"]["mix"], "int=1")
         self.assertEqual(set(target["counter_source"].values()), {"counted"})
 

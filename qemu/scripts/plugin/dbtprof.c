@@ -5,7 +5,9 @@
  *
  * Built only on the public QEMU TCG plugin API (include/plugins/qemu-plugin.h).
  * For each address region (one static guest binary each, from an `nm` file):
- *   - calls per function      (inline counter on the function's first insn)
+ *   - calls per function      (arrivals at the function's first insn from
+ *                              a BL/BLR or from another function; see
+ *                              "calls" below)
  *   - translation blocks      (distinct TB start addresses, TB executions)
  *   - instruction mix         (inline counter per function and mnemonic)
  *   - FLOPs                   (framework/docs/flop-policy.md; classify.h.
@@ -47,6 +49,26 @@
  *   call_events=<n> enter/exit events kept per guest thread (default
  *                   2000000); later events are counted in events_total only
  *
+ * Calls (framework/dbtp/callpaths-schema.md, "Tail calls"): every vCPU keeps
+ * in `last` the function of the instruction it ran last, by inline stores at
+ * each TB's first instruction and wherever the function changes inside a TB;
+ * BL/BLR store FN_CALL, RET stores FN_RET and a B or BL out of every region
+ * FN_OUT. A function's first instruction (and start + 4 past a BTI, when a
+ * TB begins there: glibc's _setjmp does B __sigsetjmp+4) has a conditional
+ * callback that runs only when `last` is not that function, before `last`
+ * is set to it. So a BL/BLR to the start, or a branch without link (B,
+ * B.cond, CBZ/CBNZ, TBZ/TBNZ, BR, BRAA..) or fall-through from another
+ * function, is one call; a branch back to the function's own entry is not,
+ * and neither is a RET that lands on a start. A first instruction that faults
+ * after its callback ran left `last` at its own function, so its
+ * re-execution after the exception is not a second call. Without call paths
+ * `last` is per vCPU: a guest thread switch between a branch and its target
+ * can mis-decide that one arrival. With them, each guest thread saves `last`
+ * and the discontinuity's from_pc at every discontinuity and gets `last` back
+ * only when it resumes at that pc (a fault re-executes, an interrupt
+ * resumes); a thread resumed anywhere else (a signal handler) arrives from
+ * outside, FN_OUT.
+ *
  * Call paths (only with callpaths=; nothing above changes without it):
  *   - Guest threads are keyed by (region, TTBR0_EL1 base, TPIDR_EL0), read
  *     with qemu_plugin_read_register, never by vCPU index: a guest thread
@@ -58,17 +80,15 @@
  *     retire threads so a reused pointer starts a new one.
  *   - BL/BLR (and BLRAA..) push (callee, pc + 4); RET (RETAA/RETAB) pops back
  *     to the frame whose return address equals the target register, or
- *     counts an unmatched return. Arriving at a known function's start other
- *     than by that BL/BLR (B, B.cond, BR, a fall-through) is decided by x30:
- *     equal to the top frame's return address, a tail call (replaces the top
- *     frame); equal to the return address of a BL/BLR into code outside every
- *     region (a PLT stub), or outside every region itself (called from _init
- *     or a signal trampoline), a call (push); otherwise a tail call, the
- *     schema's "B to a known entry" rule. Arrival at start + 4 past a BTI
- *     (glibc's _setjmp does B __sigsetjmp+4) is treated the same way. A
- *     node's calls are then the function's start hits, the per-function
- *     calls counter, plus those start + 4 arrivals and BL/BLR targets that
- *     are not a symbol's start. A B out of every region (call_fini ends
+ *     counts an unmatched return. A call (above, "Calls") other than by
+ *     that BL/BLR is a tail call: it replaces the top frame. The exception is
+ *     an arrival from code outside every region (`last` FN_OUT, or FN_CALL
+ *     for a BL/BLR whose target was not this start): when x30 is the return
+ *     address kept by the last BL/BLR or B into such code (a PLT stub jumps
+ *     here) or is itself outside every region (called from _init, or a signal
+ *     handler entered from the kernel), it is a call (push). A node's calls
+ *     are then the per-function calls counter plus BL/BLR targets that are
+ *     not a symbol's start. A B out of every region (call_fini ends
  *     with B _fini) pops the top frame: its return is not seen. A B from a
  *     function into region code no sized symbol covers arrives at the
  *     region's [no symbol] function. A thread first seen inside a function
@@ -107,8 +127,7 @@ typedef struct {
     gboolean used;
     int id;                         /* unique over all regions (call paths) */
     int bti;                        /* first insn is BTI: 0 unknown, 1 yes, 2 no */
-    void *cp_entry[2];              /* CpEntry at start, at start + 4 */
-    void *cp_tb[2];                 /* CpTb for a TB inside, at the start */
+    void *entry[2];                 /* FnEntry at start, at start + 4 */
     /* counter indexes */
     int c_calls, c_insns, c_tbexec, c_fpinsn, c_vecinsn, c_svesme;
     int c_flops[NPREC], c_rtflops[NPREC];
@@ -130,6 +149,16 @@ static int nsyms;
 
 static GPtrArray *regions;
 static struct qemu_plugin_scoreboard *sb;
+
+/* Per vCPU: the function of the instruction run last ("Calls" above). */
+typedef struct { uint64_t last; } FnVcpu;
+enum { FN_OUT = 0, FN_CALL = 1, FN_RET = 2, FN_BASE = 3 };   /* else sym id + FN_BASE */
+static struct qemu_plugin_scoreboard *fn_sb;
+
+static inline FnVcpu *fnv(unsigned int vcpu)
+{
+    return qemu_plugin_scoreboard_find(fn_sb, vcpu);
+}
 static int ncounters;
 static GMutex lock;
 static GHashTable *mix;             /* "symptr|mnemonic" -> GINT idx */
@@ -325,8 +354,8 @@ struct CpThread {
     uint64_t expect_entry;          /* target of the BL/BLR just pushed */
     uint64_t pending_ret;           /* return address of a call out of every
                                      * region (a PLT stub, _init, the vDSO) */
-    Sym *entry_sym;                 /* last function start passed, and the */
-    uint64_t entry_mark;            /* vCPU instruction count there */
+    uint64_t saved_last, discon_pc; /* `last` and from_pc at the last
+                                     * discontinuity on this thread */
     uint64_t outside_calls;         /* BL/BLR targets outside every region */
     uint64_t tail_calls, entries_from_outside;
     uint64_t identified, vcpu_moves;
@@ -495,17 +524,23 @@ static uint64_t cp_pop(CpThread *t)
     return f.ret;
 }
 
-/* Discontinuity (exception, interrupt): the guest may switch threads now. */
-static void cp_discon(unsigned int vcpu)
+/* Discontinuity (exception, interrupt): the guest may switch threads now.
+ * The thread keeps `last` for a resumption at from_pc (cp_tb_cb). */
+static void cp_discon(unsigned int vcpu, uint64_t from_pc)
 {
     CpVcpu *v = cpv(vcpu);
     cp_flush(v);
+    if (v->thread) {
+        v->thread->saved_last = fnv(vcpu)->last;
+        v->thread->discon_pc = from_pc;
+    }
     v->thread = NULL;
     v->known = 0;
 }
 
 typedef struct {
     Sym *sym;                       /* function of the TB's first instruction */
+    uint64_t va;                    /* the TB's first instruction */
     gboolean at_start;              /* the TB starts at sym->start */
 } CpTb;
 
@@ -529,6 +564,11 @@ static void cp_tb_cb(unsigned int vcpu, void *udata)
         cp_push_frame(t, tb->sym, CP_NO_RETURN, FALSE);
         t->seed = tb->sym;
     }
+    /* resumed where the discontinuity left (a fault re-executes, an
+     * interrupt resumes): the instruction before is the thread's own; else
+     * the thread arrives from outside (a signal handler, a new thread) */
+    fnv(vcpu)->last = tb->va == t->discon_pc ? t->saved_last : FN_OUT;
+    t->discon_pc = 0;
     t->identified++;
     if (t->last_vcpu >= 0 && t->last_vcpu != (int)vcpu) {
         t->vcpu_moves++;
@@ -541,66 +581,58 @@ static void cp_tb_cb(unsigned int vcpu, void *udata)
 typedef struct {
     Sym *sym;
     uint64_t addr;                  /* sym->start, or sym->start + 4 */
-    gboolean after_bti;
-} CpEntry;
+} FnEntry;
 
-static void cp_arrive(CpVcpu *v, CpThread *t, Sym *s);
-
-/* Arrival at a known function, before its first instruction runs: at its
- * start, or at start + 4 past a BTI when a TB begins there. */
-static void cp_entry_cb(unsigned int vcpu, void *udata)
+/* A call of s other than by the BL/BLR that pushed it: from another function
+ * by a branch without link or a fall-through (a tail call: replace the top
+ * frame), or from code outside every region. */
+static void cp_arrive(CpVcpu *v, CpThread *t, Sym *s, uint64_t last)
 {
-    CpEntry *e = udata;
-    Sym *s = e->sym;
+    uint64_t pending = t->pending_ret;
+    t->expect_entry = 0;
+    t->pending_ret = 0;
+    cp_flush(v);
+    if (last == FN_OUT || last == FN_CALL) {
+        uint64_t lr = cp_xreg(30) & CP_VA_MASK;
+        if ((pending && lr == pending) || !find_region(lr)) {
+            /* called through code outside every region (a PLT stub jumps
+             * here with the BL's return address), or called from such code
+             * (_init, the kernel entering a signal handler) */
+            cp_push(t, s, lr);
+            t->entries_from_outside++;
+            return;
+        }
+    }
+    uint64_t ret = t->stack->len ? cp_pop(t) : CP_NO_RETURN;
+    cp_push(t, s, ret);
+    t->tail_calls++;
+}
+
+/* Arrival at a function's entry, before its first instruction runs, when the
+ * instruction run last on this vCPU is not in that function (a conditional
+ * callback on `last`): one call, unless it came by RET. */
+static void entry_cb(unsigned int vcpu, void *udata)
+{
+    FnEntry *e = udata;
+    uint64_t last = fnv(vcpu)->last;
+    if (last == FN_RET) {
+        return;
+    }
+    vcpu_counters(vcpu)[e->sym->c_calls]++;
+    if (!cp_sb) {
+        return;
+    }
     CpVcpu *v = cpv(vcpu);
     CpThread *t = v->thread;
     if (!t) {
         return;
-    }
-    if (!e->after_bti) {
-        t->entry_sym = s;
-        t->entry_mark = v->insn;
     }
     if (t->expect_entry == e->addr) {   /* the BL/BLR just pushed it */
         t->expect_entry = 0;
         t->pending_ret = 0;
         return;
     }
-    if (e->after_bti) {
-        /* fell through from the start (a TB split), or a loop in s itself */
-        if ((t->entry_sym == s && v->insn == t->entry_mark + 1) ||
-            (t->stack->len &&
-             g_array_index(t->nodes, CpNode, cp_top(t)).sym == s)) {
-            return;
-        }
-    }
-    cp_arrive(v, t, s);
-}
-
-/* Arrival at s other than by the BL/BLR that pushed it, decided by x30. */
-static void cp_arrive(CpVcpu *v, CpThread *t, Sym *s)
-{
-    uint64_t lr = cp_xreg(30) & CP_VA_MASK, pending = t->pending_ret;
-    t->expect_entry = 0;
-    t->pending_ret = 0;
-    cp_flush(v);
-    guint n = t->stack->len;
-    if (n && g_array_index(t->stack, CpFrame, n - 1).ret == lr) {
-        /* a tail call keeps the caller's return address in x30 */
-        cp_pop(t);
-        cp_push(t, s, lr);
-        t->tail_calls++;
-    } else if ((pending && lr == pending) || !find_region(lr)) {
-        /* called through code outside every region (a PLT stub jumps here
-         * with the BL's return address), or called from such code (_init) */
-        cp_push(t, s, lr);
-        t->entries_from_outside++;
-    } else {
-        /* any other jump to a function: a tail call (B to a known entry) */
-        uint64_t ret = n ? cp_pop(t) : CP_NO_RETURN;
-        cp_push(t, s, ret);
-        t->tail_calls++;
-    }
+    cp_arrive(v, t, e->sym, last);
 }
 
 typedef struct {
@@ -626,7 +658,7 @@ static void cp_call_cb(unsigned int vcpu, void *udata)
 }
 
 /* BL to code outside every region (a PLT stub, _init): its callee, if it is
- * ours, is pushed on arrival (cp_entry_cb). */
+ * ours, is pushed on arrival (entry_cb). */
 static void cp_call_out_cb(unsigned int vcpu, void *udata)
 {
     CpSite *c = udata;
@@ -666,7 +698,7 @@ static void cp_jump_unknown_cb(unsigned int vcpu, void *udata)
     CpVcpu *v = cpv(vcpu);
     CpThread *t = v->thread;
     if (t) {
-        cp_arrive(v, t, udata);
+        cp_arrive(v, t, udata, fnv(vcpu)->last);
     }
 }
 
@@ -773,23 +805,27 @@ static void cp_svc_cb(unsigned int vcpu, void *udata)
 /* Translation: TB-level identification callback. */
 static void cp_trans_tb(struct qemu_plugin_tb *tb, Sym *s, uint64_t tbva)
 {
-    int at_start = tbva == s->start;
-    if (!s->cp_tb[at_start]) {
-        CpTb *c = g_new0(CpTb, 1);
-        c->sym = s;
-        c->at_start = at_start;
-        s->cp_tb[at_start] = c;
-    }
+    CpTb *c = g_new0(CpTb, 1);      /* lives as long as the TB may */
+    c->sym = s;
+    c->va = tbva;
+    c->at_start = tbva == s->start;
     qemu_plugin_register_vcpu_tb_exec_cond_cb(
         tb, cp_tb_cb, QEMU_PLUGIN_CB_R_REGS, QEMU_PLUGIN_COND_EQ,
-        qemu_plugin_scoreboard_u64_in_struct(cp_sb, CpVcpu, known), 0, s->cp_tb[at_start]);
+        qemu_plugin_scoreboard_u64_in_struct(cp_sb, CpVcpu, known), 0, c);
 }
 
-/* Translation: arrival callbacks, registered before the instruction's
- * counts. start + 4 counts only as the first instruction of a TB (a jump
- * landed there) and only after a BTI at start. */
-static void cp_trans_entry(struct qemu_plugin_insn *insn, Sym *s, uint64_t va,
-                           uint32_t op, gboolean first)
+static void fn_store(struct qemu_plugin_insn *insn, uint64_t value)
+{
+    qemu_plugin_register_vcpu_insn_exec_inline_per_vcpu(
+        insn, QEMU_PLUGIN_INLINE_STORE_U64,
+        qemu_plugin_scoreboard_u64_in_struct(fn_sb, FnVcpu, last), value);
+}
+
+/* Translation: the arrival callback, registered before the instruction's
+ * counts and before `last` is set to s. start + 4 counts only as the first
+ * instruction of a TB (a jump landed there) and only after a BTI at start. */
+static void fn_trans_entry(struct qemu_plugin_insn *insn, Sym *s, uint64_t va,
+                           uint32_t op, gboolean first, gboolean cp)
 {
     int which;
     if (va == s->start) {
@@ -814,15 +850,41 @@ static void cp_trans_entry(struct qemu_plugin_insn *insn, Sym *s, uint64_t va,
     } else {
         return;
     }
-    if (!s->cp_entry[which]) {
-        CpEntry *e = g_new0(CpEntry, 1);
+    if (!s->entry[which]) {
+        FnEntry *e = g_new0(FnEntry, 1);
         e->sym = s;
         e->addr = va;
-        e->after_bti = which == 1;
-        s->cp_entry[which] = e;
+        s->entry[which] = e;
     }
-    qemu_plugin_register_vcpu_insn_exec_cb(insn, cp_entry_cb, QEMU_PLUGIN_CB_R_REGS,
-                                           s->cp_entry[which]);
+    qemu_plugin_register_vcpu_insn_exec_cond_cb(
+        insn, entry_cb, cp ? QEMU_PLUGIN_CB_R_REGS : QEMU_PLUGIN_CB_NO_REGS,
+        QEMU_PLUGIN_COND_NE, qemu_plugin_scoreboard_u64_in_struct(fn_sb, FnVcpu, last),
+        (uint64_t)s->id + FN_BASE, s->entry[which]);
+}
+
+/* Translation: `last` after a BL/BLR, RET, or B/BL out of every region,
+ * registered after the instruction's counts. */
+static void fn_trans_branch(struct qemu_plugin_insn *insn, uint64_t va, uint32_t op)
+{
+    BranchInfo b = branch_decode(op);
+    switch (b.kind) {
+    case BK_CALL_IMM:
+    case BK_JUMP_IMM:
+        if (!find_region(va + (uint64_t)b.off)) {
+            fn_store(insn, FN_OUT);
+        } else if (b.kind == BK_CALL_IMM) {
+            fn_store(insn, FN_CALL);
+        }
+        return;
+    case BK_CALL_REG:
+        fn_store(insn, FN_CALL);
+        return;
+    case BK_RET:
+        fn_store(insn, FN_RET);
+        return;
+    default:
+        return;
+    }
 }
 
 /* Translation: branch callbacks, registered after the instruction's counts. */
@@ -1213,7 +1275,7 @@ static void discon_cb(unsigned int vcpu, enum qemu_plugin_discon_type type,
         p->valid = 0;
     }
     if (cp_sb) {
-        cp_discon(vcpu);            /* after the take-back: same call path */
+        cp_discon(vcpu, from_pc);   /* after the take-back: same call path */
     }
 }
 
@@ -1271,6 +1333,7 @@ static void vcpu_tb_trans(struct qemu_plugin_tb *tb, void *ud)
     }
 
     size_t n = qemu_plugin_tb_n_insns(tb);
+    Sym *prev = NULL;
     for (size_t i = 0; i < n; i++) {
         struct qemu_plugin_insn *insn = qemu_plugin_tb_get_insn(tb, i);
         uint64_t va = qemu_plugin_insn_vaddr(insn);
@@ -1278,11 +1341,12 @@ static void vcpu_tb_trans(struct qemu_plugin_tb *tb, void *ud)
         sym_alloc(s);
         uint32_t op = 0;
         qemu_plugin_insn_data(insn, &op, sizeof(op));
-        if (cp && s != r->unknown) {    /* before this instruction is counted */
-            cp_trans_entry(insn, s, va, op, i == 0);
+        if (s != r->unknown) {          /* before this instruction is counted */
+            fn_trans_entry(insn, s, va, op, i == 0, cp);
         }
-        if (va == s->start) {
-            inline_add(insn, s->c_calls, 1);
+        if (s != prev) {                /* after the arrival callback */
+            fn_store(insn, (uint64_t)s->id + FN_BASE);
+            prev = s;
         }
         char *disas = qemu_plugin_insn_disas(insn);
         char *mnem = NULL;
@@ -1351,8 +1415,9 @@ static void vcpu_tb_trans(struct qemu_plugin_tb *tb, void *ud)
         } else if (do_mem) {
             inline_add(insn, s->c_hunsized, 1);  /* bytes unknown */
         }
+        fn_trans_branch(insn, va, op);      /* after this instruction's counts */
         if (cp) {
-            cp_trans_branch(insn, s, va, op);   /* after this instruction's counts */
+            cp_trans_branch(insn, s, va, op);
         }
         g_free(mnem);
     }
@@ -1599,6 +1664,7 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
     }
     sb = qemu_plugin_scoreboard_new(sizeof(Counters));
     zva_sb = qemu_plugin_scoreboard_new(sizeof(ZvaPending));
+    fn_sb = qemu_plugin_scoreboard_new(sizeof(FnVcpu));
     ncounters = 1;                  /* 0 = overflow slot */
     if (cp_path) {
         cp_sb = qemu_plugin_scoreboard_new(sizeof(CpVcpu));

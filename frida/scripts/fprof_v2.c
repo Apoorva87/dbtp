@@ -78,18 +78,39 @@ typedef struct {
   guint16 n_mn;
   guint16 * mn;              /* interned mnemonic ids */
   GumAddress bl_target;      /* static BL target, 0 if none */
-  GumAddress b_target;       /* static unconditional B target, 0 if none */
+  GumAddress b_target;       /* static B, B.cond, CBZ/CBNZ, TBZ/TBNZ target, 0 if none */
+  guint64 taken;             /* TERM_BCOND: times the branch went to b_target */
   guint8 term;               /* last instruction: TERM_* (call paths) */
-  volatile gint tail;        /* B to another function's start: 0 unknown, 1 yes, 2 no */
+  guint8 br_reg;             /* TERM_BR: the target register (29 fp, 30 lr) */
+  volatile gint tail;        /* b_target is another function's start: 0 unknown, 1 yes, 2 no */
   guint8 tail_report;        /* the report's own decision (dump time): 1 yes, 2 no */
   GumAddress term_addr;      /* address of the last instruction */
 } Block;
 
-/* Call paths (FPROF_CALLPATHS): what the block's last instruction does */
-enum { TERM_NONE = 0, TERM_CALL, TERM_RET, TERM_B };
+/* Call paths (FPROF_CALLPATHS): what the block's last instruction does.
+ * TERM_B is an unconditional B imm, TERM_BCOND a B.cond, BC.cond, CBZ/CBNZ
+ * or TBZ/TBNZ (static target b_target), TERM_BR a BR or BRAA/BRAB/BRAAZ/
+ * BRABZ outside a Mach-O stub (register target, seen by the on_br callout). */
+enum { TERM_NONE = 0, TERM_CALL, TERM_RET, TERM_B, TERM_BCOND, TERM_BR };
+
+/* One (BR block, target) pair: how often the BR went there, and whether the
+ * target is the start of another function (the tail-call rule) */
+typedef struct {
+  Block * block;
+  GumAddress target;
+  guint64 n;
+  volatile gint tail;        /* run-time test: 0 not made, 1 tail call, 2 not */
+  guint8 tail_report;        /* the report's decision: 1 tail call, 2 not */
+} BrTarget;
+static GMutex g_br_lock;
+static GHashTable * g_br;      /* BrTarget (key and value) */
+static pthread_key_t g_prev_tls;  /* block that ran last on this thread */
+
 static gboolean g_cp_on = FALSE;
 static void cp_on_block (Block * b);
 static void cp_on_blr (GumAddress target);
+static void cp_on_br (BrTarget * e);
+static GumAddress resolve_stub (GumAddress t);
 
 static GMutex g_lock;
 static GPtrArray * g_blocks;
@@ -827,6 +848,11 @@ on_block (GumCpuContext * ctx, gpointer user_data)
 {
   Block * b = user_data;
   __atomic_fetch_add (&b->exec, 1, __ATOMIC_RELAXED);
+  /* a conditional branch was taken when the next block is its target */
+  Block * p = pthread_getspecific (g_prev_tls);
+  if (p != NULL && p->term == TERM_BCOND && b->start == p->b_target)
+    __atomic_fetch_add (&p->taken, 1, __ATOMIC_RELAXED);
+  pthread_setspecific (g_prev_tls, b);
   if (g_pyo != NULL)
     py_attribute (b);
   if (g_cp_on)
@@ -845,6 +871,60 @@ on_blr (GumCpuContext * ctx, gpointer user_data)
   g_mutex_unlock (&g_lock);
   if (g_cp_on)
     cp_on_blr (target);
+}
+
+static guint
+br_hash (gconstpointer k)
+{
+  const BrTarget * e = k;
+  return (guint) (GPOINTER_TO_SIZE (e->block) * 0x9e3779b97f4a7c15ULL ^
+      e->target * 0xc2b2ae3d27d4eb4fULL) >> 7;
+}
+
+static gboolean
+br_equal (gconstpointer a, gconstpointer b)
+{
+  const BrTarget * x = a, * y = b;
+  return x->block == y->block && x->target == y->target;
+}
+
+/* the BR pairs so far (threads still running may add more) */
+static GPtrArray *
+br_snapshot (void)
+{
+  GPtrArray * a = g_ptr_array_new ();
+  g_mutex_lock (&g_br_lock);
+  GHashTableIter it;
+  gpointer k, v;
+  g_hash_table_iter_init (&it, g_br);
+  while (g_hash_table_iter_next (&it, &k, &v))
+    g_ptr_array_add (a, k);
+  g_mutex_unlock (&g_br_lock);
+  return a;
+}
+
+/* BR, BRAA, BRAB, BRAAZ, BRABZ: count the (block, target) pair */
+static void
+on_br (GumCpuContext * ctx, gpointer user_data)
+{
+  Block * b = user_data;
+  int n = b->br_reg;
+  GumAddress target = gum_strip_code_address (n < 29 ? ctx->x[n] :
+      n == 29 ? ctx->fp : ctx->lr);
+  BrTarget key = { b, target, 0, 0, 0 };
+  g_mutex_lock (&g_br_lock);
+  BrTarget * e = g_hash_table_lookup (g_br, &key);
+  if (e == NULL)
+  {
+    e = g_new0 (BrTarget, 1);
+    e->block = b;
+    e->target = target;
+    g_hash_table_add (g_br, e);
+  }
+  g_mutex_unlock (&g_br_lock);
+  __atomic_fetch_add (&e->n, 1, __ATOMIC_RELAXED);
+  if (g_cp_on)
+    cp_on_br (e);
 }
 
 static void
@@ -884,6 +964,33 @@ transform (GumStalkerIterator * it, GumStalkerOutput * out, gpointer ud)
     {
       tmp.b_target = (GumAddress) insn->detail->arm64.operands[0].imm;
       tmp.term = TERM_B;
+    }
+    else if ((strncmp (m, "b.", 2) == 0 || strncmp (m, "bc.", 3) == 0 ||
+        strcmp (m, "cbz") == 0 || strcmp (m, "cbnz") == 0 ||
+        strcmp (m, "tbz") == 0 || strcmp (m, "tbnz") == 0) &&
+        insn->detail->arm64.op_count >= 1 &&
+        insn->detail->arm64.operands[insn->detail->arm64.op_count - 1].type ==
+        ARM64_OP_IMM)
+    {
+      /* the target is the last operand */
+      tmp.b_target = (GumAddress) insn->detail->arm64.operands[
+          insn->detail->arm64.op_count - 1].imm;
+      tmp.term = TERM_BCOND;
+    }
+    else if (strcmp (m, "br") == 0 || strcmp (m, "braa") == 0 ||
+        strcmp (m, "brab") == 0 || strcmp (m, "braaz") == 0 ||
+        strcmp (m, "brabz") == 0)
+    {
+      /* a Mach-O stub's BR is part of the BL that reached the stub, which
+       * already counts as the call of the stub's target */
+      Reg r;
+      if (reg_from_op (insn, 0, &r) && r.kind == 'x' && r.num < 31 &&
+          resolve_stub (b->start) == b->start)
+      {
+        tmp.br_reg = (guint8) r.num;
+        tmp.term = TERM_BR;
+        gum_stalker_iterator_put_callout (it, on_br, b, NULL);
+      }
     }
     else if (strcmp (m, "blr") == 0 || strcmp (m, "blraaz") == 0 ||
         strcmp (m, "blrabz") == 0 || strcmp (m, "blraa") == 0 ||
@@ -1170,9 +1277,11 @@ static void json_write_str (FILE * f, const char * s);
  *            is pushed and popped at once.
  *   RET      pop down to the frame whose return address is the block that
  *            runs next. No match: unmatched_returns++, stack unchanged.
- *   B imm    to the start of another function, the rule the report uses
- *            for tail_calls: replace the top frame, keeping its return
- *            address.
+ *   B imm, B.cond, CBZ/CBNZ, TBZ/TBNZ (taken), BR and its PAC forms
+ *            to the start of another function (dbtp.callpaths/1 tail-call
+ *            rule, the same rule the report uses for tail_calls): replace
+ *            the top frame, keeping its return address. A branch to its
+ *            own function's start is not a call.
  * Each block's instructions, FLOPs and bytes go to the node on top of the
  * stack (exclusive counts). Frames are keyed by callee address while the
  * program runs and are symbolized (through stubs) when the file is
@@ -1209,6 +1318,7 @@ typedef struct {
   GumAddress unmatched_at[4];   /* first unmatched return targets (log) */
   Block * prev;             /* block that ran last on this thread */
   GumAddress blr_target;    /* register target of that block's BLR */
+  BrTarget * br_entry;      /* that block's BR (block, target) pair */
   volatile gint busy;       /* inside cp_on_block */
 } CpThread;
 
@@ -1688,30 +1798,70 @@ rt_same_name (const char * a, const char * b)
   return c == 'C' || c == 'D' || (c == 'I' && a[at - 2] == 'C');
 }
 
-/* Same test as the report's tail_calls: the B target (through a stub) is
- * the start of a function other than the one holding the branch. Decided
- * once per block, on its first execution; dump_stalker_report records the
- * report's own decision in tail_report, and cp_write counts disagreements. */
+/* Same test as the report's tail_calls: the branch target (through a stub)
+ * is the start of a function other than the one holding the branch at from */
+static gboolean
+cp_tail_test (GumAddress from, GumAddress branch_target)
+{
+  GumAddress target = resolve_stub (branch_target), tstart, fstart;
+  RtImage * timage, * fimage;
+  const char * tname, * fname;
+  rt_func (target, &timage, &tstart, &tname);
+  if (tstart == 0 || tstart != target)
+    return FALSE;
+  rt_func (from, &fimage, &fstart, &fname);
+  return !(timage == fimage && rt_same_name (tname, fname));
+}
+
+/* Decided once per block (B, B.cond, CBZ/CBNZ, TBZ/TBNZ) or per BR (block,
+ * target) pair, on its first taken execution; dump_stalker_report records
+ * the report's own decision in tail_report, and cp_write counts
+ * disagreements. */
 static gboolean
 cp_is_tail (Block * p)
 {
   gint s = __atomic_load_n (&p->tail, __ATOMIC_RELAXED);
   if (s == 0)
   {
-    GumAddress target = resolve_stub (p->b_target), tstart, fstart;
-    RtImage * timage, * fimage;
-    const char * tname, * fname;
-    rt_func (target, &timage, &tstart, &tname);
-    gboolean tail = FALSE;
-    if (tstart != 0 && tstart == target)
-    {
-      rt_func (p->start, &fimage, &fstart, &fname);
-      tail = !(timage == fimage && rt_same_name (tname, fname));
-    }
-    s = tail ? 1 : 2;
+    s = cp_tail_test (p->start, p->b_target) ? 1 : 2;
     __atomic_store_n (&p->tail, s, __ATOMIC_RELAXED);
   }
   return s == 1;
+}
+
+static gboolean
+cp_br_is_tail (BrTarget * e)
+{
+  gint s = __atomic_load_n (&e->tail, __ATOMIC_RELAXED);
+  if (s == 0)
+  {
+    s = cp_tail_test (e->block->start, e->target) ? 1 : 2;
+    __atomic_store_n (&e->tail, s, __ATOMIC_RELAXED);
+  }
+  return s == 1;
+}
+
+static void
+cp_on_br (BrTarget * e)
+{
+  if (__atomic_load_n (&g_cp_frozen, __ATOMIC_RELAXED))
+    return;
+  CpThread * t = pthread_getspecific (g_cp_tls);
+  if (t != NULL)
+    t->br_entry = e;
+}
+
+/* a tail call: replace the top frame, keeping its return address */
+static void
+cp_tail (CpThread * t, GumAddress callee)
+{
+  GumAddress ra = 0;
+  if (t->depth != 0)
+  {
+    ra = t->stack[t->depth - 1].ra;
+    cp_pop (t);
+  }
+  cp_push (t, callee, ra);
 }
 
 static void
@@ -1766,17 +1916,19 @@ cp_on_block (Block * b)
         cp_ret (t, b->start);
         break;
       case TERM_B:
+      case TERM_BCOND:
         if (b->start == p->b_target && cp_is_tail (p))
-        {
-          GumAddress ra = 0;
-          if (t->depth != 0)
-          {
-            ra = t->stack[t->depth - 1].ra;
-            cp_pop (t);
-          }
-          cp_push (t, b->start, ra);
-        }
+          cp_tail (t, b->start);
         break;
+      case TERM_BR:
+      {
+        BrTarget * e = t->br_entry;
+        t->br_entry = NULL;
+        if (e != NULL && e->block == p && b->start == e->target &&
+            cp_br_is_tail (e))
+          cp_tail (t, b->start);
+        break;
+      }
       default:
         break;
     }
@@ -2051,11 +2203,53 @@ cp_write (const char * path)
         "callee's frame here; the report counts them for the function before "
         "the stubs)\n", (unsigned long long) stub_blocks,
         (unsigned long long) stub_insns);
-    fprintf (g_out, "# callpaths: tail-call test made at run time for %llu B "
-        "blocks (%llu executions); %llu blocks (%llu executions) disagree "
-        "with the report's tail_calls rule\n", (unsigned long long) tail_blocks,
-        (unsigned long long) tail_execs, (unsigned long long) bad_blocks,
-        (unsigned long long) bad_execs);
+    fprintf (g_out, "# callpaths: tail-call test made at run time for %llu B, "
+        "B.cond, CBZ/CBNZ, TBZ/TBNZ blocks (%llu executions); %llu blocks "
+        "(%llu executions) disagree with the report's tail_calls rule\n",
+        (unsigned long long) tail_blocks, (unsigned long long) tail_execs,
+        (unsigned long long) bad_blocks, (unsigned long long) bad_execs);
+    guint64 br_pairs = 0, br_execs = 0, br_tail = 0, br_tail_execs = 0;
+    guint64 br_bad = 0, br_bad_execs = 0;
+    GPtrArray * brs = br_snapshot ();
+    for (guint i = 0; i < brs->len; i++)
+    {
+      BrTarget * e = g_ptr_array_index (brs, i);
+      if (e->tail == 0)
+        continue;
+      br_pairs++;
+      br_execs += e->n;
+      if (e->tail == 1)
+      {
+        br_tail++;
+        br_tail_execs += e->n;
+      }
+      if ((e->tail == 1) == (e->tail_report == 1))
+        continue;
+      if (br_bad < 5)
+      {
+        char * from = symbolize (e->block->start, NULL);
+        char * to = symbolize (resolve_stub (e->target), NULL);
+        fprintf (g_out, "# callpaths: BR at 0x%llx (%s) to 0x%llx (%s): "
+            "run-time test %s, report %s, %llu executions\n",
+            (unsigned long long) e->block->term_addr, from,
+            (unsigned long long) e->target, to,
+            e->tail == 1 ? "tail call" : "no tail call",
+            e->tail_report == 1 ? "tail call" : "no tail call",
+            (unsigned long long) e->n);
+        g_free (from);
+        g_free (to);
+      }
+      br_bad++;
+      br_bad_execs += e->n;
+    }
+    g_ptr_array_free (brs, TRUE);
+    fprintf (g_out, "# callpaths: tail-call test made at run time for %llu BR "
+        "(block, target) pairs (%llu executions), %llu of them tail calls "
+        "(%llu executions); %llu pairs (%llu executions) disagree with the "
+        "report's tail_calls rule\n", (unsigned long long) br_pairs,
+        (unsigned long long) br_execs, (unsigned long long) br_tail,
+        (unsigned long long) br_tail_execs, (unsigned long long) br_bad,
+        (unsigned long long) br_bad_execs);
     fprintf (g_out, "# callpaths: wrote %s: threads=%u frames=%u nodes=%llu "
         "events_total=%llu capped=%s unmatched_returns=%llu\n", path, written,
         names->len, (unsigned long long) nn, (unsigned long long) events,
@@ -2090,7 +2284,8 @@ write_stalker_json (const char * path, GPtrArray * funcs, GList * py_rows,
       g_threads_followed + 1, secs);
   fprintf (jf, "\"calls_definition\":");
   json_write_str (jf, "BL/BLR executions targeting the function (through a "
-      "stub: its target) plus unconditional B tail calls from another function");
+      "stub: its target) plus tail calls: taken B, B.cond, CBZ/CBNZ, TBZ/TBNZ "
+      "and BR (any PAC form) to the function start from another function");
   fprintf (jf, ",\"entries_definition\":");
   json_write_str (jf, "executions of the block at the function start");
   fprintf (jf, ",\n\"totals\":{\"block_execs\":%llu,\"distinct_blocks\":%llu,"
@@ -2231,16 +2426,37 @@ dump_stalker_report (void)
     }
     if (b->b_target != 0 && b->exec > 0)
     {
-      /* unconditional B to the start of another function: a tail call */
+      /* B, B.cond, CBZ/CBNZ, TBZ/TBNZ to the start of another function: a
+       * tail call each time it is taken */
       GumAddress t = resolve_stub (b->b_target);
       Func * callee = func_get (funcs, t);
+      guint64 n = b->term == TERM_BCOND ? b->taken : b->exec;
       b->tail_report = callee != f && callee->start == t ? 1 : 2;
       if (callee != f && callee->start == t)
       {
-        callee->calls += b->exec;
-        callee->tail_calls += b->exec;
+        callee->calls += n;
+        callee->tail_calls += n;
       }
     }
+  }
+  {
+    /* BR and its PAC forms (outside stubs) to the start of another
+     * function: a tail call */
+    GPtrArray * brs = br_snapshot ();
+    for (guint i = 0; i < brs->len; i++)
+    {
+      BrTarget * e = g_ptr_array_index (brs, i);
+      Func * f = func_get (funcs, e->block->start);
+      GumAddress t = resolve_stub (e->target);
+      Func * callee = func_get (funcs, t);
+      e->tail_report = callee != f && callee->start == t ? 1 : 2;
+      if (e->tail_report == 1)
+      {
+        callee->calls += e->n;
+        callee->tail_calls += e->n;
+      }
+    }
+    g_ptr_array_free (brs, TRUE);
   }
   GHashTableIter it;
   gpointer k, v;
@@ -2280,8 +2496,9 @@ dump_stalker_report (void)
   int top = topenv != NULL ? atoi (topenv) : 40;
   fprintf (g_out, "\n# functions by instructions (top %d); calls = BL/BLR "
       "executions targeting the function (through a stub: its target) plus "
-      "unconditional B tail calls from another function; entries = executions "
-      "of the block at the function start\n", top);
+      "tail calls (taken B, B.cond, CBZ/CBNZ, TBZ/TBNZ and BR to the function "
+      "start from another function); entries = executions of the block at the "
+      "function start\n", top);
   fprintf (g_out, "function\tcalls\tentries\ttail_calls\tdistinct_blocks\t"
       "block_execs\tinsns\tflops_dp\tflops_sp\tflops_hp\tfp_arith_insns\t"
       "ld_bytes\tst_bytes\tsve_sme_insns\tfmopa\tmix\n");
@@ -5647,6 +5864,8 @@ fprof_init (void)
   g_mn_ids = g_hash_table_new (g_str_hash, g_str_equal);
   g_mn_names = g_ptr_array_new ();
   g_blr = g_hash_table_new (NULL, NULL);
+  g_br = g_hash_table_new (br_hash, br_equal);
+  pthread_key_create (&g_prev_tls, NULL);
   g_mods = g_ptr_array_new ();
 
   {

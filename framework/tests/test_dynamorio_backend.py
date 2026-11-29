@@ -74,6 +74,30 @@ class CpuEvents(unittest.TestCase):
         self.assertEqual(first["args"]["entry_offset"], "0x4000")
         self.assertEqual(len(aggregates), 2)
 
+    def test_calls_come_from_the_call_paths_when_given(self):
+        # spin loops back to its own start (entry block runs 4 times, 1 call); leaf is entered
+        # by 2 calls and 3 tail calls through two call-path nodes; a second record of leaf's
+        # entry block counts its calls once; a call target inside a function is not its entry.
+        module = "/nonexistent/libfoo.dylib"
+        rows = [bb(0x104000, module, 0x4000, "spin", 0, 4, ninstr=2),
+                bb(0x104100, module, 0x4100, "leaf", 0, 3, ninstr=2),
+                bb(0x104100, module, 0x4100, "leaf", 0, 2, ninstr=1),
+                bb(0x104108, module, 0x4108, "leaf", 8, 1, ninstr=1)]
+        client = {"frame_pcs": [0x104000, 0x104100, 0x104108],
+                  "nodes": {"frame": [-1, 0, 1, 1, 2], "calls": [0, 1, 2, 3, 1]}}
+        calls_at = dynamorio.call_counts(client)
+        self.assertEqual(calls_at, {0x104000: 1, 0x104100: 5, 0x104108: 1})
+        with tempfile.TemporaryDirectory() as directory:
+            trace = cpu_trace(directory, rows)
+            _, slices, _ = dynamorio.cpu_events(trace, TOOL, {}, calls_at=calls_at)
+            _, old, _ = dynamorio.cpu_events(trace, TOOL, {})
+        names, old = by_name(slices), by_name(old)
+        self.assertEqual(names["spin"]["counters"]["calls"], 1)
+        self.assertEqual(names["leaf"]["counters"]["calls"], 5)
+        self.assertIn("call paths", names["leaf"]["args"]["call_count_basis"])
+        self.assertEqual(old["spin"]["counters"]["calls"], 4)
+        self.assertEqual(old["leaf"]["args"]["call_count_basis"], "function entry block executions")
+
     def test_long_names_and_escaped_commas_survive(self):
         name = "A" * 300 + "%2C" + "B%25"
         rows = [bb(0x104000, "/nonexistent/libfoo.dylib", 0x4000, name, 0, 1)]
