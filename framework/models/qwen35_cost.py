@@ -32,13 +32,15 @@ def kernel_key(name):
 def inline(fmt, *values):
     return {'hex': struct.pack('<'+fmt, *values).hex()}
 
-def binding_list(key, grid, phase, *, gdn_dims=None):
+def binding_list(key, grid, phase, known=None):
+    """known: launch parameters decoded from the captured inline constants (rows, past, decode)."""
+    known = known or {}
     x,y,z = grid
     # The one-row decode shape and 29-token fill come from the HTTP and lane receipts.
-    past = 52 if phase == 'decode' else 0
+    past = known.get('past', 52 if phase == 'decode' else 0)
     if key.startswith('qmm_'):
         n,k = map(int,key.split('_')[1:])
-        rows = 1 if y==1 else 29 if phase=='prefill' else y*8
+        rows = known.get('rows', 1 if y==1 else 29 if phase=='prefill' else y*8)
         weight=n*k//2
         affine=n*k//64*2
         buffers=[rows*k*2,inline('2i', rows, k),weight,affine,affine,inline('f',1),rows*n*2]
@@ -70,16 +72,14 @@ def binding_list(key, grid, phase, *, gdn_dims=None):
         buffers=[conv*z*2,conv*3*2,conv*4*2,{'hex':windows.hex(),'device':True},z*32,z*32,64,32,z*4096,z*4096,z*4096,z*64,z*32,z*conv*6]
         return z,buffers,(8*conv*z,conv*2*(z+7)+80*z+96,3*z*4096+96*z+z*conv*6,'Convolution multiply-add work only. Read estimate includes unique convolution and gating inputs. Gating FLOPs are excluded.')
     if key=='gdn_chain':
-        rows, save_all = gdn_dims if gdn_dims is not None else (
-            29 if phase == "prefill" else 1, phase == "decode")
-        state = 16 * 128 * 128 * 4
-        state_output = state * (rows if save_all else 1)
-        output = rows * 4096
-        buffers = [output] * 3 + [rows * 64, rows * 32, state,
-                                  inline('2i', rows, int(save_all)), output, state_output]
-        return rows, buffers, (7 * 16 * 128 * 128 * rows, state + 3 * output + rows * 96,
-                               state_output + output, 'Logical recurrent state and tensor footprint. '
-                               'Phase supplies the rows and save-all flag when constants are unavailable.')
+        rows=known.get('rows', 29 if phase=='prefill' else 1)
+        # The constant's second field is the shader's save_all flag: it stores the state on
+        # save_all || node + 1 == W, so one matrix per row with save_all and one matrix otherwise.
+        save_all=known.get('decode', phase=='decode')
+        state=16*128*128*4
+        state_output=state*(rows if save_all else 1)
+        output=rows*4096
+        return rows,[output]*3+[rows*64,rows*32,state,inline('2i',rows,int(save_all)),output,state_output],(7*16*128*128*rows,state+rows*(3*4096+96),state_output+output,'Logical recurrent state and tensor footprint. Phase supplies the rows and save-all flag when constants are unavailable.')
     if key=='gdn_post':
         n=4096*z
         return z,[n,n,256,inline('f',1e-6),n],(7*2048*z,2*n+256,n,'Approximate logical arithmetic and tensor footprint, excluding transcendental operations.')
@@ -145,14 +145,34 @@ if __name__=='__main__':
     main()
 
 
+# Inline constant slots that carry the phase-dependent launch parameters.
+CONSTANT_SLOTS = {"qmm": (1, "<2i", ("rows",)), "gdn_chain": (6, "<2i", ("rows", "decode")),
+                  "attn_partial": (4, "<8i", ("past",))}
+
+
+def known_parameters(key, constants):
+    slot = CONSTANT_SLOTS.get("qmm" if key.startswith("qmm_") else key)
+    raw = (constants or {}).get(slot[0]) if slot else None
+    if raw is None or len(raw) < struct.calcsize(slot[1]):
+        return {}
+    values = struct.unpack_from(slot[1], raw)
+    return {name: bool(value) if name == "decode" else value for name, value in zip(slot[2], values)}
+
+
 def estimate(kernel_id, grid, bindings):
+    """bindings: function, phase (None when unknown) and constants ({argument index: bytes})."""
     name = bindings.get("function", kernel_id)
-    phase = bindings.get("phase", "decode")
+    phase = bindings.get("phase")
     key = kernel_key(name)
     if not (name.startswith(("qwen35_", "custom_kernel_qwen35_")) and
             (key in DESCRIPTIONS or key.startswith("qmm_"))):
         return None
-    return binding_list(key, grid, phase)[2]
+    known = known_parameters(key, bindings.get("constants"))
+    # Rows, the decode flag and context length depend on the phase unless the constants give them.
+    needed = {"rows"} if key.startswith("qmm_") else {"gdn_chain": {"rows", "decode"}, "attn_partial": {"past"}}.get(key, set())
+    if phase is None and not needed <= known.keys():
+        return None
+    return binding_list(key, grid, phase or "decode", known)[2]
 
 
 def write_extent(kernel_id, grid, argument):

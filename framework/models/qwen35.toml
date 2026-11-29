@@ -5,7 +5,10 @@ title = "TensorFold · Qwen3.5-2B decode on M4 Max · Frida"
 prefixes = ["custom_kernel_qwen35_", "qwen35_"]
 intro = "Find which decode kernels are worth investigating, then inspect their Metal launches and dependencies."
 prologue_roles = ["Token embedding", "Input normalization"]
-epilogue_roles = ["Final normalization", "Output head"]
+# The last layer's "Residual + next norm" launch is the final normalization, so the epilogue
+# holds only the output head (2 + 6 × 59 + 1 = 357 launches per step).
+epilogue_roles = ["Output head"]
+last_layer_final_role = "Residual + final norm"
 layer_input = "previous layer’s norm"
 block_label = " (3 GDN + 1 attention layers)"
 residual_edge_arguments = [4, 0]
@@ -30,3 +33,46 @@ Attn = ["Query + gate projection", "Key projection", "Value projection", "Query 
 [layer_titles]
 GDN = "GDN layer"
 Attn = "Attention layer"
+
+# Position-derived roles are checked against the kernel that ran. A mismatch is shown as "<role>?".
+[role_patterns]
+"Token embedding" = "qwen35_embed$"
+"Input normalization" = "_norm_nores_"
+"Output head" = "_qmm_248320_2048_"
+"GDN in-proj" = "_qmm_6144_2048_"
+"GDN gate projection" = "_qmm_2048_2048_"
+"GDN A projection" = "_qmm_16_2048_"
+"GDN B projection" = "_qmm_16_2048_"
+"Prepare GDN inputs" = "_gdn_pre_"
+"GDN recurrence" = "_gdn_chain_"
+"GDN output gate" = "_gdn_post_"
+"Output projection" = "_qmm_2048_2048_"
+"Residual + MLP norm" = "_norm_bfloat16_"
+"MLP gate" = "_qmm_6144_2048_"
+"MLP up" = "_qmm_6144_2048_"
+"MLP activation" = "_mlp_act_"
+"MLP down-proj" = "_qmm_2048_6144_"
+"Residual + next norm" = "_norm_bfloat16_"
+"Residual + final norm" = "_norm_bfloat16_"
+"Query + gate projection" = "_qmm_4096_2048_"
+"Key projection" = "_qmm_512_2048_"
+"Value projection" = "_qmm_512_2048_"
+"Query normalization" = "qwen35_head_norm$"
+"Key normalization" = "qwen35_head_norm$"
+"Rotate queries" = "qwen35_queries$"
+"Rotate keys" = "qwen35_keys$"
+"Attention scores" = "_attn_partial_"
+"Merge attention" = "_attn_merge_"
+"Attention output gate" = "qwen35_attention_gate$"
+
+# Phase of each launch, from the innermost matching frame of its recorded CPU stack
+# (needs a capture whose sequence records carry "call_site"; older captures show "unknown").
+[phase_frames]
+prefill = "backend\\.Metal\\.prefillStepFn$"
+decode = "backend\\.Metal\\.verifyFn$"
+startup = "backend\\.Metal\\.init$"
+
+# Model-specific terms for the report's "How to read this page" section.
+[glossary]
+"GDN and Attn layers" = "Qwen3.5 interleaves three Gated DeltaNet (GDN) layers, a recurrent linear-attention layer with a fixed-size state, with one full-attention layer. 24 layers = 6 blocks of 3 GDN + 1 attention."
+"qmm N×K" = "A quantized matrix multiply: BF16 activations times 4-bit affine weights, producing N outputs from K inputs per row."

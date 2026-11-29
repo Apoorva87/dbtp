@@ -11,7 +11,11 @@ def reproduction(manifest, page):
     options = "".join(f"<dt><code>{escape(option)}</code></dt><dd>{escape(description)}</dd>"
                       for option, description in sorted(detail["plugin_options"].items()))
     output = escape(manifest["identity"]["baseline"][0])
-    return (f"<h3>Plugin arguments</h3><dl>{options}</dl>"
+    helpers = ""
+    if memory := detail.get("memory_helpers"):
+        helpers = (f'<p>{escape(memory["note"])} '
+                   f'<a href="{relative_href(memory["evidence"], page)}">Method and evidence</a></p>')
+    return (f"<h3>Plugin arguments</h3><dl>{options}</dl>{helpers}"
             f'<p><a href="{source}">Full libdbtprof source</a></p>'
             f"<h3>Expected stdout</h3><pre>{output}</pre>"
             "<p>Stdout checks numerical identity. The expected-work lines describe the source algorithm. "

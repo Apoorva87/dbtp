@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: MIT
+"""Tests for the DynamoRIO backend's CPU and Metal converters (dynamorio.py)."""
+import ctypes
+import os
+from pathlib import Path
+import runpy
+import tempfile
+import time
+import unittest
+
+from dbtp.backends import dynamorio
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOL = ROOT / "dynamorio"
+PROBE = TOOL / "scripts/tests/dladdr_probe"
+FIELDS = ("start", "mod", "offs", "sym", "symoff", "count", "ninstr", "flops64", "flops32",
+          "flops16", "fp_instrs", "ld_bytes", "st_bytes", "loads", "stores", "sme", "xx",
+          "streaming", "other_ops", "ops")
+MANGLED_DISPATCH = "_ZN3mlx4core5metal14CommandEncoder16dispatch_threadsEN3MTL4SizeES4_"
+
+
+def bb(start, mod, offs, sym, symoff, count, ninstr=4, flops64=0, ld=0, st=0):
+    values = dict(start=hex(start), mod=mod, offs=hex(offs), sym=sym, symoff=hex(symoff),
+                  count=count, ninstr=ninstr, flops64=flops64, flops32=0, flops16=0, fp_instrs=0,
+                  ld_bytes=ld, st_bytes=st, loads=0, stores=0, sme=0, xx=0, streaming=0,
+                  other_ops=0, ops="add:1")
+    return "bb," + ",".join(str(values[field]) for field in FIELDS)
+
+
+def cpu_trace(directory, rows):
+    path = Path(directory) / "dbtprof.big.log"
+    path.write_text("start,pid=1,objc=0,sme_native=0,nocount=0,wraps=0,counter=atomic,zva_bytes=64\n"
+                    "summary,native_dump=0,threads_seen=1\n" + "\n".join(rows) + "\n")
+    return path
+
+
+def by_name(slices):
+    return {row["name"]: row for row in slices}
+
+
+class DladdrInfo(ctypes.Structure):
+    _fields_ = [("dli_fname", ctypes.c_char_p), ("dli_fbase", ctypes.c_void_p),
+                ("dli_sname", ctypes.c_char_p), ("dli_saddr", ctypes.c_void_p)]
+
+
+def dladdr(address):
+    libc = ctypes.CDLL(None)
+    libc.dladdr.argtypes = [ctypes.c_void_p, ctypes.POINTER(DladdrInfo)]
+    info = DladdrInfo()
+    if not libc.dladdr(address, ctypes.byref(info)):
+        return None
+    return info.dli_fname.decode(), info.dli_sname.decode(), info.dli_saddr
+
+
+class CpuEvents(unittest.TestCase):
+    def test_functions_with_one_name_stay_apart_when_their_entries_differ(self):
+        module = "/nonexistent/libfoo.dylib"
+        rows = [bb(0x104000, module, 0x4000, "std::__1::vector<>::__append", 0, 10, ninstr=5),
+                bb(0x104010, module, 0x4010, "std::__1::vector<>::__append", 0x10, 7, ninstr=2),
+                bb(0x108000, module, 0x8000, "std::__1::vector<>::__append", 0, 3, ninstr=6)]
+        with tempfile.TemporaryDirectory() as directory:
+            _, slices, aggregates = dynamorio.cpu_events(cpu_trace(directory, rows), TOOL, {})
+        names = by_name(slices)
+        self.assertEqual(len(slices), 2)
+        first = names["std::__1::vector<>::__append [+0x4000]"]
+        second = names["std::__1::vector<>::__append [+0x8000]"]
+        self.assertEqual(first["counters"]["calls"], 10)
+        self.assertEqual(first["counters"]["instructions"], 10 * 5 + 7 * 2)
+        self.assertEqual(second["counters"]["calls"], 3)
+        self.assertEqual(first["args"]["entry_offset"], "0x4000")
+        self.assertEqual(len(aggregates), 2)
+
+    def test_long_names_and_escaped_commas_survive(self):
+        name = "A" * 300 + "%2C" + "B%25"
+        rows = [bb(0x104000, "/nonexistent/libfoo.dylib", 0x4000, name, 0, 1)]
+        with tempfile.TemporaryDirectory() as directory:
+            _, slices, _ = dynamorio.cpu_events(cpu_trace(directory, rows), TOOL, {})
+        self.assertEqual([row["name"] for row in slices], ["A" * 300 + ",B%"])
+
+    @unittest.skipUnless(PROBE.is_file(), "dynamorio/scripts/tests/dladdr_probe is not built")
+    def test_shared_cache_blocks_get_dladdr_names(self):
+        # DynamoRIO reports no module for dyld shared cache code ("?"); the slide is the same
+        # in every process for one boot, so this process's memset address is valid for the probe.
+        memset = ctypes.cast(ctypes.CDLL(None).memset, ctypes.c_void_p).value
+        image, symbol, start = dladdr(memset)
+        rows = [bb(start, "?", 0, "?", 0, 5, st=16), bb(start + 4, "?", 0, "?", 0, 2),
+                bb(0x10, "?", 0, "?", 0, 9)]
+        with tempfile.TemporaryDirectory() as directory:
+            _, slices, _ = dynamorio.cpu_events(cpu_trace(directory, rows), TOOL, {})
+        names = by_name(slices)
+        named = names["~" + symbol]
+        self.assertEqual(named["args"]["module"], os.path.basename(image))
+        self.assertEqual(named["counters"]["calls"], 5)
+        self.assertEqual(named["counters"]["bytes_written"], 80)
+        self.assertIn("dladdr", named["args"]["symbol_source"])
+        self.assertEqual(names["<unresolved>"]["counters"]["basic_blocks"], 9)
+
+
+def write_metal_raw(directory, rows):
+    prefix = Path(directory) / "metal"
+    prefix.with_suffix(".raw.tsv").write_text("\n".join(rows) + "\n")
+    return prefix
+
+
+def stack(stack_id, frames):
+    return ["\t".join(("stack", stack_id, str(index), hex(pc), name, hex(pc - 0x10), image, hex(base)))
+            for index, (pc, name, image, base) in enumerate(frames)]
+
+
+MLX, PYTHON = "/fake/lib/libmlx.dylib", "/fake/lib/libpython3.14.dylib"
+INNER = (0x14d4bf138, MANGLED_DISPATCH, MLX, 0x14c784000)
+STACK_A = [INNER, (0x14d000100, "_ZN3mlx4core6Matmul8eval_gpuEv", MLX, 0x14c784000),
+           (0x101200300, "_PyEval_EvalFrameDefault", PYTHON, 0x101000000)]
+STACK_B = [INNER, (0x14d000200, "?", MLX, 0x14c784000)]
+
+
+def launch(pipeline, grid, count, stack_id=None):
+    pc, name, image, base = INNER
+    values = ["launch", pipeline, "1", *map(str, grid), "32", "1", "1", str(count), hex(pc), name,
+              hex(pc - 0x6c), image, hex(base)]
+    return "\t".join(values + ([stack_id] if stack_id else []))
+
+
+class MetalEvents(unittest.TestCase):
+    def convert(self, directory, rows):
+        prefix = write_metal_raw(directory, rows)
+        convert = runpy.run_path(str(TOOL / "scripts/metal_capture.py"))["convert"]
+        capture = convert(prefix, "w6", prefix.with_suffix(".raw.tsv"))
+        _, slices, _ = dynamorio.metal_events(capture, prefix.with_suffix(".raw.tsv"), {}, Path(directory))
+        return capture, slices
+
+    def test_launches_carry_their_call_stacks(self):
+        rows = ["command\t1\t1.0\t1.5\t5", "pipeline\t7\t0\tvv_Addfloat32",
+                *stack("00000000000000aa", STACK_A), *stack("00000000000000bb", STACK_B),
+                launch("7", (64, 1, 1), 2, "00000000000000aa"),
+                launch("7", (128, 1, 1), 1, "00000000000000aa"),
+                launch("7", (128, 1, 1), 2, "00000000000000bb"),
+                "finished\t1\t1"]
+        with tempfile.TemporaryDirectory() as directory:
+            capture, slices = self.convert(directory, rows)
+        dispatch = "libmlx.dylib!mlx::core::metal::CommandEncoder::dispatch_threads(MTL::Size, MTL::Size)"
+        frames_a = [dispatch, "libmlx.dylib!mlx::core::Matmul::eval_gpu()",
+                    "libpython3.14.dylib!_PyEval_EvalFrameDefault"]
+        frames_b = [dispatch, "libmlx.dylib+0x87c200"]
+        kernel_sites = {row["id"]: row for row in capture["kernels"][0]["call_sites"]}
+        self.assertEqual(kernel_sites["00000000000000aa"], {"id": "00000000000000aa", "count": 3,
+                                                           "frames": frames_a})
+        self.assertEqual(kernel_sites["00000000000000bb"]["frames"], frames_b)
+        shapes = {tuple(row["args"]["grid"]): row for row in slices if row["kind"] == "gpu_kernel"}
+        self.assertEqual(shapes[(64, 1, 1)]["args"]["call_sites"],
+                         [{"id": "00000000000000aa", "count": 2, "frames": frames_a}])
+        wide = sorted(shapes[(128, 1, 1)]["args"]["call_sites"], key=lambda row: row["id"])
+        self.assertEqual([(row["id"], row["count"]) for row in wide],
+                         [("00000000000000aa", 1), ("00000000000000bb", 2)])
+        for row in shapes.values():
+            self.assertEqual(sum(site["count"] for site in row["args"]["call_sites"]),
+                             row["counters"]["launches"])
+
+    def test_captures_without_stacks_still_convert(self):
+        rows = ["command\t1\t1.0\t1.5\t2", "pipeline\t7\t0\tvv_Addfloat32",
+                launch("7", (64, 1, 1), 2), "finished\t1\t1"]
+        with tempfile.TemporaryDirectory() as directory:
+            capture, slices = self.convert(directory, rows)
+        dispatch = "libmlx.dylib!mlx::core::metal::CommandEncoder::dispatch_threads(MTL::Size, MTL::Size)"
+        self.assertEqual(capture["kernels"][0]["call_sites"], [{"frames": [dispatch], "count": 2}])
+        (kernel,) = [row for row in slices if row["kind"] == "gpu_kernel"]
+        self.assertEqual(kernel["args"]["call_sites"], [{"frames": [dispatch], "count": 2}])
+
+
+class ClientBuild(unittest.TestCase):
+    def test_client_older_than_a_source_is_stale(self):
+        with tempfile.TemporaryDirectory() as directory:
+            sources = Path(directory) / "clients"
+            sources.mkdir()
+            source = sources / "dbtprof.c"
+            source.write_text("x")
+            client = Path(directory) / "libdbtprof.dylib"
+            self.assertTrue(dynamorio.client_is_stale(client, sources))
+            client.write_text("y")
+            past = time.time() - 60
+            os.utime(source, (past, past))
+            self.assertFalse(dynamorio.client_is_stale(client, sources))
+            (sources / "dbtprof_analysis.h").write_text("z")
+            self.assertTrue(dynamorio.client_is_stale(client, sources))
+
+
+if __name__ == "__main__":
+    unittest.main()

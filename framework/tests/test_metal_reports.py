@@ -136,7 +136,8 @@ class MetalReports(unittest.TestCase):
             "kernels": [
                 {"function": "fixture", "pipeline_id": "first", "launches": 1},
                 {"function": "fixture", "pipeline_id": "first", "launches": 2, "retired": True},
-                {"function": "fixture", "pipeline_id": "second", "launches": 4},
+                {"function": "fixture", "pipeline_id": "second", "launches": 4,
+                 "call_sites": [{"id": "s1", "frames": ["lib!dispatch", "lib!main"]}]},
             ],
             "sequence": [
                 {"pipeline_id": "first", "cb": 0},
@@ -155,6 +156,8 @@ class MetalReports(unittest.TestCase):
         unsequenced = [row["counters"]["launches"] for row in ordered["slices"]
                        if row.get("args", {}).get("unsequenced")]
         self.assertEqual(unsequenced, [1, 3])
+        self.assertEqual(ordered["call_sites"], {"s1": ["lib!dispatch", "lib!main"]})
+        self.assertIsNone(ordered["call_site_frame_limit"])
 
     def test_repeating_period_matches_mlx_capture_and_rejects_unique_counts(self):
         mlx_dispatches = [150, 306, 251] + [119, 253, 141, 3] * 17

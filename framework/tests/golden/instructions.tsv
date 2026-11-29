@@ -1,0 +1,69 @@
+# One AArch64 instruction per row with the counts framework/docs/flop-policy.md requires.
+# encoding = the 32-bit instruction word in hex (as llvm-objdump prints it; stored little-endian).
+# Made by assembling cases.txt with clang -march=armv9.2-a+sme2+bf16+fp16+fp16fml+i8mm+lse.
+# SVE/SME rows assume SVL = 512 bits (M4 streaming mode) and all-true predicates.
+encoding	asm	flops	bytes_read	bytes_written	note
+1e622820	fadd d0, d1, d2	1	0	0	scalar FP64
+4e22d420	fadd v0.4s, v1.4s, v2.4s	4	0	0	
+4e62d420	fadd v0.2d, v1.2d, v2.2d	2	0	0	
+4e421420	fadd v0.8h, v1.8h, v2.8h	8	0	0	FP16
+6e22dc20	fmul v0.4s, v1.4s, v2.4s	4	0	0	
+1e221820	fdiv s0, s1, s2	1	0	0	
+6ee1f820	fsqrt v0.2d, v1.2d	2	0	0	
+6ea2d420	fabd v0.4s, v1.4s, v2.4s	4	0	0	
+1f420c20	fmadd d0, d1, d2, d3	2	0	0	
+1f228c20	fnmsub s0, s1, s2, s3	2	0	0	
+4e22cc20	fmla v0.4s, v1.4s, v2.4s	8	0	0	
+4fa21020	fmla v0.4s, v1.4s, v2.s[1]	8	0	0	by element
+4e420c20	fmla v0.8h, v1.8h, v2.8h	16	0	0	FP16
+5f321020	fmla h0, h1, v2.h[3]	2	0	0	scalar FP16 by element
+4ee2cc20	fmls v0.2d, v1.2d, v2.2d	4	0	0	
+4e22fc20	frecps v0.4s, v1.4s, v2.4s	8	0	0	Newton step, policy decision
+4ee2fc20	frsqrts v0.2d, v1.2d, v2.2d	4	0	0	Newton step, policy decision
+6e22d420	faddp v0.4s, v1.4s, v2.4s	4	0	0	1 per output lane
+7e30d820	faddp s0, v1.2s	1	0	0	
+4e22ec20	fmlal v0.4s, v1.4h, v2.4h	8	0	0	2 per output lane
+6e82cc20	fcmla v0.4s, v1.4s, v2.4s, #90	8	0	0	2 per lane
+6e82e420	fcadd v0.4s, v1.4s, v2.4s, #90	4	0	0	1 per lane
+6e42fc20	bfdot v0.4s, v1.8h, v2.8h	16	0	0	
+6e42ec20	bfmmla v0.4s, v1.8h, v2.8h	32	0	0	
+2ec2fc20	bfmlalb v0.4s, v1.8h, v2.8h	8	0	0	
+4e22f420	fmax v0.4s, v1.4s, v2.4s	0	0	0	policy: min/max not counted
+4e22c420	fmaxnm v0.4s, v1.4s, v2.4s	0	0	0	
+6e22f420	fmaxp v0.4s, v1.4s, v2.4s	0	0	0	
+6e30f820	fmaxv s0, v1.4s	0	0	0	
+6ea2e420	fcmgt v0.4s, v1.4s, v2.4s	0	0	0	
+4ea0f820	fabs v0.4s, v1.4s	0	0	0	
+6ee0f820	fneg v0.2d, v1.2d	0	0	0	
+1e22c020	fcvt d0, s1	0	0	0	
+4e21d820	scvtf v0.4s, v1.4s	0	0	0	
+4e218820	frintn v0.4s, v1.4s	0	0	0	
+4ea1d820	frecpe v0.4s, v1.4s	0	0	0	estimate
+6ee1d820	frsqrte v0.2d, v1.2d	0	0	0	estimate
+3dc00000	ldr q0, [x0]	0	16	0	
+ad400400	ldp q0, q1, [x0]	0	32	0	
+4c40a800	ld1 {v0.4s, v1.4s}, [x0]	0	32	0	
+4c400800	ld4 {v0.4s, v1.4s, v2.4s, v3.4s}, [x0]	0	64	0	
+0d409000	ld1 {v0.s}[1], [x0]	0	4	0	lane
+4d40c800	ld1r {v0.4s}, [x0]	0	4	0	replicate
+a9bf07e0	stp x0, x1, [sp, #-16]!	0	0	16	pre-index
+fc008400	str d0, [x0], #8	0	0	8	post-index
+39400020	ldrb w0, [x1]	0	1	0	
+c85f7c20	ldxr x0, [x1]	0	8	0	
+c8027c20	stxr w2, x0, [x1]	0	0	8	
+38208041	swpb w0, w1, [x2]	0	1	1	
+f8e08041	swpal x0, x1, [x2]	0	8	8	
+08a07c41	casb w0, w1, [x2]	0	1	1	
+48207c82	casp x0, x1, x2, x3, [x4]	0	16	16	
+b8200041	ldadd w0, w1, [x2]	0	4	4	
+f9800000	prfm pldl1keep, [x0]	0	0	0	prefetch
+d50b7420	dc zva, x0	0	0	64	4 << DCZID_EL0.BS, 64 on the M4
+65a20020	fmla z0.s, p0/m, z1.s, z2.s	32	0	0	SVE, SVL 512 bits, all lanes active
+65802020	faddv s0, p0, z1.s	15	0	0	SVE, lanes - 1
+65982020	fadda s0, p0, s0, z1.s	16	0	0	SVE, lanes
+a540a000	ld1w {z0.s}, p0/z, [x0]	0	64	0	SVE, all lanes active
+85c04000	prfw pldl1keep, p0, [x0]	0	0	0	SVE prefetch
+80812000	fmopa za0.s, p0/m, p1/m, z0.s, z1.s	512	0	0	SME, 16 x 16 x 2
+81a12000	fmopa za0.s, p0/m, p1/m, z0.h, z1.h	1024	0	0	SME widening, 16 x 16 x 4
+81812000	bfmopa za0.s, p0/m, p1/m, z0.h, z1.h	1024	0	0	SME widening
+c1341800	fmla za.s[w8, 0, vgx4], {z0.s - z3.s}, z4.s	128	0	0	SME2 multi-vector, 4 x 16 x 2

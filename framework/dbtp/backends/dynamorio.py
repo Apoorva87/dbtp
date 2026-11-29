@@ -92,17 +92,18 @@ def event(kind, track, name, counters=None, args=None, source=None, **timing):
 
 
 def cpu_events(trace_file, tool, files):
-    parse = runpy.run_path(str(tool / "scripts/aggregate.py"))["parse"]
-    blocks, records = parse(trace_file)
+    aggregate = runpy.run_path(str(tool / "scripts/aggregate.py"))
+    blocks, records = aggregate["parse"](trace_file)
     if len(records["summary"]) != 1 or not any(block["count"] for block in blocks):
         raise ValueError(f"No complete DynamoRIO CPU capture in {trace_file}")
+    executed = [block for block in blocks if block["count"]]
+    # One function per module and entry: names alone merge distinct functions, because drsyms'
+    # default demangling drops template arguments and parameter types.
     functions = defaultdict(Counter)
-    addresses = {}
-    for block in blocks:
-        if not block["count"]:
-            continue
-        image, function = block["mod"], block["sym"]
-        key = (image, function)
+    addresses, bases = {}, {}
+    for block, resolved in zip(executed, aggregate["resolve"](executed)):
+        key = (resolved["module"], resolved["entry"], resolved["function"])
+        bases[key] = resolved["basis"]
         totals = functions[key]
         count = block["count"]
         totals["basic_blocks"] += count
@@ -111,51 +112,61 @@ def cpu_events(trace_file, tool, files):
         totals["bytes_read"] += count * block["ld_bytes"]
         totals["bytes_written"] += count * block["st_bytes"]
         totals["undecoded_instructions"] += count * block["xx"]
-        if function != "?":
-            pc = block["start"]
-            entry = pc - block["symoff"]
-            slide = pc - block["offs"]
-            addresses.setdefault(key, (image, slide, entry))
-            if block["symoff"] == 0:
-                totals["calls"] += count
+        if resolved["entry_block"]:
+            totals["calls"] += count
+        if resolved["basis"] in ("drsyms", "nm"):
+            slide = block["start"] - block["offs"]
+            addresses.setdefault(key, (block["mod"], slide, slide + resolved["entry"]))
 
     locations = symbolize(addresses.values(), files)
+    names = Counter((Path(image).name, name) for image, _, name in functions)
+    sources = {"drsyms": "drsyms (DynamoRIO)", "nm": "nm on the module file",
+               "dladdr": "dladdr nearest exported symbol (dyld shared cache)"}
     slices, aggregates = [], []
-    for (image, name), counts in sorted(functions.items()):
+    for key, counts in sorted(functions.items(), key=lambda item: (item[0][0], item[0][2],
+                                                                   item[0][1] or 0)):
+        image, entry, name = key
+        module = Path(image).name
         counters = dict(counts)
-        source = locations.get(addresses.get((image, name)))
-        args = {"module": Path(image).name, "call_count_basis": "function entry block executions",
-                "bytes_basis": "executed instructions × decoded memory operand widths"}
+        source = locations.get(addresses.get(key))
+        args = {"module": module, "call_count_basis": "function entry block executions",
+                "bytes_basis": "executed instructions × decoded memory operand widths",
+                "symbol_source": sources.get(bases[key])}
+        if entry is not None:
+            args["entry_offset" if bases[key] != "dladdr" else "entry_address"] = hex(entry)
         if "calls" in counters:
             args["calls"] = counters["calls"]
         if name == "?":
             name = "<unresolved>"
+        elif names[module, name] > 1 and bases[key] != "dladdr":
+            name = f"{name} [+{entry:#x}]"
+        elif names[module, name] > 1:
+            name = f"{name} [{entry:#x}]"
         slices.append(event("cpu_function", "cpu:process", name, counters, args, source))
-        aggregates.append({"kind": "cpu_function", "name": name, "module": args["module"],
+        aggregates.append({"kind": "cpu_function", "name": name, "module": module,
                            "calls": counters.get("calls"), "count": counters.get("calls"),
                            "counters": counters})
     return [{"id": "cpu:process", "kind": "cpu_thread", "name": "CPU process totals"}], slices, aggregates
 
 
-def metal_callers(raw_file):
-    callers = defaultdict(set)
-    all_locations = set()
-    for row in raw_file.read_text().splitlines():
-        if not row.startswith("launch\t"):
-            continue
-        _, pipeline, kind, *values = row.split("\t")
-        dimensions = tuple(map(int, values[:6]))
-        address, name, _, image, slide = values[7:]
+def metal_callers(raw_file, capture_tools):
+    """(pipeline, kind, shape) -> {site: count}; site -> call_sites row; frame locations."""
+    lines = raw_file.read_text().splitlines()
+    by_launch, sites = capture_tools["call_sites"](lines)
+    stacks = capture_tools["read_stacks"](lines)
+    frames = {}
+    for site in sites:
         # LR is the instruction after BL on AArch64.
-        location = (image, int(slide, 16), int(address, 16) - 4)
-        callers[pipeline, int(kind), dimensions].add((location, name))
-        all_locations.add(location)
-    return callers, all_locations
+        rows = stacks[site] if isinstance(site, str) else [site]
+        frames[site] = [(image, int(base, 16), int(pc, 16) - 4) for pc, _, image, base in rows]
+    return by_launch, sites, frames
 
 
-def metal_events(capture, raw_file, files, raw):
-    callers, addresses = metal_callers(raw_file)
-    locations = symbolize(addresses, files)
+def metal_events(capture, raw_file, files, raw, tool=None):
+    tool = tool or Path(__file__).resolve().parents[3] / "dynamorio"
+    capture_tools = runpy.run_path(str(tool / "scripts/metal_capture.py"))
+    by_launch, sites, frames = metal_callers(raw_file, capture_tools)
+    locations = symbolize({location for rows in frames.values() for location in rows}, files)
     slices, aggregates = [], []
     gpu_track = "gpu:metal"
     commands = capture["command_buffers"]
@@ -174,25 +185,40 @@ def metal_events(capture, raw_file, files, raw):
     kinds = ("threadgroups", "threads", "indirect")
     for kernel in capture["kernels"]:
         source = {"file": str(raw / kernel["source_file"]), "line": 1} if kernel["source_file"] else None
-        args = {key: kernel[key] for key in ("pipeline", "buffers", "constants", "call_sites", "source_sha256")}
+        args = {key: kernel[key] for key in ("pipeline", "buffers", "constants", "source_sha256")}
         for shape in kernel["shapes"]:
             dimensions = (*shape["grid"], *shape["group"])
-            key = (kernel["pipeline"], kinds.index(shape["kind"]), dimensions)
-            launch_sites = callers[key]
+            counts = by_launch.get((kernel["pipeline"], kinds.index(shape["kind"]), dimensions), {})
+            # This shape's own launches, with the frames of each call stack.
+            call_sites = capture_tools["site_rows"](counts, sites)
+            # A source location when the innermost frame with local line information is the
+            # same one in every call stack of this shape.
+            found = {}
+            for site in counts:
+                location = next((row for row in frames[site] if row in locations), None)
+                found[location] = (site, None if location is None else frames[site].index(location))
             call_site = None
-            if len(launch_sites) == 1:
-                location, name = next(iter(launch_sites))
-                if location in locations:
-                    call_site = {**locations[location], "function": name}
+            if len(found) == 1 and None not in found:
+                location, (site, index) = next(iter(found.items()))
+                call_site = {**locations[location], "function": sites[site]["frames"][index]}
             slices.append(event("gpu_kernel", gpu_track, kernel["function"],
                                 {"launches": shape["count"]},
-                                {**args, "dispatch_kind": shape["kind"], "grid": shape["grid"],
-                                 "group": shape["group"]}, source, call_site=call_site))
+                                {**args, "call_sites": call_sites, "dispatch_kind": shape["kind"],
+                                 "grid": shape["grid"], "group": shape["group"]},
+                                source, call_site=call_site))
             aggregates.append({"kind": "gpu_kernel", "name": kernel["function"],
                                "dispatch_kind": shape["kind"], "grid": shape["grid"],
                                "group": shape["group"], "launches": shape["count"],
                                "count": shape["count"]})
     return [{"id": gpu_track, "kind": "gpu_queue", "name": "Metal command buffers"}], slices, aggregates
+
+
+def client_is_stale(client, sources):
+    """True when the client is missing or older than any file in the client source folder."""
+    if not client.is_file():
+        return True
+    built = client.stat().st_mtime
+    return any(path.stat().st_mtime > built for path in Path(sources).iterdir() if path.is_file())
 
 
 def collect(*, spec, root, run_dir, mode):
@@ -226,10 +252,14 @@ def collect(*, spec, root, run_dir, mode):
         commands.append({"argv": command, "cwd": str(directory)})
         return run_command(command, directory, env, raw, label, timeout)
 
-    if not client.is_file():
-        execute(["cmake", "-G", "Ninja", "-S", tool / "scripts/clients", "-B", build,
-                 f"-DDynamoRIO_DIR={config}"], "configure", tool, 120)
+    if client_is_stale(client, tool / "scripts/clients"):
+        if not (build / "build.ninja").is_file():
+            execute(["cmake", "-G", "Ninja", "-S", tool / "scripts/clients", "-B", build,
+                     f"-DDynamoRIO_DIR={config}"], "configure", tool, 120)
         execute(["cmake", "--build", build], "build", tool, 120)
+        if client_is_stale(client, tool / "scripts/clients"):
+            # Ninja skips the link when only a comment changed; the sources are what matter.
+            client.touch()
 
     version, _ = execute([drrun, "-version"], "version")
     repetitions = spec.get("reps", 3)
@@ -264,7 +294,8 @@ def collect(*, spec, root, run_dir, mode):
         launches = sum(row["launches"] for row in capture["kernels"])
         if launches != sum(row["launches"] for row in capture["command_buffers"]):
             raise ValueError(f"Metal command buffers do not account for all dispatches in {raw}")
-        tracks, slices, aggregates = metal_events(capture, prefix.with_suffix(".raw.tsv"), files, raw)
+        tracks, slices, aggregates = metal_events(capture, prefix.with_suffix(".raw.tsv"), files, raw,
+                                                  tool)
 
     trace = {"schema": SCHEMA, "run": {"workload": spec["name"], "tool": "dynamorio",
                                      "manifest": "manifest.json"},

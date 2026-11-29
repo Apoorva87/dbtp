@@ -6,7 +6,6 @@ cd "$ROOT"
 case "${1:-}" in
   frida)
     python3.11 bootstrap/fetch.py frida
-    sh frida/scripts/build-fprof.sh
     sh frida/scripts/build-fprof-v2.sh
     sh framework/frida-count/build.sh
     ;;

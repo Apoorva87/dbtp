@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 /* DynamoRIO Metal capture. Read application objects on the calling thread.
- * Keep one in-process record per pipeline/shape/caller and write a compact
+ * Keep one in-process record per pipeline/shape/call stack and write a compact
  * intermediate file that metal_capture.py converts to the shared JSON.
+ * The call stack of a dispatch is the return address of objc_msgSend plus up to
+ * MAX_FRAMES - 1 return addresses from the application's frame-pointer chain (x29), which
+ * the arm64 Darwin ABI keeps: "The frame pointer register (x29) must always address a valid
+ * frame record" (https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms).
  */
 #include "dr_api.h"
 #include "drwrap.h"
@@ -35,7 +39,7 @@ static const char *selector_names[] = {
     "newComputePipelineStateWithDescriptor:options:reflection:error:"
 };
 
-enum { SLOT_COUNT = 31, SAMPLE_BYTES = 96 };
+enum { SLOT_COUNT = 31, SAMPLE_BYTES = 96, MAX_FRAMES = 16 };
 
 struct binding {
     void *buffer;
@@ -55,8 +59,15 @@ struct encoder {
     struct encoder *next;
 };
 
+struct stack {
+    uint64 id; /* FNV-1a of the frames, as Frida's cs_hash2 */
+    uint depth;
+    app_pc frames[MAX_FRAMES]; /* innermost first */
+    struct stack *next;
+};
+
 struct launch {
-    app_pc caller;
+    struct stack *stack;
     int kind;
     uint64 grid[3], group[3], count;
     struct launch *next;
@@ -97,6 +108,7 @@ static uint source_count, pipeline_count, command_count, completed_count;
 static struct encoder *encoders;
 static struct pipeline *pipelines;
 static struct origin *libraries, *functions;
+static struct stack *stacks;
 
 struct command {
     void *object;
@@ -231,12 +243,82 @@ set_buffer(struct encoder *enc, size_t index, void *buffer, size_t offset)
     }
 }
 
+/* Remove a pointer-authentication code from a return address (XPACI; FEAT_PAuth is
+ * present on this machine: sysctl hw.optional.arm.FEAT_PAuth = 1). Code compiled for
+ * arm64e, such as the system frameworks, signs the return addresses it saves. */
+static app_pc
+strip_code(reg_t address)
+{
+    register reg_t x0 __asm__("x0") = address;
+    __asm__(".inst 0xdac143e0" : "+r"(x0)); /* xpaci x0 */
+    return (app_pc)x0;
+}
+
+/* Return addresses at entry to objc_msgSend: LR, then the frame records from x29 up. */
+static uint
+walk_stack(void *ctx, app_pc frames[MAX_FRAMES])
+{
+    dr_mcontext_t *mc = drwrap_get_mcontext_ex(ctx, DR_MC_INTEGER);
+    uint depth = 0;
+    frames[depth++] = strip_code((reg_t)drwrap_get_retaddr(ctx));
+    reg_t fp = mc == NULL ? 0 : mc->r29;
+    while (depth < MAX_FRAMES && fp != 0 && (fp & 7) == 0) {
+        reg_t record[2]; /* saved x29, saved x30 */
+        if (!dr_safe_read((void *)fp, sizeof(record), record, NULL))
+            break;
+        app_pc ret = strip_code(record[1]);
+        if (ret == NULL)
+            break;
+        frames[depth++] = ret;
+        if (record[0] <= fp) /* callers' frames are higher on the stack */
+            break;
+        fp = record[0];
+    }
+    return depth;
+}
+
+/* The caller holds mutex. */
+static struct stack *
+stack_for(app_pc frames[MAX_FRAMES], uint depth)
+{
+    uint64 id = 14695981039346656037ULL;
+    for (uint i = 0; i < depth; i++) {
+        const byte *p = (const byte *)&frames[i];
+        for (uint j = 0; j < sizeof(frames[i]); j++) {
+            id ^= p[j];
+            id *= 1099511628211ULL;
+        }
+    }
+    for (struct stack *row = stacks; row != NULL; row = row->next) {
+        if (row->depth == depth && memcmp(row->frames, frames, depth * sizeof(app_pc)) == 0)
+            return row;
+    }
+    /* Keep ids unique even if two stacks collide. */
+    for (bool again = true; again;) {
+        again = false;
+        for (struct stack *row = stacks; row != NULL; row = row->next) {
+            if (row->id == id) {
+                id++;
+                again = true;
+            }
+        }
+    }
+    struct stack *row = allocate(sizeof(*row));
+    row->id = id;
+    row->depth = depth;
+    memcpy(row->frames, frames, depth * sizeof(app_pc));
+    row->next = stacks;
+    stacks = row;
+    return row;
+}
+
 static void
 count_launch(void *ctx, struct encoder *enc, int op)
 {
     struct pipeline *pipeline = pipeline_for(enc->pipeline, false);
     uint64 grid[3] = {0}, group[3] = {0};
-    app_pc caller = drwrap_get_retaddr(ctx);
+    app_pc frames[MAX_FRAMES];
+    struct stack *stack = stack_for(frames, walk_stack(ctx, frames));
     if (op != DISPATCH_INDIRECT)
         dr_safe_read(drwrap_get_arg(ctx, 2), sizeof(grid), grid, NULL);
     dr_safe_read(drwrap_get_arg(ctx, op == DISPATCH_INDIRECT ? 4 : 3),
@@ -244,14 +326,14 @@ count_launch(void *ctx, struct encoder *enc, int op)
 
     struct launch *row;
     for (row = pipeline->launches; row != NULL; row = row->next) {
-        if (row->caller == caller && row->kind == op &&
+        if (row->stack == stack && row->kind == op &&
             memcmp(grid, row->grid, sizeof(grid)) == 0 &&
             memcmp(group, row->group, sizeof(group)) == 0)
             break;
     }
     if (row == NULL) {
         row = allocate(sizeof(*row));
-        row->caller = caller;
+        row->stack = stack;
         row->kind = op;
         memcpy(row->grid, grid, sizeof(grid));
         memcpy(row->group, group, sizeof(group));
@@ -465,21 +547,35 @@ metal_capture_finish(void)
     if (output == INVALID_FILE)
         return;
     dr_mutex_lock(mutex);
+    /* stack <id> <index> <pc> <symbol> <symbol address> <image> <image base> */
+    for (struct stack *row = stacks; row != NULL; row = row->next) {
+        for (uint i = 0; i < row->depth; i++) {
+            Dl_info info = {0};
+            dladdr(row->frames[i], &info);
+            dr_fprintf(output, "stack\t%016llx\t%u\t%p\t%s\t%p\t%s\t%p\n",
+                       (unsigned long long)row->id, i, row->frames[i],
+                       info.dli_sname == NULL ? "?" : info.dli_sname, info.dli_saddr,
+                       info.dli_fname == NULL ? "" : info.dli_fname, info.dli_fbase);
+        }
+    }
     for (struct pipeline *p = pipelines; p != NULL; p = p->next) {
         if (p->launches == NULL)
             continue;
         dr_fprintf(output, "pipeline\t%u\t%u\t%s\n", p->id, p->source,
                    p->name[0] ? p->name : "<unknown>");
         for (struct launch *row = p->launches; row != NULL; row = row->next) {
+            /* The innermost frame is repeated here for older readers. */
+            app_pc caller = row->stack->frames[0];
             Dl_info info = {0};
-            dladdr(row->caller, &info);
+            dladdr(caller, &info);
             const char *name = info.dli_sname == NULL ? "?" : info.dli_sname;
             dr_fprintf(output,
-                       "launch\t%u\t%d\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%p\t%s\t%p\t%s\t%p\n",
+                       "launch\t%u\t%d\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%p\t%s\t%p\t%s\t%p\t%016llx\n",
                        p->id, row->kind, row->grid[0], row->grid[1], row->grid[2],
                        row->group[0], row->group[1], row->group[2], row->count,
-                       row->caller, name, info.dli_saddr,
-                       info.dli_fname == NULL ? "" : info.dli_fname, info.dli_fbase);
+                       caller, name, info.dli_saddr,
+                       info.dli_fname == NULL ? "" : info.dli_fname, info.dli_fbase,
+                       (unsigned long long)row->stack->id);
         }
         for (size_t i = 0; i < SLOT_COUNT; i++) {
             struct buffer_range *range = &p->buffers[i];

@@ -1,0 +1,6 @@
+# Run the 2026-11-29 review test programs under TCG -cpu max with the dbtprof plugin.
+printf '%s\n' 64 > /proc/sys/abi/sme_default_vector_length && cat /proc/sys/abi/sme_default_vector_length /proc/sys/abi/sve_default_vector_length
+mkdir -p /tmp/w && cp /mnt/host/bin/memtest_static /mnt/host/bin/memtest0_static /mnt/host/bin/fptest_static /tmp/w/
+cd /tmp/w && setarch -R ./memtest_static
+cd /tmp/w && setarch -R ./memtest0_static
+cd /tmp/w && setarch -R ./fptest_static

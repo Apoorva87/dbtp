@@ -10,12 +10,17 @@ Accelerate, Metal, ...) are symbolized here with scripts/tests/dladdr_probe,
 which uses dladdr() in a fresh process: the shared cache has the same slide in
 every process for one boot. dladdr only knows exported symbols, so those names
 are the nearest exported symbol ("~" marks them).
+
+Functions are keyed by module and entry (module offset of the symbol, or its address
+for shared-cache code), never by name alone: drsyms' default demangling drops template
+arguments and parameters, so distinct functions can share a name.
 """
 import collections
 import json
 import os
 import subprocess
 import sys
+from urllib.parse import unquote
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROBE = os.path.join(HERE, "tests", "dladdr_probe")
@@ -43,18 +48,20 @@ def parse(path):
                 d["offs"] = int(d["offs"], 16)
                 d["symoff"] = int(d["symoff"], 16)
                 d["start"] = int(d["start"], 16)
+                # The client percent-encodes '%', ',' and line breaks in names.
+                d["sym"] = unquote(d["sym"]) if "%" in d["sym"] else d["sym"]
                 bbs.append(d)
             else:
                 other[kind].append(rest)
     return bbs, other
 
 
-def dladdr_batch(addrs):
+def dladdr_batch(addrs, probe=PROBE):
     out = {}
     addrs = sorted(set(addrs))
     for i in range(0, len(addrs), 1500):
         chunk = ["0x%x" % a for a in addrs[i:i + 1500]]
-        res = subprocess.run([PROBE] + chunk, capture_output=True, text=True)
+        res = subprocess.run([probe] + chunk, capture_output=True, text=True)
         for line in res.stdout.splitlines():
             a, _, r = line.partition(" -> ")
             out[int(a, 16)] = r
@@ -93,6 +100,46 @@ def nm_lookup(path, offs):
     return syms[i][1], offs - syms[i][0]
 
 
+def resolve(bbs, probe=PROBE):
+    """Name each block. Returns one dict per block with
+    module (path, or "?"), function (name, "~name" for dladdr, or "?"),
+    entry (a key for the function within its module: the symbol's module offset, or its
+    address for shared-cache code; None when unresolved), entry_block (the block starts
+    the function) and basis ("drsyms", "nm", "dladdr" or None).
+    """
+    unknown = [b["start"] for b in bbs if b["mod"] == "?" and b["count"] > 0]
+    dl = dladdr_batch(unknown, probe) if unknown and os.path.exists(probe) else {}
+    names = []
+    for b in bbs:
+        if b["mod"] != "?":
+            fn, symoff, basis = b["sym"], b["symoff"], "drsyms"
+            if fn == "?" and os.path.exists(b["mod"]):
+                fn, symoff = nm_lookup(b["mod"], b["offs"])
+                basis = "nm"
+            if fn == "?":
+                names.append(dict(module=b["mod"], function="?", entry=None, entry_block=False,
+                                  basis=None))
+            else:
+                names.append(dict(module=b["mod"], function=fn, entry=b["offs"] - symoff,
+                                  entry_block=symoff == 0, basis=basis))
+            continue
+        r = dl.get(b["start"], "?")
+        if "`" in r:
+            lib, _, s = r.partition("`")
+            s, _, off = s.rpartition("+0x")
+            offset = int(off, 16) if off else 0
+            if s == "?":  # an image but no symbol
+                names.append(dict(module=lib, function="?", entry=None, entry_block=False,
+                                  basis=None))
+            else:
+                names.append(dict(module=lib, function="~" + s, entry=b["start"] - offset,
+                                  entry_block=offset == 0, basis="dladdr"))
+        else:
+            names.append(dict(module="?", function="?", entry=None, entry_block=False,
+                              basis=None))
+    return names
+
+
 def main():
     args = sys.argv[1:]
     path = args[0]
@@ -106,30 +153,13 @@ def main():
     if "--json" in args:
         jpath = args[args.index("--json") + 1]
     bbs, other = parse(path)
-    unknown = [b["start"] for b in bbs if b["mod"] == "?" and b["count"] > 0]
-    dl = dladdr_batch(unknown) if unknown and os.path.exists(PROBE) else {}
     agg = collections.defaultdict(lambda: collections.Counter())
     ops = collections.defaultdict(collections.Counter)
-    for b in bbs:
+    for b, name in zip(bbs, resolve(bbs)):
         c = b["count"]
-        if b["mod"] != "?":
-            mod = os.path.basename(b["mod"])
-            fn = b["sym"]
-            symoff = b["symoff"]
-            if fn == "?" and os.path.exists(b["mod"]):
-                fn, symoff = nm_lookup(b["mod"], b["offs"])
-            entry = symoff == 0 and fn != "?"
-        else:
-            r = dl.get(b["start"], "?")
-            if "`" in r:
-                lib, _, s = r.partition("`")
-                s, _, off = s.rpartition("+0x")
-                mod = os.path.basename(lib)
-                fn = "~" + s
-                entry = off == "0"
-            else:
-                mod, fn, entry = "?", "?", False
-        key = (mod, fn)
+        mod, fn, entry = os.path.basename(name["module"]), name["function"], name["entry_block"]
+        # Same name, different entry: keep them apart and say where each starts.
+        key = (mod, fn, name["entry"])
         a = agg[key]
         a["bb_records"] += 1
         a["bbs_executed"] += 1 if c > 0 else 0
@@ -166,7 +196,7 @@ def main():
                                            total["flops32"], total["ld_bytes"], total["st_bytes"],
                                            total["sme_instrs"], total["xx_instrs"]))
     mods = collections.Counter()
-    for (m, f), a in agg.items():
+    for (m, f, _), a in agg.items():
         mods[m] += a["instrs"]
     print("instructions by module:")
     for m, n in mods.most_common(12):
@@ -197,7 +227,7 @@ def main():
           ", ".join("%s=%d" % kv for kv in allops.most_common(20)))
     if jpath:
         js = {"file": path, "totals": dict(total), "wraps": wraps,
-              "functions": [{"module": k[0], "function": k[1], **dict(v),
+              "functions": [{"module": k[0], "function": k[1], "entry": k[2], **dict(v),
                              "opcodes": dict(ops[k].most_common(30))}
                             for k, v in rows[:500]]}
         with open(jpath, "w") as f:

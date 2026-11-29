@@ -12,6 +12,8 @@ from struct import unpack_from
 import zlib
 
 LIMIT = 5_000_000
+# Published report pages (docs/reports/**) carry a run's data inline; they may be larger, and are still scanned.
+REPORT_LIMIT = 20_000_000
 SCREENSHOT_LIMIT = 1_000_000
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 CHECKS = {
@@ -85,6 +87,10 @@ def valid_screenshot(data):
     return False
 
 
+def size_limit(path):
+    return REPORT_LIMIT if Path(path).parts[:2] == ("docs", "reports") else LIMIT
+
+
 def checks(path, data, username=None, hostname=None):
     screenshot = path.parent == Path("docs/assets") and path.suffix == ".png"
     image_ok = screenshot and len(data) <= SCREENSHOT_LIMIT and valid_screenshot(data)
@@ -105,7 +111,7 @@ def checks(path, data, username=None, hostname=None):
             continue
         found.add("IP address literals")
         break
-    if len(data) > (SCREENSHOT_LIMIT if screenshot else LIMIT):
+    if len(data) > (SCREENSHOT_LIMIT if screenshot else size_limit(path)):
         found.add("oversized files")
     parts = path.parts
     if (set(parts) & FORBIDDEN_PARTS or path.suffix in FORBIDDEN_SUFFIXES
@@ -153,7 +159,7 @@ def scan(root):
         file = root / relative
         if file.is_symlink() or not file.is_file():
             reasons = {"non-regular files"}
-        elif file.stat().st_size > LIMIT:
+        elif file.stat().st_size > size_limit(relative):
             reasons = {"oversized files"}
         else:
             data = file.read_bytes()

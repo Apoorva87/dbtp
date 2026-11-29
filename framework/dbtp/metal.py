@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
+from .flame import call_site_frames, frame_limit
 from .gpu.model import calibration_for, load_model
 from .gpu.reflection import capture_incomplete, reflected_capture
 from .graph import (WITHDRAWN, ambiguous_capture, graph_library_metadata, layer_annotations,
@@ -28,11 +29,14 @@ def calibration(config, replay, metrics=None):
                for case, result in zip(batch_data["cases"], batch_data["results"], strict=True)
                if result and result.get("stage_median_s", 0) > 0}
     isolated_data = json.loads(replay.read_text())
+    replay_phase = config.get("replay_phase", "decode")
+    # Keyed by exact shape, and by name for launches recorded without a grid.
     by_name = defaultdict(list)
     for case in isolated_data["cases"]:
         key = case_key(case)
-        if case["phase"] == "decode" and key in warm_ns:
+        if case["phase"] == replay_phase and key in warm_ns:
             by_name[case["name"]].append(warm_ns[key])
+            by_name[case["name"], tuple(case["grid"]), tuple(case["group"])].append(warm_ns[key])
     sequence_data = json.loads(sequence.read_text())
     sequence_cases = [sequence_data["cases"][i] for i in sequence_data["sequence"]]
     ablation_data = json.loads(ablation.read_text())["sequences"]
@@ -137,12 +141,16 @@ def ordered_trace(path, trace, manifest):
             layer, role = annotations[index]
             cb = launch.command_buffer if launch.command_buffer is not None else step
             args = dict(round=step, step_label=labels[step], command_buffer=buffer_ids[cb],
-                        launch_index=index, layer=layer, role=role)
+                        launch_index=index, layer=layer, role=role, phase=launch.phase)
+            if launch.grid:
+                args.update(grid=list(launch.grid), group=list(launch.group))
+            if launch.call_site:
+                args["call_site_id"] = launch.call_site
             if launch.untimed:
                 args["untimed_reason"] = launch.untimed
             if not launch.bindings_available:
                 args["bindings_available"] = False
-            warm_cases = warm.get(launch.name, ())
+            warm_cases = warm.get((launch.name, launch.grid, launch.group) if launch.grid else launch.name, ())
             if launch.replay_ns is not None:
                 args.update(replay_ns=launch.replay_ns, replay_method=launch.replay_method)
                 if len(warm_cases) == 1:
@@ -218,7 +226,7 @@ def ordered_trace(path, trace, manifest):
         note += " Replay omissions and their causes are listed in the report manifest."
     metadata.update(note=note, coverage_note=note, dependency_report="dependencies.html",
                     graph_library=graph_library_metadata())
-    return validate({**trace, "tracks": [
+    return validate({**trace, "call_sites": call_site_frames(data), "call_site_frame_limit": frame_limit(data), "tracks": [
         {"id": "gpu:command-buffers", "kind": "gpu_queue", "name": "GPU · measured command buffer"},
         {"id": "gpu:q0", "kind": "gpu_queue"}], "slices": slices, "flows": []}), metadata
 

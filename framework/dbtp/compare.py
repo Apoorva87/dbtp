@@ -21,12 +21,50 @@ METRICS = {
 }
 
 
+EXPECTED = (("calls", re.compile(r"^expected calls: (.*)$", re.M)),
+            ("flops", re.compile(r"^expected FLOPs[^:]*: (.*)$", re.M)),
+            ("bytes", re.compile(r"^expected bytes: (.*)$", re.M)))
+
+
+def program_expectations(paths):
+    """Per-function counts the workload prints about itself, from the first run output that has them."""
+    for path in paths:
+        for log in sorted((path / "raw").rglob("*")):
+            if not log.is_file() or log.stat().st_size > 1 << 20:
+                continue
+            text = log.read_text(errors="replace")
+            if "expected " not in text:
+                continue
+            expected = defaultdict(dict)
+            for kind, pattern in EXPECTED:
+                match = pattern.search(text)
+                if not match:
+                    continue
+                if kind == "bytes":
+                    for part in match[1].split(";"):
+                        function, *pairs = part.split()
+                        for key, _, value in (pair.partition("=") for pair in pairs):
+                            metric = {"read": "bytes_read", "write": "bytes_written"}.get(key)
+                            if metric and value.isdigit():
+                                expected[function][metric] = int(value)
+                    continue
+                for function, _, value in (pair.partition("=") for pair in match[1].split()):
+                    if function != "total" and value.isdigit():
+                        expected[function][kind] = int(value)
+            if expected:
+                return expected, log
+    return {}, None
+
+
 def collect_counts(path, trace, scope, aliases):
     tool = trace["run"]["tool"]
     stalker = path / "raw/stalker.log"
-    # Frida's trace/1 adapter omits zero counters, FP32, FP16 and block counts.
-    raw = {r["function"].split("!")[-1]: r for r in _parse_stalker_report(stalker)} if (
-        tool == "frida" and stalker.is_file()
+    # Frida traces written before 2026-11-29 omit zero counters, FP32, FP16 and block counts, so those
+    # runs fall back to the raw report. Newer traces carry every counter per module-qualified slice; the
+    # name-keyed raw report would double-count a function name that appears in two modules.
+    complete = any("entries" in row.get("counters", {}) for row in trace["slices"] if row["kind"] == "cpu_function")
+    raw = {r["function"].split("!", 1)[-1]: r for r in _parse_stalker_report(stalker)} if (
+        tool == "frida" and stalker.is_file() and not complete
     ) else {}
     groups = defaultdict(lambda: defaultdict(int))
     for row in trace["slices"]:
@@ -55,7 +93,7 @@ def collect_counts(path, trace, scope, aliases):
                           flops=counters.get("flops", counters.get("flops_dp")),
                           bytes_read=counters.get("bytes_read", counters.get("ld_bytes")),
                           bytes_written=counters.get("bytes_written", counters.get("st_bytes")),
-                          blocks=counters.get("tb_exec", counters.get("basic_blocks")))
+                          blocks=counters.get("blocks", counters.get("tb_exec", counters.get("basic_blocks"))))
         for metric, count in values.items():
             if count is not None:
                 groups[label][metric] += count
@@ -268,14 +306,27 @@ def compare(paths, spec, output):
                 extent.extend(log2(value / base) for value in values if value)
             metrics.append((function, metric, label, values, base))
     scale = floor(min(extent)), ceil(max(extent))
+    expectations, expectation_log = program_expectations(paths)
+    expected_notes = spec.get("expected_notes", {})
+    checked = matched = 0
     identical = 0
     rows, differences = [], []
     for function, metric, label, values, base in metrics:
         if None not in values and len(set(values)) == 1:
             identical += 1
-        cells = "".join(f'<td class="number">{value:,}</td>' if value is not None else
-                        f'<td class="number">{"Unsupported" if "unsupported" in column else "Unavailable"}</td>'
-                        for column, value in zip(columns, values))
+        expected = expectations.get(function, {}).get(metric)
+        note = expected_notes.get(f"{function}.{metric}")
+        if expected is not None:
+            checked += 1
+            matched += all(value == expected for value in values if value is not None)
+        marker = (lambda value: "" if expected is None or value is None or value == expected else
+                  f' <small class="off" title="The program prints {expected:,}">≠ program</small>')
+        note_html = f'<sup title="{escape(note)}">note</sup>' if note else ""
+        cells = (f'<td class="number expected">{"—" if expected is None else f"{expected:,}"}{note_html}</td>'
+                 if expectations else "")
+        cells += "".join(f'<td class="number">{value:,}{marker(value)}</td>' if value is not None else
+                         f'<td class="number">{"Unsupported" if "unsupported" in column else "Unavailable"}</td>'
+                         for column, value in zip(columns, values))
         name = escape(short_name(function))
         chart = spread(values, columns, base, metric, scale)
         spread_cell = f'<td class="spread">{chart}</td>' if frida is not None else ""
@@ -299,6 +350,15 @@ def compare(paths, spec, output):
     else:
         scope_note_extra = " A Frida run is needed for the ratio scale."
     title = f"{escape(workload)} · cross-tool counts"
+    expected_head = ('<th class="number" title="Printed by the workload itself">Program prints</th>'
+                     if expectations else "")
+    notes = "".join(f"<li><b>{escape(key)}</b>: {escape(text)}</li>" for key, text in expected_notes.items())
+    expectation_tile = (f'<p class="tile"><strong>{matched} / {checked}</strong> counts match what the program '
+                        f'prints about itself</p>' if checked else "")
+    summary = (f'<p class="lead">Do the tools agree with each other, and with the program\'s own arithmetic? '
+               f'{identical} of {total} counts are identical across all tools'
+               + (f', and {matched} of the {checked} counts the program prints match every tool.' if checked else '.')
+               + '</p>')
     scope_note = "Scope: " + ", ".join(map(escape, scope)) + "." if scope else ""
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(f"""<!doctype html>
@@ -316,15 +376,20 @@ thead th{{border-top:3px solid var(--tool,transparent)}}
 .spread text{{font:11px system-ui;fill:currentColor}} .reference{{stroke:var(--line)}}
 .delta,.spread small{{font-size:.8rem;display:block}}
  .table{{overflow-x:auto}} .tile{{display:inline-block;padding:.75rem;background:var(--wash)}}
-</style><body><h1>{title}</h1><h2>Reproduce this by hand</h2>
-<pre>{escape(command_line(["framework/bin/dbtp", "compare", *map(str, paths), "--output", str(output)]))}</pre>
-{"".join(recipes)}<h2>Function counts</h2><p>{scope_note}{scope_note_extra if frida is None else ""}</p>
-<p class="tile"><strong>{identical} / {total}</strong> counts identical across all tools shown</p>
-<div class="table"><table><thead><tr><th>Function or kernel</th><th>Counter</th>{"".join(headers)}</tr></thead>
+.lead{{font-size:1.1rem;max-width:60rem}} .expected{{color:var(--ink2,#666)}} .off{{font-size:.75rem;display:block}}
+.tiles{{display:flex;gap:1rem;flex-wrap:wrap}}
+</style><body><h1>{title}</h1>{summary}<h2>Function counts</h2><p>{scope_note}{scope_note_extra if frida is None else ""}
+{" The Program prints column is the workload's own expected count" + (f" (from {escape(expectation_log.name)})" if expectation_log else "") + "." if expectations else ""}</p>
+<div class="tiles"><p class="tile"><strong>{identical} / {total}</strong> counts identical across all tools shown</p>{expectation_tile}</div>
+{f"<ul class='notes'>{notes}</ul>" if notes else ""}
+<div class="table"><table><thead><tr><th>Function or kernel</th><th>Counter</th>{expected_head}{"".join(headers)}</tr></thead>
 <tbody>{"".join(rows)}</tbody></table></div>
 <h2>Differences</h2>
 <p>Mach-O and ELF block counts are not directly comparable. Each translator can split the instruction stream at different boundaries.</p>
 {"<div class='table'><table><thead><tr><th>Counter</th><th>Tools</th><th class='number'>Δ second vs first</th><th>Classification</th><th>Evidence</th></tr></thead><tbody>" + "".join(differences) + "</tbody></table></div>" if differences else "<p>All reported counts agree.</p>"}
+<h2>Reproduce this by hand</h2>
+<pre>{escape(command_line(["framework/bin/dbtp", "compare", *map(str, paths), "--output", str(output)]))}</pre>
+{"".join(recipes)}
 </body></html>""")
     print(f"{identical} / {total} counts identical · {len(differences)} difference rows")
     print(output)

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+name = "w11_fp32"
+description = "FP32 NEON kernels and an fmax ReLU (FLOP policy check)"
+cwd = "workloads"
+command = ["bin/w11_fp32"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+compare = { cpu_functions = ["sdot", "saxpy", "srelu"] }
+expected_notes = { "sdot.flops" = "The program prints 2 FLOPs per element. Apple Clang's reduction of the vector partial sums adds 17 per call (3 × fadd.4s, faddp.4s, scalar faddp), so a correct count is 8,209,000." }
+qemu_unsupported = "not built for the Linux guest yet"

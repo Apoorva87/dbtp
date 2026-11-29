@@ -1,0 +1,450 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@TITLE@ · code flame chart</title>
+<link rel="stylesheet" href="flame.css">
+<body>
+<main>
+<h1>@TITLE@ · code flame chart</h1>
+<p class="links"><a href="index.html">Report</a> · <a href="timeline.html">Timeline</a> · <a href="flame-graph.html">Merged flame graph →</a></p>
+<p class="lead">Which CPU code launched each GPU kernel, in the order the GPU ran them. Each row is one level of the call path, from the outermost function down to the kernel. Click a bar to zoom into it; the table lists what is inside.</p>
+<div class="controls">
+  <label>Step <select id="step"></select></label>
+  <span class="segmented" role="group" aria-label="Stack by">Stack by
+    <button id="mode-code" type="button" aria-pressed="true">Code</button><button id="mode-model" type="button" aria-pressed="false">Model</button></span>
+  <button id="reset" type="button">Reset zoom</button>
+</div>
+<p id="axis-note" class="note"></p>
+<div class="chart"><canvas id="chart" tabindex="0" role="img" aria-label="Flame chart; the table below lists the same data"></canvas><div id="tip" class="tip" hidden></div></div>
+<p id="leaf" class="note"></p>
+<div id="legend" class="legend"></div>
+<div class="below">
+  <section id="details" class="panel" aria-live="polite"></section>
+  <section class="panel"><h2 id="table-title"></h2><p id="table-note" class="note"></p><div class="table-wrap"><table id="table"></table></div></section>
+</div>
+</main>
+<script src="flame-core.js"></script>
+<script src="flame-data.js"></script>
+<script>
+'use strict';
+const P = FLAME, C = FlameCore, L = P.launches;
+const $ = id => document.getElementById(id);
+const ROW = 22, GAP = 2, AXIS = 22, LABEL_MIN = 24;
+const AXIS_NOTE = 'x = GPU time · ≈ placement estimated (measured command-buffer time split by replay time). Stacks are the CPU code that encoded each kernel.';
+const ORDER_NOTE = 'Launch order: this step has no per-kernel GPU time, so every launch gets equal width.';
+const LEVELS = {phase: 'Phase', step: 'Step', function: 'Function', layer: 'Layer', role: 'Role', kernel: 'Kernel', untimed: 'Step without kernel times'};
+const state = {step: null, mode: P.hasStacks ? 'code' : 'model', view: null, selected: null, hover: null};
+let layout = null;
+
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const tag = text => el('small', text, 'tag');
+const uniform = ids => { const set = new Set(ids.filter(i => i >= 0)); return set.size === 1 ? P.sources[[...set][0]] : set.size ? 'mixed sources' : ''; };
+const costSource = uniform(L.source);
+
+// ---- Controls -------------------------------------------------------------------------------
+const select = $('step');
+select.add(new Option('Whole run', 'all'));
+P.steps.forEach((s, i) => select.add(new Option(s.label + ' · ' + s.phase + (s.timed ? '' : ' · not timed'), String(i))));
+if (!P.hasStacks) {
+  $('mode-code').disabled = true;
+  $('mode-code').title = 'This capture recorded no CPU call stacks';
+}
+function pressMode() {
+  $('mode-code').setAttribute('aria-pressed', String(state.mode === 'code'));
+  $('mode-model').setAttribute('aria-pressed', String(state.mode === 'model'));
+}
+function setMode(mode) {
+  state.mode = mode;
+  state.selected = null;
+  pressMode();
+  build(false);
+  render();
+}
+$('mode-code').onclick = () => setMode('code');
+$('mode-model').onclick = () => setMode('model');
+$('reset').onclick = () => { fit(); paint(); };
+select.onchange = () => { state.step = select.value === 'all' ? 'all' : Number(select.value); state.selected = null; build(true); render(); remember(); };
+
+function remember() {
+  const url = new URL(location.href);
+  if (state.step === 'all') url.searchParams.set('round', '*'); else url.searchParams.set('round', String(P.steps[state.step].round));
+  url.searchParams.delete('launch');
+  history.replaceState(null, '', url);
+}
+
+// ---- Layout ---------------------------------------------------------------------------------
+function sums(range) {
+  const total = {count: 0, flops: 0, bytes: 0, dur: 0, missing: {flops: 0, bytes: 0, dur: 0}};
+  for (const i of range) {
+    total.count++;
+    for (const key of ['flops', 'bytes', 'dur']) { if (L[key][i] == null) total.missing[key]++; else total[key] += L[key][i]; }
+  }
+  return total;
+}
+
+function build(refit) {
+  // Runs of consecutive steps; in the whole run an untimed step between two timed ones ends a run,
+  // so no bar spans a step it does not contain.
+  let runs = [[]], axis, blocks = [];
+  if (state.step === 'all') {
+    axis = P.steps.some(s => s.timed || s.start != null) ? 'time' : 'order';
+    P.steps.forEach((s, i) => {
+      if (axis === 'order' || s.timed) runs[runs.length - 1].push(...C.stepLaunches(P, i));
+      else { if (s.start != null) blocks.push(i); if (runs[runs.length - 1].length) runs.push([]); }
+    });
+  } else {
+    axis = P.steps[state.step].timed ? 'time' : 'order';
+    runs = [C.stepLaunches(P, state.step)];
+  }
+  const launches = [], bars = [];
+  for (const run of runs) {
+    const offset = launches.length;
+    for (const b of C.chartBars(P, run, state.mode, axis)) {
+      // Several runs means each depth-0 bar is one segment of its phase: name the steps it covers.
+      if (runs.length > 1 && b.depth === 0) b.label = C.segmentLabel(P, run.slice(b.first, b.last + 1), b.label);
+      b.first += offset; b.last += offset;
+      if (axis === 'order') { b.x0 += offset; b.x1 += offset; }
+      bars.push(b);
+    }
+    launches.push(...run);
+  }
+  for (const i of blocks) {
+    const s = P.steps[i];
+    bars.push({depth: 0, rows: 2, x0: s.start, x1: s.start + s.dur, key: 'u:' + i, step: i, level: 'untimed',
+               label: s.label + ' · ' + s.count.toLocaleString() + ' launches, not timed', first: -1, last: -1,
+               ...sums(C.stepLaunches(P, i)), dur: s.dur});
+    bars[bars.length - 1].missing.dur = 0;
+  }
+  const byDepth = new Map();
+  let depth = 1, x0 = Infinity, x1 = -Infinity;
+  for (const b of bars) {
+    if (!byDepth.has(b.depth)) byDepth.set(b.depth, []);
+    byDepth.get(b.depth).push(b);
+    depth = Math.max(depth, b.depth + (b.rows || 1) - 1);
+    x0 = Math.min(x0, b.x0); x1 = Math.max(x1, b.x1);
+  }
+  for (const list of byDepth.values()) list.sort((a, b) => a.x0 - b.x0);
+  const position = new Map(launches.map((i, k) => [i, k]));
+  layout = {bars, byDepth, depth, axis, launches, position, extent: bars.length ? [x0, x1] : [0, 1]};
+  if (refit || !state.view) fit();
+}
+
+function fit() { state.view = [...layout.extent]; }
+
+// ---- Drawing --------------------------------------------------------------------------------
+const canvas = $('chart'), ctx = canvas.getContext('2d');
+function tokens() {
+  const css = getComputedStyle(document.documentElement), get = name => css.getPropertyValue(name).trim();
+  return {fills: ['--axis', '--d1', '--d2', '--d3', '--d4', '--d5'].map(get), ink: get('--ink'), ink2: get('--ink2'),
+          grid: get('--grid'), surface: get('--surface')};
+}
+function light(hex) {
+  const v = parseInt(hex.replace('#', ''), 16), c = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map(x => {
+    x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.3;
+}
+function barBin(b) { return b.level === 'untimed' || b.missing.flops || b.missing.bytes ? 0 : C.densityBin(b.flops, b.bytes, P.ridge); }
+function scale() { return canvas.clientWidth / (state.view[1] - state.view[0]); }
+function rowTop(depth) { return AXIS + depth * (ROW + GAP); }
+function fitText(text, width) {
+  if (ctx.measureText(text).width <= width) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ctx.measureText(text.slice(0, mid) + '…').width <= width) lo = mid; else hi = mid - 1; }
+  return lo ? text.slice(0, lo) + '…' : '';
+}
+function axisLabel(x) {
+  if (layout.axis === 'order') return 'launch ' + Math.round(x - layout.extent[0]).toLocaleString();
+  return C.formatTime(x - layout.extent[0]);
+}
+function render() { paint(); notes(); details(state.selected); table(state.selected); }
+function paint() {
+  const t = tokens(), dpr = window.devicePixelRatio || 1, width = canvas.clientWidth;
+  const height = rowTop(layout.depth + 1) + 2;
+  canvas.style.height = height + 'px';
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = t.surface; ctx.fillRect(0, 0, width, height);
+  const [v0, v1] = state.view, k = scale();
+  ctx.font = '11px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  const ticks = Math.max(2, Math.floor(width / 120));
+  for (let i = 0; i <= ticks; i++) {
+    const at = i * (width - 1) / ticks, px = Math.round(at);
+    ctx.fillStyle = t.grid; ctx.fillRect(px, AXIS - 6, 1, 6);
+    ctx.fillStyle = t.ink2; ctx.textAlign = i === 0 ? 'left' : i === ticks ? 'right' : 'center';
+    ctx.fillText(axisLabel(v0 + at / k), px, AXIS / 2 - 1);
+  }
+  ctx.textAlign = 'left'; ctx.font = '12px system-ui, sans-serif';
+  for (const [depth, list] of layout.byDepth) {
+    const y = rowTop(depth);
+    let lastColumn = -1;
+    for (const b of list) {
+      if (b.x1 < v0) continue;
+      if (b.x0 > v1) break;
+      let px0 = (b.x0 - v0) * k, px1 = (b.x1 - v0) * k;
+      if (px1 - px0 < 1) {
+        const column = Math.floor(px0);
+        if (column === lastColumn) continue;
+        lastColumn = column; px0 = column; px1 = column + 1;
+      } else {
+        lastColumn = Math.floor(px1);
+      }
+      const x = Math.max(px0, -4), w = Math.min(px1, width + 4) - x, h = (b.rows || 1) * ROW + ((b.rows || 1) - 1) * GAP;
+      const drawn = w > GAP + 2 ? w - GAP : Math.max(w, 1);
+      const fill = t.fills[barBin(b)];
+      ctx.fillStyle = fill;
+      ctx.beginPath(); ctx.roundRect(x, y, drawn, h, drawn > 6 ? 3 : 0); ctx.fill();
+      if (drawn >= LABEL_MIN) {
+        const text = fitText(b.label, drawn - 8);
+        if (text) { ctx.fillStyle = light(fill) ? '#191919' : '#ffffff'; ctx.fillText(text, x + 4, y + h / 2); }
+      }
+    }
+  }
+  for (const [b, line, color] of [[state.hover, 1, t.ink], [state.selected, 2, t.ink]]) {
+    if (!b) continue;
+    const px0 = (b.x0 - v0) * k, px1 = Math.max((b.x1 - v0) * k, px0 + 1), h = (b.rows || 1) * ROW + ((b.rows || 1) - 1) * GAP;
+    ctx.strokeStyle = color; ctx.lineWidth = line;
+    ctx.strokeRect(Math.max(px0, 0) + line / 2, rowTop(b.depth) + line / 2, Math.min(px1, width) - Math.max(px0, 0) - line, h - line);
+  }
+}
+
+// ---- Words around the chart -----------------------------------------------------------------
+function notes() {
+  const note = $('axis-note');
+  note.className = layout.axis === 'order' ? 'note banner' : 'note';
+  note.textContent = layout.axis === 'order' ? ORDER_NOTE
+    : AXIS_NOTE + (state.step === 'all' && layout.bars.some(b => b.level === 'untimed')
+      ? ' Steps without per-kernel time are gray blocks at their measured command-buffer span.' : '');
+  $('leaf').textContent = state.mode === 'code' && P.leaf.length
+    ? 'Every launch goes through ' + [...P.leaf].reverse().join(' › ') + ' (not drawn).' : '';
+  const legend = $('legend');
+  legend.replaceChildren(el('span', 'Color: compute density (FLOP/B)'));
+  const limits = C.DENSITY_LIMITS.map(x => x * P.ridge), round = x => Number(x.toPrecision(2)).toLocaleString();
+  const ranges = ['< ' + round(limits[0]), ...limits.slice(0, -1).map((x, i) => round(x) + '–' + round(limits[i + 1])), '≥ ' + round(limits[3])];
+  ranges.forEach((text, i) => { const s = el('span'); const sw = el('i'); sw.style.background = `var(--d${i + 1})`; s.append(sw, text); legend.append(s); });
+  const unknown = el('span'); const sw = el('i'); sw.style.background = 'var(--axis)'; unknown.append(sw, 'unknown or not timed'); legend.append(unknown);
+  legend.append(el('span', `Ridge ${round(P.ridge)} FLOP/B (${P.ridgeSource}): below it a kernel is memory-bound.`));
+}
+
+function density(flops, bytes) {
+  if (flops == null || !bytes) return '—';
+  const d = flops / bytes, ratio = d / P.ridge;
+  return `${Number(d.toPrecision(3)).toLocaleString()} FLOP/B · ${ratio < 1 ? 'memory-bound' : 'compute-bound'} (${Number(ratio.toPrecision(2))}× ridge)`;
+}
+const partial = (b, key) => b.missing[key] ? ` (${b.missing[key].toLocaleString()} of ${b.count.toLocaleString()} launches unknown)` : '';
+const timeTag = () => layout.axis === 'time' ? 'estimated placement' : '';
+
+function launchOf(b) { return b.first >= 0 ? layout.launches[b.first] : null; }
+
+function details(b) {
+  const box = $('details');
+  box.replaceChildren();
+  if (!b) {
+    box.append(el('h2', 'Details'), el('p', 'Hover over a bar to see its costs; click it to zoom in and show them here.', 'note'));
+    return;
+  }
+  const h = el('h2', b.label); h.append(tag(LEVELS[b.level] || b.level)); if (b.inferred) h.append(tag(b.inferred === b.count ? 'inferred' : 'partly inferred')); box.append(h);
+  const dl = el('dl');
+  const row = (name, value, source) => { const dd = el('dd', value); if (source) dd.append(tag(source)); dl.append(el('dt', name), dd); };
+  row('Launches', b.count.toLocaleString());
+  if (b.level === 'untimed') row('Command-buffer time', C.formatTime(b.dur), 'measured');
+  else row('GPU time', layout.axis === 'time' ? C.formatTime(b.dur) + partial(b, 'dur') : 'not timed', timeTag());
+  row('FLOPs', C.formatCount(b.flops, 'FLOP') + partial(b, 'flops'), costSource);
+  row('Bytes read + written', C.formatCount(b.bytes, 'B') + partial(b, 'bytes'), costSource);
+  row('Compute density', b.missing.flops || b.missing.bytes ? '—' : density(b.flops, b.bytes), costSource && 'from ' + costSource + ' counts');
+  box.append(dl);
+  const launch = launchOf(b);
+  if (b.level === 'function' && launch != null) {
+    const stack = P.stacks[L.stack[launch]], inferred = P.stackInferred[L.stack[launch]] || 0, here = b.depth - 2;
+    box.append(el('p', 'Call path (outermost first)', 'note'));
+    const list = el('ol', null, 'stack');
+    stack.forEach((f, i) => {
+      const item = el('li', P.frames[f], i === here ? 'here' : '');
+      if (i < inferred) item.append(tag('inferred'));
+      list.append(item);
+    });
+    box.append(list);
+    if (inferred) box.append(el('p', `Inferred: the capture keeps only the innermost frames of each stack. Every other recorded stack through ${P.frames[stack[inferred]]} has the callers marked inferred.`, 'note'));
+  }
+  if (b.level === 'kernel' && launch != null) {
+    const kernel = L.kernel[launch];
+    box.append(el('code', P.kernelNames[kernel], 'full-name'));
+    const more = el('dl');
+    const add = (name, value) => more.append(el('dt', name), el('dd', value));
+    add('Layer · role', (L.layer[launch] >= 0 ? P.layers[L.layer[launch]] : C.NO_LAYER) + ' · ' + (L.role[launch] >= 0 ? P.roles[L.role[launch]] : C.NO_ROLE));
+    if (L.shape[launch] >= 0) add('Shape', P.shapes[L.shape[launch]]);
+    add('Step', P.steps[L.step[launch]].label + ' · ' + P.steps[L.step[launch]].phase);
+    add('Launch index', b.first === b.last ? String(L.index[launch]) : L.index[launch] + '–' + L.index[layout.launches[b.last]]);
+    box.append(more);
+    const actions = el('p', null, 'actions');
+    const open = el('a', 'Open in timeline ↗'); open.href = 'timeline.html?round=' + encodeURIComponent(P.steps[L.step[launch]].round) + '&launch=' + L.index[launch];
+    actions.append(open);
+    if (P.sourceUrls[kernel]) { const src = el('a', 'Kernel source ↗'); src.href = P.sourceUrls[kernel]; src.title = 'Opens in VS Code'; actions.append(src); }
+    box.append(actions);
+  }
+  if (b.level === 'untimed') {
+    const go = el('button', 'Show this step in launch order'); go.type = 'button';
+    go.onclick = () => { select.value = String(b.step); select.onchange(); };
+    box.append(go);
+  }
+}
+
+// Table twin: what is inside the selected bar, folding single-child levels so it never lists one row.
+function inside(b) {
+  let depth = b ? b.depth + (b.rows || 1) : 0, title = b ? b.label : (state.step === 'all' ? 'Whole run' : P.steps[state.step].label);
+  const within = x => !b ? true : x.first >= b.first && x.last <= b.last && x.first >= 0;
+  for (;;) {
+    const bars = (layout.byDepth.get(depth) || []).filter(within);
+    if (!bars.length) return {title, bars: []};
+    const keys = new Set(bars.map(x => x.key));
+    if (keys.size === 1 && layout.byDepth.has(depth + 1) && bars[0].level !== 'untimed') { title = bars[0].label; depth++; continue; }
+    return {title, bars};
+  }
+}
+function table(b) {
+  const {title, bars} = inside(b);
+  const rows = new Map();
+  for (const x of bars) {
+    // Steps without kernel times fold into one row per phase.
+    const key = x.level === 'untimed' ? 'untimed:' + P.steps[x.step].phase : x.key;
+    const label = x.level === 'untimed' ? P.steps[x.step].phase + ' steps without kernel times' : x.label;
+    const r = rows.get(key) || {label, level: x.level, bars: [], count: 0, flops: 0, bytes: 0, dur: 0, inferred: 0, missing: {flops: 0, bytes: 0, dur: 0}};
+    r.bars.push(x); r.count += x.count; r.flops += x.flops; r.bytes += x.bytes; r.dur += x.dur; r.inferred += x.inferred || 0;
+    for (const key in r.missing) r.missing[key] += x.missing[key];
+    rows.set(key, r);
+  }
+  const list = [...rows.values()];
+  const byTime = layout.axis === 'time' && list.every(r => r.level !== 'untimed' && !r.missing.dur);
+  const metric = byTime ? 'dur' : 'flops';
+  const total = list.reduce((s, r) => s + r[metric], 0) || 1;
+  list.sort((a, b) => b[metric] - a[metric]);
+  $('table-title').textContent = 'Inside ' + title;
+  $('table-note').textContent = list.length ? `${list.length.toLocaleString()} distinct entries. Click a name to select its first bar.` : 'Nothing below this bar.';
+  const t = $('table');
+  t.replaceChildren();
+  const head = el('tr');
+  for (const [name, source] of [['Name'], ['Bars'], ['Launches'], ['GPU time', timeTag()], ['FLOPs', costSource], ['Bytes', costSource], [byTime ? 'Share of GPU time' : 'Share of FLOPs']]) {
+    const th = el('th', name); th.scope = 'col'; if (source) th.append(tag(source)); head.append(th);
+  }
+  const thead = el('thead'); thead.append(head); t.append(thead);
+  const body = el('tbody');
+  for (const r of list) {
+    const tr = el('tr'), name = el('td'), pick = el('button', r.label); pick.type = 'button';
+    pick.onclick = () => { state.selected = r.bars[0]; zoomTo(r.bars[0]); };
+    name.append(pick);
+    if (r.level !== 'untimed' && list.some(x => x.level !== r.level)) name.append(tag(LEVELS[r.level] || r.level));
+    if (r.inferred) name.append(tag(r.inferred === r.count ? 'inferred' : 'partly inferred'));
+    tr.append(name);
+    for (const value of [r.bars.length.toLocaleString(), r.count.toLocaleString(),
+                         r.missing.dur ? '—' : C.formatTime(r.dur) + (r.level === 'untimed' ? ' (measured buffers)' : ''),
+                         r.missing.flops ? '—' : C.formatCount(r.flops, 'FLOP'), r.missing.bytes ? '—' : C.formatCount(r.bytes, 'B'),
+                         (100 * r[metric] / total).toFixed(1) + '%']) tr.append(el('td', value));
+    body.append(tr);
+  }
+  t.append(body);
+}
+
+// ---- Interaction ----------------------------------------------------------------------------
+function hit(mx, my) {
+  const depth = Math.floor((my - AXIS) / (ROW + GAP));
+  if (depth < 0) return null;
+  const k = scale(), x = state.view[0] + mx / k, slack = 3 / k;
+  let best = null, gap = Infinity;
+  for (const d of [depth, depth - 1]) {
+    for (const b of layout.byDepth.get(d) || []) {
+      if (d !== depth && (b.rows || 1) < 2) continue;
+      if (b.x0 > x + slack) break;
+      if (b.x1 < x - slack) continue;
+      const distance = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0;
+      if (distance < gap) { best = b; gap = distance; }
+    }
+  }
+  return best;
+}
+function zoomTo(b) {
+  const pad = (b.x1 - b.x0) * 0.02;
+  state.view = clampView([b.x0 - pad, b.x1 + pad]);
+  render();
+}
+const clampView = view => C.clampView(view, layout.extent, layout.axis === 'time' ? 20 : 1);
+const tip = $('tip');
+function showTip(b, mx, my) {
+  if (!b) { tip.hidden = true; return; }
+  tip.replaceChildren(el('b', b.label));
+  const line = text => tip.append(el('div', text));
+  line(`${LEVELS[b.level] || b.level} · ${b.count.toLocaleString()} launch${b.count === 1 ? '' : 'es'}`);
+  if (layout.axis === 'time' || b.level === 'untimed') line((b.level === 'untimed' ? 'command buffer ' : 'GPU time ') + C.formatTime(b.dur) + (b.level === 'untimed' ? ' (measured)' : ' (≈ estimated)'));
+  line(`${C.formatCount(b.flops, 'FLOP')} · ${C.formatCount(b.bytes, 'B')}` + (costSource ? ` (${costSource})` : ''));
+  if (b.inferred) line(`Inferred caller for ${b.inferred.toLocaleString()} of ${b.count.toLocaleString()} launches: not recorded, see details`);
+  tip.hidden = false;
+  const box = canvas.parentElement.getBoundingClientRect();
+  tip.style.left = Math.min(mx + 14, box.width - tip.offsetWidth - 8) + 'px';
+  tip.style.top = (my + 18) + 'px';
+}
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = {x: e.clientX, view: [...state.view], moved: false}; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  if (drag) {
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 3) drag.moved = true;
+    if (drag.moved) {
+      const shift = dx / (canvas.clientWidth / (drag.view[1] - drag.view[0]));
+      state.view = clampView([drag.view[0] - shift, drag.view[1] - shift]);
+      tip.hidden = true; paint(); return;
+    }
+  }
+  const b = hit(mx, my);
+  if (b !== state.hover) { state.hover = b; paint(); }
+  showTip(b, mx + 4, my + 4);
+});
+canvas.addEventListener('pointerup', e => {
+  const moved = drag?.moved; drag = null;
+  if (moved) return;
+  const r = canvas.getBoundingClientRect(), b = hit(e.clientX - r.left, e.clientY - r.top);
+  state.selected = b;
+  if (b) zoomTo(b); else render();
+});
+canvas.addEventListener('pointerleave', () => { tip.hidden = true; if (state.hover) { state.hover = null; paint(); } });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect(), k = scale(), x = state.view[0] + (e.clientX - r.left) / k;
+  const factor = Math.exp((e.deltaY || e.deltaX) * 0.0015);
+  state.view = clampView([x - (x - state.view[0]) * factor, x + (state.view[1] - x) * factor]);
+  paint();
+}, {passive: false});
+canvas.addEventListener('keydown', e => {
+  const span = state.view[1] - state.view[0];
+  if (e.key === 'Escape') { fit(); paint(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const s = (e.key === 'ArrowLeft' ? -1 : 1) * span * 0.1; state.view = clampView([state.view[0] + s, state.view[1] + s]); paint(); }
+  else if (e.key === '+' || e.key === '=' || e.key === '-') { const c = (state.view[0] + state.view[1]) / 2, f = e.key === '-' ? 1.25 : 0.8; state.view = clampView([c - span * f / 2, c + span * f / 2]); paint(); }
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.activeElement !== canvas) { fit(); paint(); } });
+new ResizeObserver(() => layout && paint()).observe(canvas.parentElement);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
+
+// ---- Start ----------------------------------------------------------------------------------
+(function start() {
+  const query = new URLSearchParams(location.search);
+  const target = query.get('round') === '*' ? null : C.resolveTarget(P, query.get('round'), query.get('launch'));
+  state.step = query.get('round') === '*' ? 'all' : target ? target.step : C.defaultStep(P);
+  select.value = state.step === 'all' ? 'all' : String(state.step);
+  pressMode();
+  build(true);
+  if (target && target.launch != null) {
+    const k = layout.position.get(target.launch), bars = [...layout.byDepth.values()].flat();
+    const kernel = bars.find(b => b.level === 'kernel' && b.first <= k && b.last >= k);
+    if (kernel) {
+      state.selected = kernel;
+      const parent = bars.find(b => b.depth === kernel.depth - 1 && b.first <= k && b.last >= k);
+      return zoomTo(parent || kernel);
+    }
+  }
+  render();
+})();
+</script>
+</body>
+</html>

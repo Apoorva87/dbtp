@@ -9,6 +9,8 @@ identity = { json_path = "tensorfold.token_ids" }
 source_roots = ["tensorfold/src"]
 phases = ["prefillStepFn", "verifyFn"]
 gpu = "metal"
+# Record every command buffer of the 5 requests (285 here), not only the first 4 warm-ups.
+metal_sequence_rounds = 512
 step_boundary = "cb"
 
 qemu_unsupported = "the Linux guest has no Metal"

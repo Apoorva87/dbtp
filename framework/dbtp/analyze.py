@@ -45,8 +45,8 @@ def analyze(trace, manifest):
         counters = dict(event.get("counters", {}))
         provenance = dict(event.get("counter_source", {}))
         args = event.get("args", {})
-        if event["kind"] == "gpu_kernel" and len(args.get("grid", [])) == 3:
-            values, detail = measured_work(pack, event["name"], tuple(args["grid"]), args.get("phase", "decode"))
+        if event["kind"] == "gpu_kernel" and len(args.get("grid") or ()) == 3:  # indirect grids may be null
+            values, detail = measured_work(pack, event["name"], tuple(args["grid"]), args.get("phase"))
             row.update(detail)
             for key, value in values.items():
                 if counters.get(key) is None and value is not None:

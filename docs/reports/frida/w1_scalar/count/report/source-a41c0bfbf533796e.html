@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>w1_kernels.c</title><style>body{font:16px system-ui;margin:2em;color-scheme:light dark}pre span{display:block}pre span:target{background:Highlight;color:HighlightText}a{color:inherit}</style><a href="index.html">Instruction profile</a><nav class="dbtp-site" style="font:13px/1.5 system-ui,sans-serif;padding:6px 16px;border-bottom:1px solid #8884"><a href="../../../../../index.html">dbtp</a> · <a href="../../../../../reports/index.html">All reports</a> · Frida · w1_scalar · Basic blocks and instruction mix</nav>
+<h1>w1_kernels.c</h1><pre><span id="L1"><a href="#L1">1</a>  // Shared CPU test workload for evaluating binary instrumentation tools.</span>
+<span id="L2"><a href="#L2">2</a>  // Built twice by the Makefile: scalar (no auto-vectorization) and NEON (-O3).</span>
+<span id="L3"><a href="#L3">3</a>  // Both builds do the same arithmetic, so a tool that counts FLOPs correctly</span>
+<span id="L4"><a href="#L4">4</a>  // must report the same FLOP totals for both, even though the instruction</span>
+<span id="L5"><a href="#L5">5</a>  // counts differ (one NEON fmla does several FLOPs).</span>
+<span id="L6"><a href="#L6">6</a>  //</span>
+<span id="L7"><a href="#L7">7</a>  // Expected counts are printed at the end so a tool&#x27;s numbers can be checked.</span>
+<span id="L8"><a href="#L8">8</a>  #include &lt;stdio.h&gt;</span>
+<span id="L9"><a href="#L9">9</a>  #include &lt;stdlib.h&gt;</span>
+<span id="L10"><a href="#L10">10</a>  </span>
+<span id="L11"><a href="#L11">11</a>  #define N 4096      // vector length</span>
+<span id="L12"><a href="#L12">12</a>  #define REPS 1000   // calls to each kernel</span>
+<span id="L13"><a href="#L13">13</a>  </span>
+<span id="L14"><a href="#L14">14</a>  // 2 FLOPs per element (multiply + add).</span>
+<span id="L15"><a href="#L15">15</a>  __attribute__((noinline)) double dot(const double *a, const double *b, int n) {</span>
+<span id="L16"><a href="#L16">16</a>      double s = 0.0;</span>
+<span id="L17"><a href="#L17">17</a>      for (int i = 0; i &lt; n; i++) s += a[i] * b[i];</span>
+<span id="L18"><a href="#L18">18</a>      return s;</span>
+<span id="L19"><a href="#L19">19</a>  }</span>
+<span id="L20"><a href="#L20">20</a>  </span>
+<span id="L21"><a href="#L21">21</a>  // y = alpha*x + y: 2 FLOPs per element. Reads 2 doubles, writes 1 per element.</span>
+<span id="L22"><a href="#L22">22</a>  __attribute__((noinline)) void axpy(double alpha, const double *x, double *y, int n) {</span>
+<span id="L23"><a href="#L23">23</a>      for (int i = 0; i &lt; n; i++) y[i] = alpha * x[i] + y[i];</span>
+<span id="L24"><a href="#L24">24</a>  }</span>
+<span id="L25"><a href="#L25">25</a>  </span>
+<span id="L26"><a href="#L26">26</a>  // Pure memory traffic, no FLOPs: copies n doubles.</span>
+<span id="L27"><a href="#L27">27</a>  __attribute__((noinline)) void copy(const double *src, double *dst, int n) {</span>
+<span id="L28"><a href="#L28">28</a>      for (int i = 0; i &lt; n; i++) dst[i] = src[i];</span>
+<span id="L29"><a href="#L29">29</a>  }</span>
+<span id="L30"><a href="#L30">30</a>  </span>
+<span id="L31"><a href="#L31">31</a>  // Integer recursion: no FLOPs, many calls. fib(20) makes 21891 calls.</span>
+<span id="L32"><a href="#L32">32</a>  __attribute__((noinline)) long fib(int k) {</span>
+<span id="L33"><a href="#L33">33</a>      return k &lt; 2 ? k : fib(k - 1) + fib(k - 2);</span>
+<span id="L34"><a href="#L34">34</a>  }</span>
+<span id="L35"><a href="#L35">35</a>  </span>
+<span id="L36"><a href="#L36">36</a>  int main(void) {</span>
+<span id="L37"><a href="#L37">37</a>      double *a = malloc(N * sizeof *a), *b = malloc(N * sizeof *b);</span>
+<span id="L38"><a href="#L38">38</a>      double *y = malloc(N * sizeof *y), *z = malloc(N * sizeof *z);</span>
+<span id="L39"><a href="#L39">39</a>      for (int i = 0; i &lt; N; i++) { a[i] = i * 0.5; b[i] = 1.0 / (i + 1); y[i] = 0; }</span>
+<span id="L40"><a href="#L40">40</a>  </span>
+<span id="L41"><a href="#L41">41</a>      double acc = 0;</span>
+<span id="L42"><a href="#L42">42</a>      for (int r = 0; r &lt; REPS; r++) {</span>
+<span id="L43"><a href="#L43">43</a>          acc += dot(a, b, N);</span>
+<span id="L44"><a href="#L44">44</a>          axpy(1e-6, a, y, N);</span>
+<span id="L45"><a href="#L45">45</a>          copy(y, z, N);</span>
+<span id="L46"><a href="#L46">46</a>      }</span>
+<span id="L47"><a href="#L47">47</a>      long f = fib(20);</span>
+<span id="L48"><a href="#L48">48</a>  </span>
+<span id="L49"><a href="#L49">49</a>      printf(&quot;result acc=%.6f y0=%.6f z1=%.6f fib=%ld\n&quot;, acc, y[0], z[1], f);</span>
+<span id="L50"><a href="#L50">50</a>      printf(&quot;expected calls: dot=%d axpy=%d copy=%d fib=21891\n&quot;, REPS, REPS, REPS);</span>
+<span id="L51"><a href="#L51">51</a>      printf(&quot;expected FLOPs (double precision): dot=%lld axpy=%lld copy=0 fib=0 total=%lld\n&quot;,</span>
+<span id="L52"><a href="#L52">52</a>             2LL * N * REPS, 2LL * N * REPS, 4LL * N * REPS);</span>
+<span id="L53"><a href="#L53">53</a>      printf(&quot;expected bytes: dot read=%lld; axpy read=%lld write=%lld; copy read=%lld write=%lld\n&quot;,</span>
+<span id="L54"><a href="#L54">54</a>             16LL * N * REPS, 16LL * N * REPS, 8LL * N * REPS, 8LL * N * REPS, 8LL * N * REPS);</span>
+<span id="L55"><a href="#L55">55</a>      free(a); free(b); free(y); free(z);</span>
+<span id="L56"><a href="#L56">56</a>      return 0;</span>
+<span id="L57"><a href="#L57">57</a>  }</span></pre></html>

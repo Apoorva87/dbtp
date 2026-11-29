@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+name = "w10_memory"
+description = "libc memcpy, memset and bzero (library and dc zva bytes)"
+cwd = "workloads"
+command = ["bin/w10_memory"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+qemu_unsupported = "not built for the Linux guest yet"

@@ -27,6 +27,7 @@ summary {cursor:pointer;font-weight:600}
 </style>
 </head>
 <body>
+<nav class="dbtp-site" style="font:13px/1.5 system-ui,sans-serif;padding:6px 16px;border-bottom:1px solid #8884"><a href="index.html">dbtp</a> · <a href="reports/index.html">All reports</a> · dbtp technical run guide</nav>
 <header>
 <h1>dbtp technical run guide</h1>
 <nav aria-label="On this page"><a href="#setup">Setup</a><a href="#own-model">Your own model</a><a href="#commands">Commands</a><a href="#frida">Frida</a><a href="#dynamorio">DynamoRIO</a><a href="#qemu">QEMU</a><a href="#replay">Metal replay</a><a href="#data">Report data</a><a href="#limits">Troubleshooting</a></nav>
@@ -91,7 +92,7 @@ qemu               backend present</samp></pre>
 <h3 id="report"><code>report RUN</code> · Rebuild the report</h3>
 <pre><code>framework/bin/dbtp report framework/build/runs/w1_scalar/frida/RUN_STAMP</code></pre>
 <pre><samp>framework/build/runs/w1_scalar/frida/RUN_STAMP/report/index.html</samp></pre>
-<p>Reanalyzes the stored trace and manifest in memory and rewrites <code>report/index.html</code>, <code>report/timeline.html</code> and <code>perfetto.json</code>. The command ignores any existing <code>analysis.json</code>. No command-specific flags.</p>
+<p>Reanalyzes the stored trace and manifest in memory and rewrites <code>report/index.html</code>, <code>report/timeline.html</code> and <code>perfetto.json</code>. For Metal runs it also writes the code flame chart <code>report/flame.html</code>, the merged flame graph <code>report/flame-graph.html</code> and the data they share, <code>report/flame-data.js</code>. The command ignores any existing <code>analysis.json</code>. No command-specific flags.</p>
 <p class="source"><a href="https://github.com/Apoorva87/dbtp/blob/main/framework/dbtp/report.py">report.py:325</a></p>
 <h3 id="graph"><code>graph CAPTURE REPLAY OUTPUT [--top N] [--model PACK]</code> · Rebuild dependencies</h3>
 <pre><code>framework/bin/dbtp graph frida/results/metal-v2/w7-RUN_STAMP.json gpumetrics/w7-replay.json framework/build/generalization/standalone.html --top 25 --model qwen35</code></pre>
@@ -151,7 +152,7 @@ DYLD_INSERT_LIBRARIES="$R/frida/build/fprof/fprof.dylib" \
   FPROF_MODE=stalker FPROF_OUT="$RAW/stalker.log" "$R/workloads/bin/w1_scalar"</code></pre>
 <p>Both runs remove inherited <code>HF_</code>, <code>HUGGING_FACE_</code>, <code>DYLD_</code>, <code>TF_</code>, <code>FPROF_</code> keys and the prefixes in the spec’s <code>env_strip</code>. The profiler variables are then added only to the profiled child. dyld loads the supplied library during process startup. Gum’s constructor replaces <code>main</code> with <code>my_main</code>. The wrapper starts Stalker on the current thread, calls the saved original through a trampoline, stops following and dumps the counters.</p>
 <p>stdout stays in the manifest for identity comparison. <code>baseline-process.log</code> and <code>profiled-process.log</code> receive stderr. <code>stalker.log</code> is a TSV report with instruction counts, entry counts, FLOP classes and operand bytes. The parser reads the function table and emits untimed CPU slices. A recorded scalar example is <code>dot</code> with 1,000 calls, 8,192,000 double-precision FLOPs and 65,536,000 B read.</p>
-<p class="source"><a href="https://github.com/Apoorva87/dbtp/blob/main/framework/dbtp/backends/frida.py">frida.py:44, :97, :174 and :359</a> · <a href="https://github.com/Apoorva87/dbtp/blob/main/frida/scripts/fprof.c">fprof.c:1898 and :2137</a> · Verified Stalker report</p>
+<p class="source"><a href="https://github.com/Apoorva87/dbtp/blob/main/framework/dbtp/backends/frida.py">frida.py:44, :97, :174 and :359</a> · fprof.c:1898 and :2137 · Verified Stalker report</p>
 </details>
 <details open><summary>Metal path · fprof v2</summary>
 <pre><code>framework/bin/dbtp run w6_mlx --tool frida</code></pre>

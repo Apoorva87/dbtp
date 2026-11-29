@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 import json
 from pathlib import Path
+import tempfile
 import unittest
 
-from check_export import checks, LIMIT, SCREENSHOT_LIMIT
+from check_export import checks, LIMIT, REPORT_LIMIT, SCREENSHOT_LIMIT, scan
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -19,6 +20,18 @@ class ExportChecks(unittest.TestCase):
         self.assertIn("binary files", checks(path, image[:24]))
         self.assertIn("binary files", checks(path, image + b"trailing payload"))
         self.assertIn("oversized files", checks(path, image + b"x" * SCREENSHOT_LIMIT))
+
+    def test_published_report_pages_may_be_larger_but_are_still_scanned(self):
+        page = Path("docs/reports/frida/w7_qwen2b/gpu/timeline.html")
+        self.assertNotIn("oversized files", checks(page, b" " * (LIMIT + 1), "someone", "somehost"))
+        self.assertIn("home paths", checks(page, b"/" + b"Users/bob " + b" " * (LIMIT + 1), "someone", "somehost"))
+        self.assertIn("oversized files", checks(page, b" " * (REPORT_LIMIT + 1), "someone", "somehost"))
+        self.assertIn("oversized files", checks(Path("framework/dbtp/report.py"), b" " * (LIMIT + 1), "someone", "somehost"))
+        with tempfile.TemporaryDirectory() as directory:
+            large = Path(directory) / "docs/reports/w7/timeline.html"
+            large.parent.mkdir(parents=True)
+            large.write_bytes(b"/" + b"Users/bob " + b" " * (LIMIT + 1))
+            self.assertTrue(scan(Path(directory)))
 
     def test_rejects_personal_values_and_artifacts(self):
         probes = {

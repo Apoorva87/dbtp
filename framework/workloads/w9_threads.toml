@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+name = "w9_threads"
+description = "Scalar kernel on 8 threads (lost-increment check)"
+cwd = "workloads"
+command = ["bin/w9_threads"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+compare = { cpu_functions = ["work"] }
+qemu_unsupported = "not built for the Linux guest yet"

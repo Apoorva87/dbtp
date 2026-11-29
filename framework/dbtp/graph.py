@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 
 from .gpu.model import calibration_for, load_model, shared_kernel_prefix, short_name
+from .symbols import vscode
 
 
 UNCERTAIN_EDGES = {"?", "possible"}
@@ -54,6 +55,9 @@ class Launch:
     pipeline_id: str | None = None
     grid: tuple = ()
     bindings_available: bool = True
+    group: tuple = ()
+    phase: str = "unknown"
+    call_site: str | None = None
 
     def __post_init__(self):
         if self.replay_ns is not None and self.replay_ns <= 0:
@@ -258,7 +262,8 @@ def layer_segments(launches, model=None):
     """Identify repeated blocks and their repeated sub-units in launch order."""
     rule = model.data.get("layer") if model else None
     layers = []
-    for start, size, count in repeated_layers(launches):
+    groups = repeated_layers(launches)
+    for group, (start, size, count) in enumerate(groups, 1):
         if rule and (size, count) == (rule["size"], rule["count"]):
             offsets = [i + 1 - start for i in range(start, start + size)
                        if re.search(rule["marker_pattern"], launches[i].name)][rule["stride"]-1::rule["stride"]]
@@ -271,7 +276,8 @@ def layer_segments(launches, model=None):
         nested = repeated_layers(launches[start:start + size])
         for block in range(count):
             base = start + block * size
-            label = f"Block {block + 1} ({size} launches)"
+            # Several repeated groups would otherwise share the labels "Block 1", "Block 2", ...
+            label = (f"Group {group} block {block + 1}" if len(groups) > 1 else f"Block {block + 1}") + f" ({size} launches)"
             if not nested:
                 layers.append((base, base + size, label))
                 continue
@@ -284,6 +290,20 @@ def layer_segments(launches, model=None):
     return layers
 
 
+UNIT_LABEL = re.compile(r"(?:Group (\d+) )?Block \d+ \(\d+ launches\)(?: · part (\d+))?$")
+GAP_PLACES = {"Prologue": "in prologue", "Between blocks": "between blocks", "Epilogue": "in epilogue",
+              "Command buffer": "in command buffer"}
+
+
+def unit_name(kind):
+    """Name a repeated unit without its copy number, so copies share role names but units do not."""
+    match = UNIT_LABEL.match(kind)
+    if not match:
+        return kind
+    group, part = match.groups()
+    return (f"group {group} " if group else "") + "block" + (f" part {part}" if part else "")
+
+
 def layer_annotations(launches, layers, model=None):
     config = model.data if model else {}
     annotations = {}
@@ -293,7 +313,7 @@ def layer_annotations(launches, layers, model=None):
         label = f"L{layer} {kind}" if roles else kind
         for slot, index in enumerate(range(start, end)):
             label_name = launches[index].short_name or short_name(launches[index].name)
-            role = roles[slot] if slot < len(roles) else f"{label_name} #{slot + 1} in unit"
+            role = roles[slot] if slot < len(roles) else f"{label_name} #{slot + 1} of {unit_name(kind)}"
             annotations[index] = (label, role)
     first, last = (layers[0][0], layers[-1][1]) if layers else (0, 0)
     gaps = [(0, first, "Prologue"), (first, last, "Between blocks"),
@@ -303,7 +323,16 @@ def layer_annotations(launches, layers, model=None):
         for slot, index in enumerate(range(start, end)):
             name = launches[index].short_name or short_name(launches[index].name)
             if index not in annotations:
-                annotations[index] = (label, roles[slot] if slot < len(roles) else f"{name} #{slot + 1} in unit")
+                # Default names carry their section, so a prologue launch never merges with a block role.
+                annotations[index] = (label, roles[slot] if slot < len(roles)
+                                      else f"{name} #{slot + 1} {GAP_PLACES[label]}")
+    if layers and config.get("last_layer_final_role"):
+        final = layers[-1][1] - 1
+        annotations[final] = (annotations[final][0], config["last_layer_final_role"])
+    patterns = config.get("role_patterns", {})
+    for index, (label, role) in annotations.items():
+        if role in patterns and not re.search(patterns[role], launches[index].name):
+            annotations[index] = (label, role + "?")
     return annotations
 
 
@@ -316,6 +345,30 @@ def ambiguous_capture(capture):
         if any(item["index"] in buffers for item in row.get("constants", ())):
             return True
     return False
+
+
+# A replayed case times a launch only if the launch does about the same work; beyond this FLOP ratio
+# (for example 29 prefill rows against a 1-row replay with the same grid) the replay time is not reused.
+REPLAY_WORK_TOLERANCE = 2.0
+
+
+def launch_phase(frames, phase_frames):
+    """Name the phase of a launch from its CPU stack, innermost matching frame first."""
+    for frame in frames or ():
+        for phase, pattern in phase_frames.items():
+            if re.search(pattern, frame):
+                return phase
+    return "unknown"
+
+
+def modeled_work(model, name, grid, phase, constants=()):
+    """Return the cost model's (FLOPs, bytes read, bytes written) for this exact launch, or None."""
+    if not model.cost or len(grid) != 3:
+        return None
+    inline = {c["index"]: bytes.fromhex(c["hex"]) for c in constants if c.get("hex")}
+    estimate = model.cost(name, tuple(grid), {"function": name, "constants": inline,
+                                              "phase": None if phase == "unknown" else phase})
+    return tuple(estimate[:3]) if estimate else None
 
 
 def read_frida_rounds(path, replay=None, *, model=None, timings=None, untimed=None, calibration=None, capture_data=None):
@@ -356,8 +409,14 @@ def read_frida_rounds(path, replay=None, *, model=None, timings=None, untimed=No
     sources = {}
     sources_by_id = {}
     pipeline_names = {}
+    site_frames = {}
+    phase_frames = model.data.get("phase_frames", {})
+    replay_phase = calibration.get("replay_phase", "decode")
     for kernel in capture["kernels"]:
         name = kernel["function"]
+        for site in kernel.get("call_sites") or ():
+            if site.get("id"):
+                site_frames[site["id"]] = site.get("frames", ())
         file = kernel.get("source_file")
         digest = kernel.get("source_sha256")
         source = (path.parent / file).resolve() if file and digest else None
@@ -406,11 +465,20 @@ def read_frida_rounds(path, replay=None, *, model=None, timings=None, untimed=No
         source, line, access, indirect = origin
         constants = {c["index"] for c in record.get("constants", ())}
         bindings = []
+        phase = launch_phase(site_frames.get(record.get("call_site")), phase_frames)
         candidates = recipes[name]
         if "grid" in record and "group" in record:
             candidates = [(case, ns) for case, ns in candidates
                           if case["grid"] == record["grid"] and case["group"] == record["group"]]
+        if phase not in ("unknown", replay_phase):
+            # The replay measured another phase's launch; its bindings and work can differ.
+            candidates = []
         case, replay_ns = candidates[0] if len(candidates) == 1 else ({}, None)
+        # Model this exact launch from its grid and inline constants; never borrow another shape's cost.
+        work = modeled_work(model, name, record["grid"], phase, record.get("constants", ())) if record.get("grid") else None
+        if work and case and isinstance(case.get("flops"), int) and case["flops"] > 0 and work[0] > 0:
+            if max(work[0], case["flops"]) / min(work[0], case["flops"]) > REPLAY_WORK_TOLERANCE:
+                case, replay_ns = {}, None
         ranges = case.get("buffers", ())
         durations = [duration for _, duration in candidates]
         bounds = (min(durations), max(durations)) if len(durations) > 1 else None
@@ -436,16 +504,23 @@ def read_frida_rounds(path, replay=None, *, model=None, timings=None, untimed=No
             bindings.append(Binding(buffer["id"], offset, span or size - offset, index, usage, argument_line,
                                     extent, argument_name))
         observed = timings.get(str(sequence_index))
-        selected_metrics = metrics[name]
-        if case and all(isinstance(case.get(k), int) for k in ("flops", "read_bytes", "write_bytes")):
+        if work:
+            selected_metrics = {work}
+        elif case and all(isinstance(case.get(k), int) for k in ("flops", "read_bytes", "write_bytes")):
             selected_metrics = {tuple(case[k] for k in ("flops", "read_bytes", "write_bytes"))}
+        elif record.get("grid"):
+            selected_metrics = set()
+        else:
+            selected_metrics = metrics[name]
         rounds[cb].append(Launch(name, tuple(bindings), replay_ns=observed or replay_ns, source=source,
                                  source_line=line, round=cb, indirect=indirect, replay_bounds=bounds,
                                  model=tuple(sorted(selected_metrics)) if model.cost else (),
                                  short_name=short_name(name, model, prefix), replay_method="zero data" if observed else "isolated",
                                  untimed=untimed.get(str(sequence_index)) or (WITHDRAWN if withdraw and replay is None else None),
                                  pipeline_id=pipeline_id, grid=tuple(record.get("grid") or ()),
-                                 bindings_available=record.get("bindings_available", True)))
+                                 bindings_available=record.get("bindings_available", True),
+                                 group=tuple(record.get("group") or ()), phase=phase,
+                                 call_site=record.get("call_site")))
     buffers = {cb["seq"]: cb for cb in capture["command_buffers"]}
     for cb, launches in sorted(rounds.items()):
         buffer = buffers.get(cb)
@@ -458,6 +533,9 @@ def read_frida_rounds(path, replay=None, *, model=None, timings=None, untimed=No
 
 def repeating_buffer_period(signatures):
     for start in range(len(signatures) - 1):
+        if len(set(signatures[start:])) == 1:
+            # Every remaining command buffer runs the same launches: a period of one.
+            return start, 1, len(signatures)
         for period in range(2, (len(signatures) - start) // 2 + 1):
             unit = signatures[start:start + period]
             if len(set(unit)) == 1:
@@ -503,6 +581,11 @@ def logical_steps(buffers, boundary):
         if match is None:
             return by_buffer("No repeating group of command buffers was detected. Showing one command buffer per step.")
         start, period, end = match
+        if period == 1:
+            # Grouping identical command buffers in ones adds nothing; keep their own numbers.
+            return by_buffer(f"All {len(buffers) - start} command buffers"
+                             + (f" after the first {start}" if start else "")
+                             + " run the same launch sequence. Each command buffer is one step.")
         if start:
             groups.append(([launch for _, _, launches in buffers[:start] for launch in launches], "Capture prefix"))
         for offset in range(start, end, period):
@@ -536,7 +619,8 @@ def capture_edges(launches):
                 if "unknown" in (a.access, b.access):
                     kind = "?"
                 elif a.offset == b.offset:
-                    kind, end = "exact (same start)", start + 1
+                    # Same start offset proves overlap at the first byte only, whatever the extents say.
+                    kind, end = "same start", start + 1
                 elif a.extent != "unknown" and a.offset <= b.offset < a.offset + a.length:
                     # An unknown read length still proves an access at its first byte.
                     if b.extent == "unknown":
@@ -558,7 +642,131 @@ def capture_edges(launches):
                 writers[binding.buffer].append((after, binding))
 
 
-def dependency_diagram(launches, edges, stats, start, end, sections, missing, annotations):
+# Viz guide §2: five density bins relative to the ridge, <1/64 · 1/64–1/8 · 1/8–1/2 · 1/2–2 · >2 × ridge.
+DENSITY_LIMITS = (1 / 64, 1 / 8, 1 / 2, 2)
+# The viz guide's measured ridge (13.31 TFLOP/s ÷ 450.4 GB/s, FP32 FMA), used only when a run has no peaks.
+GUIDE_RIDGE = 29.6
+# Average glyph advance of the system sans, in em, for fitting labels into nodes.
+GLYPH_EM = 0.56
+# Stands for the step number in step templates that several identical steps share.
+CB = "@CB@"
+
+
+def run_ridge(calibration):
+    """Ridge point in FLOP/B from the run's measured peaks, as the timeline computes it."""
+    gflops, gbs = (calibration or {}).get("peak_gflops"), (calibration or {}).get("peak_gbs")
+    if gflops and gbs:
+        return gflops / gbs, f"{gflops / 1000:.2f} TFLOP/s ÷ {gbs:g} GB/s, measured peaks"
+    return GUIDE_RIDGE, "the viz guide's reference ridge; this run records no peaks"
+
+
+def density_fill(launches, ridge):
+    bins = {1 + sum(f / (r + w) >= ridge * limit for limit in DENSITY_LIMITS)
+            for launch in launches for f, r, w in launch.model if r + w}
+    return f"d{next(iter(bins))}" if len(bins) == 1 else "axis"
+
+
+def fit_label(text, width, size=13):
+    room = int(width / (size * GLYPH_EM))
+    if room < 2:
+        return ""
+    return text if len(text) <= room else text[:room - 1].rstrip() + "…"
+
+
+def detail_label(name, width):
+    """The full short name at 90px or wider, the family at 28–90px, nothing narrower (viz guide §4)."""
+    if width >= 90:
+        return fit_label(name, width - 8)
+    if width >= 28:
+        return fit_label(re.split(r"[ _]", name, maxsplit=1)[0], width - 8)
+    return ""
+
+
+def node_open(index, label, extra=""):
+    from html import escape
+
+    return (f'<g class="node" tabindex="0" role="button" data-card="card-{CB}-{index}" '
+            f'aria-label="{escape(label, quote=True)}"{extra}>')
+
+
+def source_url(launch):
+    location = dict(file=launch.source.resolve().as_posix(), line=launch.source_line) if launch.source else None
+    return vscode(location) or None
+
+
+def step_ranges(numbers, noun="CB"):
+    spans = []
+    for number in sorted(numbers):
+        if spans and number == spans[-1][1] + 1:
+            spans[-1][1] = number
+        else:
+            spans.append([number, number])
+    text = ", ".join(str(a) if a == b else f"{a}–{b}" for a, b in spans)
+    count = len(numbers)
+    return f"{noun} {text}" + (f" ({count} {'steps' if noun != 'CB' else 'command buffers'})" if count > 1 else "")
+
+
+def launch_card(launches, i, sections, annotations, inputs, missing, ridge, timeline, binding_base=0):
+    """The hover card of one launch: value first, label after, a source tag on every number."""
+    from html import escape
+
+    launch = launches[i]
+    label = launch.short_name or short_name(launch.name)
+    parts = [f"<strong>Launch {i} · {escape(label)}</strong>"]
+    if i in annotations:
+        parts.append(f"<p>{escape(' · '.join(annotations[i]))} (position-derived)</p>")
+    operation = "GPU kernel" if launch.kind == "dispatch" else "Metal operation"
+    parts.append(f"<p>{operation} · <code>{escape(launch.name)}</code></p>")
+    if launch.replay_ns:
+        tag = "replayed (zero data)" if launch.replay_method == "zero data" else f"replayed · {launch.replay_method}"
+        parts.append(f"<p>{launch.replay_ns / 1000:,.2f} µs [{tag}]</p>")
+    elif launch.replay_bounds:
+        low, high = launch.replay_bounds
+        parts.append(f"<p>{low / 1000:,.2f}–{high / 1000:,.2f} µs [replayed · range over matching cases]</p>")
+    else:
+        parts.append("<p>Replay time unavailable" + (f" · {escape(launch.untimed)}" if launch.untimed else "") + "</p>")
+    # Work can differ between steps that share this card (attention grows with the context); the page
+    # replaces this block when the step's own model differs.
+    work = []
+    for flops, read, written in launch.model:
+        work.append(f"<p>{flops:,} FLOPs [modeled] · {read:,} B read [modeled] · {written:,} B written [modeled]</p>")
+        if read + written:
+            value = flops / (read + written)
+            ratio = value / ridge
+            work.append(f"<p>{value:.3g} FLOP/B [modeled] · {'memory' if ratio < 1 else 'compute'}-bound "
+                        f"({ratio:.2g}× ridge)</p>")
+    if not launch.model and launch.kind == "dispatch":
+        work.append("<p>Work and traffic unavailable</p>")
+    parts.append(f'<div data-m="{i}">' + "".join(work) + "</div>")
+    if launch.grid:
+        parts.append(f"<p>Grid {' × '.join(map(str, launch.grid))}"
+                     + (f" · group {' × '.join(map(str, launch.group))}" if launch.group else "")
+                     + f" · phase {escape(launch.phase)}</p>")
+    if launch.indirect:
+        parts.append("<p>Indirect access · dependencies may be incomplete</p>")
+    links = []
+    if launch.source:
+        parts.append(f"<p>{escape(launch.source.name)}:{launch.source_line}</p>")
+        links.append(f'<a href="{escape(source_url(launch))}">Kernel source ↗</a>')
+    links.append(f'<a href="#cb{CB}-{i}">Launch row</a>')
+    if timeline and launch.kind == "dispatch":
+        links.append(f'<a href="timeline.html?round={CB}&amp;launch={i}">Timeline ↗</a>')
+    parts.append('<p class="links">' + " · ".join(links) + "</p>")
+    rows = "".join(f"<li>From launch {before} · {escape(launches[before].short_name or short_name(launches[before].name))}"
+                   f" · {escape(sections[before])}</li>" for before in sorted(inputs.get(i, ())))
+    if i in missing:
+        rows += "<li>? No producer captured for one input</li>"
+    if rows:
+        parts.append(f"<h3>Inputs across sections</h3><ul>{rows}</ul>")
+    # Buffer ids and offsets differ between otherwise identical steps; the page fills these slots per step.
+    arguments = "".join(f"<li>{escape(b.argument_name or f'Arg {b.argument}')} · {escape(b.access)} · "
+                        f'<span data-b="{binding_base + n}"></span></li>' for n, b in enumerate(launch.bindings))
+    if arguments:
+        parts.append(f"<ul>{arguments}</ul>")
+    return f'<template id="card-{CB}-{i}">' + "".join(parts) + "</template>"
+
+
+def dependency_diagram(launches, edges, stats, start, end, sections, missing, ridge):
     from html import escape
 
     levels = stats["depth"][start:end]
@@ -567,11 +775,11 @@ def dependency_diagram(launches, edges, stats, start, end, sections, missing, an
     points = {}
     for i in range(start, end):
         level = stats["depth"][i] - min(levels)
-        duration = launches[i].replay_ns or (launches[i].replay_bounds or (0, 0))[1]
-        width = max(6, min(step - 6, duration / 360))
+        width = max(6, min(step - 6, replay_weight(launches[i]) / 360))
         points[i] = (26 + level * step, 40 + lanes[level] * 26, width)
         lanes[level] += 1
     critical = set(zip(stats["critical"], stats["critical"][1:]))
+    on_path = set(stats["critical"])
     pairs = defaultdict(list)
     boundary = defaultdict(set)
     for edge in edges:
@@ -580,99 +788,74 @@ def dependency_diagram(launches, edges, stats, start, end, sections, missing, an
         elif edge.before < start and edge.after in points:
             boundary[edge.after].add(edge.before)
     lines = []
-    cards = []
-    cb = launches[start].round
     for after in sorted(boundary.keys() | (missing.keys() & points.keys())):
         x, y, _ = points[after]
         end_y = y + 9
         for before in sorted(boundary[after]):
-            origin = escape((launches[before].short_name or short_name(launches[before].name)))
-            section = escape(sections[before])
-            label = f"← launch {before} {origin} ({section})"
-            lines.append(f'<a href="#cb{cb}-{before}"><title>{label}</title>'
+            origin = escape(launches[before].short_name or short_name(launches[before].name))
+            label = f"← launch {before} {origin} ({escape(sections[before])})"
+            lines.append(f'<a href="#cb{CB}-{before}"><title>{label}</title>'
                          f'<path d="M{x-14} {end_y-6} L{x} {end_y}" stroke="var(--ink2)" fill="none"/></a>')
         if after in missing:
-            target = missing[after]
-            lines.append(f'<a href="#{target}"><title>No producer captured for launch {after}</title>'
+            lines.append(f'<a href="#{missing[after]}"><title>No producer captured for launch {after}</title>'
                          f'<text x="{x-19}" y="{end_y-4}">?</text>'
-                         f'<path d="M{x-14} {end_y} H{x}" stroke="var(--deemph)" stroke-width="2"/></a>')
+                         f'<path d="M{x-14} {end_y} H{x}" stroke="var(--ink2)" stroke-width="2"/></a>')
     for (before, after), pair in sorted(pairs.items(), key=lambda item: item[0] in critical):
         x, y, width = points[before]
         a, b, _ = points[after]
-        unresolved = all(e.kind in UNCERTAIN_EDGES for e in pair)
-        modeled = all(e.kind == "modeled range" for e in pair)
         emphasized = (before, after) in critical
-        color = "var(--ink2)" if emphasized else "var(--deemph)"
+        # Viz guide §4b C: with a critical path shown, other edges recede to --deemph; otherwise --ink2 (≥3:1).
+        color = "var(--ink2)" if emphasized or not critical else "var(--deemph)"
+        dotted = ' stroke-dasharray="1 3"' if all(e.kind == "modeled range" for e in pair) else ""
         y, b = y + 9, b + 9
         path = f"M{x+width} {y} L{a} {b}"
         if stats["depth"][after] - stats["depth"][before] > 1 or a <= x + width:
             apex = max(4, min(y, b) - 51)
             path = f"M{x+width} {y} C{x+width} {apex} {a} {apex} {a} {b}"
         kinds = ", ".join(sorted({e.kind for e in pair}))
-        lines.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="{2 if emphasized else 1}" '
-                     f'opacity="{.6 if modeled else 1}"><title>{len({e.buffer for e in pair})} buffers · {kinds}</title></path>')
-        if unresolved:
+        lines.append(f'<path d="{path}" fill="none" stroke="{color}" stroke-width="{2 if emphasized else 1}"{dotted}>'
+                     f'<title>{len({e.buffer for e in pair})} buffers · {kinds}</title></path>')
+        if all(e.kind in UNCERTAIN_EDGES for e in pair):
             lines.append(f'<text x="{a-8}" y="{b-6}">?</text>')
     for i, (x, y, width) in points.items():
         launch = launches[i]
-        label = (launch.short_name or short_name(launch.name))
-        detail = escape(launch.name)
-        link = (f"vscode://file{launch.source.resolve().as_posix()}:{launch.source_line}"
-                if launch.source else f"#cb{launch.round}-{i}")
-        bins = {1 + sum(f / (r+w) >= threshold for threshold in (.4625, 3.7, 14.8, 59.2))
-                for f, r, w in launch.model if r+w}
-        density = f"d{next(iter(bins))}" if len(bins) == 1 else "axis"
-        title = escape(f"Launch {i} · {label}", quote=True)
-        key = f"card-{launch.round}-{i}"
-        stroke = 'stroke="var(--ink)" stroke-width="2"' if i in stats["critical"] else ""
-        fill = f"var(--{density})"
+        label = launch.short_name or short_name(launch.name)
+        fill = density_fill([launch], ridge)
+        stroke = ' stroke="var(--ink)" stroke-width="2"' if i in on_path else ""
         if launch.kind == "copy":
-            fill, stroke = "none", 'stroke="var(--ink2)" stroke-width="1"'
-        lines.append(f'<a href="{escape(link)}" aria-label="{title}" data-card="{key}">'
-                     f'<rect x="{x}" y="{y}" width="{width}" height="18" rx="3" fill="{fill}" {stroke}/>'
-                     + (f'<text x="{x+3}" y="{y+13}" class="node-label">{escape(label)}</text>' if width >= max(40, len(label) * 7 + 6) else
-                        f'<text x="{x}" y="{y-7}" class="node-label">{escape(label)}</text>' if end - start <= 4 else "") + "</a>")
-        timing = (f"{launch.replay_ns / 1000:.2f}" if launch.replay_ns else
-                  "–".join(f"{cost / 1000:.2f}" for cost in launch.replay_bounds or ()))
-        model = " / ".join(f"{f:,} FLOPs · {r:,} B read · {w:,} B written" for f, r, w in launch.model)
-        args = "".join(f"<li>{escape(b.argument_name or f'Arg {b.argument}')} · "
-                       f"{escape(b.access)} · {escape(b.buffer)} + {b.offset:,} B</li>"
-                       for b in launch.bindings)
-        inputs = "".join(f"<li>From launch {before} · {escape((launches[before].short_name or short_name(launches[before].name)))} · "
-                         f"{escape(sections[before])}</li>" for before in sorted(boundary[i]))
-        if i in missing:
-            inputs += "<li>? No producer captured for one input</li>"
-        operation = "GPU kernel" if launch.kind == "dispatch" else "Metal operation"
-        role = annotations.get(i)
-        role_line = f"<p>{escape(' · '.join(role))} (position-derived)</p>" if role else ""
-        density_text = f" · density {density}" if launch.kind == "dispatch" else ""
-        cards.append(f'<template id="{key}"><strong>{title}</strong>{role_line}<p>{operation} · {detail}</p>'
-                     f'<p>{timing + (" µs [replayed (zero data)]" if launch.replay_method == "zero data" else " µs [replayed]") if timing else "Replay unavailable"}{density_text}</p>'
-                     f'<p>{model + " [modeled]" if model else "Work and traffic unavailable"}</p>'
-                     f'<p>{escape(str(launch.source or "Source unavailable"))}:{launch.source_line or ""}</p>'
-                     + ("<p>Indirect access · dependencies may be incomplete</p>" if launch.indirect else "")
-                     + (f'<h3>Inputs across sections</h3><ul>{inputs}</ul>' if inputs else "")
-                     + f'<ul>{args}</ul></template>')
-    width = max(x+w+14 for x, _, w in points.values())
-    height = max(y+32 for _, y, _ in points.values())
-    # Keep a consistent viewBox width across prologue, block and epilogue.
-    return (f'<svg viewBox="0 0 {max(1050, width)} {height}" aria-label="Dependency graph">'
-            + "".join(lines) + "</svg>" + "".join(cards))
+            fill, stroke = "none", ' stroke="var(--ink2)" stroke-width="1"'
+        inside = detail_label(label, width)
+        text = (f'<text x="{x+4}" y="{y+13}" class="label on-{fill}">{escape(inside)}</text>' if inside else
+                f'<text x="{x}" y="{y-7}" class="label">{escape(label)}</text>' if end - start <= 4 else "")
+        lines.append(node_open(i, f"Launch {i} · {label}")
+                     + f'<rect x="{x}" y="{y}" width="{width}" height="18" rx="3" fill="var(--{fill})"{stroke}/>'
+                     + text + "</g>")
+    width = max(x + w + 14 for x, _, w in points.values())
+    height = max(y + 32 for _, y, _ in points.values())
+    return (f'<div class="diagram"><svg viewBox="0 0 {max(1050, width)} {height}" role="group" '
+            f'aria-label="Launch dependencies">' + "".join(lines) + "</svg></div>")
 
 
-def layer_diagram(launches, edges, stats, start, end, title, annotations, input_label=None):
-    """Show the intra-layer edges at a scale that has room for argument labels."""
+def layer_diagram(launches, edges, stats, start, end, title, annotations, ridge, input_label=None):
+    """Show one layer large: every node labelled with its number, role and kernel, and a key below."""
     from html import escape
 
     first_level = min(stats["depth"][start:end])
     lanes = defaultdict(list)
     for index in range(start, end):
         lanes[stats["depth"][index] - first_level].append(index)
+    width, node_width, node_height, per_row, row_step = 1050, 196, 46, 5, 112
     positions = {}
-    width, node_width, node_height = 1050, 174, 42
-    for level, indices in lanes.items():
-        for slot, index in enumerate(indices, 1):
-            positions[index] = (width * slot / (len(indices) + 1), 57 + level * 118)
+    y = 57
+    for level in sorted(lanes):
+        indices = lanes[level]
+        # Wrap wide levels so nodes never overlap; dependencies always point to a later level.
+        for chunk in range(0, len(indices), per_row):
+            row = indices[chunk:chunk + per_row]
+            for slot, index in enumerate(row):
+                positions[index] = (width / 2 + (slot - (len(row) - 1) / 2) * (width / per_row), y)
+            y += row_step
+    numbers = {index: n for n, index in enumerate(range(start, end), 1)}
     arguments = {(index, binding.argument): binding.argument_name or f"arg {binding.argument}"
                  for index in positions for binding in launches[index].bindings}
     pairs = defaultdict(set)
@@ -687,12 +870,12 @@ def layer_diagram(launches, edges, stats, start, end, title, annotations, input_
     paths, labels = [], []
     boundary = next((e for e in edges if e.before == start - 1 and e.after == start and e.kind not in UNCERTAIN_EDGES), None)
     if boundary:
-        x, y = positions[start]
-        source = next(b.argument_name for b in launches[boundary.before].bindings
-                      if b.argument == boundary.before_argument)
+        x, top = positions[start]
+        source = next((b.argument_name for b in launches[boundary.before].bindings
+                       if b.argument == boundary.before_argument), None)
         if source:
             label = f"in: {source} from {input_label or 'previous unit'}"
-            paths.append(f'<path d="M{x} 29 V{y}" stroke="var(--ink2)" fill="none"/>')
+            paths.append(f'<path d="M{x} 29 V{top}" stroke="var(--ink2)" fill="none"/>')
             labels.append(f'<text x="{x}" y="21" text-anchor="middle" class="edge-label">{escape(label)}</text>')
     skip = 0
     for (before, after), names in sorted(pairs.items()):
@@ -704,8 +887,8 @@ def layer_diagram(launches, edges, stats, start, end, title, annotations, input_
         x2 += node_width * (used_in[after] / (incoming[after] + 1) - .5)
         y1 += node_height
         label_y = y2 - 15 - (used_in[after] - 1) * 15
-        if y2 - y1 > 118:
-            side = 18 + 18 * skip if skip % 2 == 0 else width - 18 - 18 * skip
+        if y2 - y1 > row_step:
+            side = 12 + 10 * skip if skip % 2 == 0 else width - 12 - 10 * skip
             skip += 1
             path = f"M{x1} {y1} V{y1+8} H{side} V{label_y} H{x2} V{y2}"
             label_x = (side + x2) / 2
@@ -713,29 +896,41 @@ def layer_diagram(launches, edges, stats, start, end, title, annotations, input_
             bend = (y1 + label_y) / 2
             path = f"M{x1} {y1} C{x1} {bend} {x2} {bend} {x2} {y2}"
             label_x = (x1 + x2) / 2
-        color = "ink2" if (before, after) in critical else "axis"
+        emphasized = (before, after) in critical
+        color = "ink2" if emphasized or not critical else "deemph"
         values = " · ".join(sorted(names))
-        paths.append(f'<path d="{path}" stroke="var(--{color})" fill="none"><title>{escape(values)}</title></path>')
+        paths.append(f'<path d="{path}" stroke="var(--{color})" stroke-width="{2 if emphasized else 1}" fill="none">'
+                     f'<title>{escape(values)}</title></path>')
         labels.append(f'<text x="{label_x}" y="{label_y}" text-anchor="middle" class="edge-label">{escape(values)}</text>')
-    nodes = []
-    for index, (x, y) in positions.items():
+    nodes, key = [], []
+    for index, (x, top) in positions.items():
         launch = launches[index]
-        key = f"card-{launch.round}-{index}"
-        label = escape((launch.short_name or short_name(launch.name)))
-        role = escape(annotations[index][1])
-        link = (f"vscode://file{launch.source.resolve().as_posix()}:{launch.source_line}" if launch.source
-                else f"#cb{launch.round}-{index}")
-        bins = {1 + sum(f / (r+w) >= threshold for threshold in (.4625, 3.7, 14.8, 59.2))
-                for f, r, w in launch.model if r+w}
-        fill = f"d{next(iter(bins))}" if len(bins) == 1 else "axis"
-        nodes.append(f'<a href="{escape(link)}" data-card="{key}" aria-label="Launch {index} · {label}">'
-                     f'<rect x="{x-node_width/2}" y="{y}" width="{node_width}" height="{node_height}" rx="4" fill="var(--{fill})"/>'
-                     f'<text x="{x}" y="{y+17}" text-anchor="middle" class="node-label">{label}</text>'
-                     f'<text x="{x}" y="{y+34}" text-anchor="middle" class="node-label">{role}</text></a>')
-    height = max(y for _, y in positions.values()) + node_height + 18
-    return (f'<h3>{escape(title)}</h3><div class="layer-detail" tabindex="0">'
-            f'<svg viewBox="0 0 {width} {height}" aria-label="{escape(title)} dependencies">'
-            + "".join(paths + labels + nodes) + "</svg></div>")
+        kernel = launch.short_name or short_name(launch.name)
+        role = annotations[index][1]
+        fill = density_fill([launch], ridge)
+        number = numbers[index]
+        nodes.append(node_open(index, f"{number}. {role} · {kernel} · launch {index}")
+                     + f'<rect x="{x-node_width/2}" y="{top}" width="{node_width}" height="{node_height}" rx="4" fill="var(--{fill})"/>'
+                     f'<text x="{x}" y="{top+19}" text-anchor="middle" class="label on-{fill}">'
+                     f'{escape(fit_label(f"{number}. {role}", node_width - 12))}</text>'
+                     f'<text x="{x}" y="{top+37}" text-anchor="middle" class="label on-{fill}">'
+                     f'{escape(fit_label(kernel, node_width - 12))}</text></g>')
+    for index in range(start, end):
+        launch = launches[index]
+        timing = (f"{launch.replay_ns / 1000:,.2f}" if launch.replay_ns else
+                  "–".join(f"{t / 1000:,.2f}" for t in launch.replay_bounds) if launch.replay_bounds else "—")
+        url = source_url(launch)
+        link = f'<a href="{escape(url)}">Source ↗</a>' if url else "—"
+        key.append(f'<tr><td class="num">{numbers[index]}</td><td>{escape(annotations[index][1])}</td>'
+                   f'<td>{escape(launch.short_name or short_name(launch.name))}</td>'
+                   f'<td class="num"><a href="#cb{CB}-{index}">{index}</a></td><td class="num">{timing}</td>'
+                   f'<td>{link}</td></tr>')
+    height = max(top for _, top in positions.values()) + node_height + 18
+    return (f'<h3>{escape(title)}</h3><div class="diagram"><svg viewBox="0 0 {width} {height}" role="group" '
+            f'aria-label="{escape(title)} dependencies">' + "".join(paths + labels + nodes) + "</svg></div>"
+            '<details><summary>Layer table</summary><table><thead><tr><th class="num">#</th><th>Role</th>'
+            '<th>Kernel</th><th class="num">Launch</th><th class="num">Replay (µs) [replayed]</th><th>Source</th>'
+            '</tr></thead><tbody>' + "".join(key) + "</tbody></table></details>")
 
 
 def replay_weight(launch):
@@ -767,12 +962,14 @@ def contract_launches(graph, chosen, durations):
     return reduced
 
 
-def role_diagrams(launches, edges, annotations, top, median_ns=None):
-    """Fold repeated layers without treating their cross-layer inputs as cycles."""
+def role_diagrams(launches, edges, annotations, top, median_ns=None, ridge=GUIDE_RIDGE):
+    """Fold repeated layers without treating their cross-layer inputs as cycles.
+
+    Returns the views and, when there are none, the reason."""
     from html import escape
 
     if not annotations:
-        return []
+        return [], "no position-derived roles for this step"
     nx = graph_library()
     members = defaultdict(list)
     keys = {}
@@ -791,12 +988,11 @@ def role_diagrams(launches, edges, annotations, top, median_ns=None):
         if before != after and (src == dst or src == "Prologue" or dst == "Epilogue"):
             graph.add_edge(before, after)
     if not nx.is_directed_acyclic_graph(graph):
-        return []
+        return [], "folding launches by kernel and role would form a cycle"
 
     order = sorted(members, key=lambda key: (-durations[key], members[key][0]))
     total = sum(durations.values())
     longest = max(max(durations.values()), 1)
-    cb = launches[0].round
     views = []
     for limit in ("10", "25", "50", "all"):
         chosen = set(order if limit == "all" else order[:int(limit)])
@@ -827,47 +1023,42 @@ def role_diagrams(launches, edges, annotations, top, median_ns=None):
             mid = (y + 60 + b) / 2
             path = f"M{x} {y+60} C{x} {mid} {a} {mid} {a} {b-4}"
             edges_svg.append(f'<path d="{path}" fill="none" stroke="var(--ink2)"{dash} '
-                             f'marker-end="url(#role-arrow-{cb}-{limit})"><title>{label}</title></path>')
+                             f'marker-end="url(#role-arrow-{CB}-{limit})"><title>{label}</title></path>')
         nodes = []
         for key, (x, y, width) in positions.items():
             name, role = key
             indices = members[key]
-            bins = {1 + sum(f / (r+w) >= threshold for threshold in (.4625, 3.7, 14.8, 59.2))
-                    for index in indices for f, r, w in launches[index].model if r+w}
-            fill = f"d{next(iter(bins))}" if len(bins) == 1 else "axis"
+            fill = density_fill([launches[i] for i in indices], ridge)
             elapsed = durations[key]
-            head = escape(role)
-            kernel = escape(launches[indices[0]].short_name or short_name(name))
+            kernel = launches[indices[0]].short_name or short_name(name)
             weight = (f"×{len(indices)} · {elapsed / 1e6:.3f} ms · {elapsed / (median_ns or max(total, 1)):.1%}"
                       if elapsed else f"×{len(indices)} · untimed")
-            nodes.append(f'<a href="#cb{cb}-{indices[0]}" data-card="card-{cb}-{indices[0]}" '
-                         f'aria-label="{head} · {kernel} · {weight}">'
-                         f'<rect x="{x-width/2}" y="{y}" width="{width}" height="60" rx="4" fill="var(--{fill})"/>'
-                         f'<text x="{x}" y="{y+17}" text-anchor="middle" class="node-label">{head}</text>'
-                         f'<text x="{x}" y="{y+35}" text-anchor="middle" class="node-label">{kernel}</text>'
-                         f'<text x="{x}" y="{y+52}" text-anchor="middle" class="node-label">{weight}</text></a>')
+            room = width - 10
+            nodes.append(node_open(indices[0], f"{role} · {kernel} · {weight}")
+                         + f'<rect x="{x-width/2}" y="{y}" width="{width}" height="60" rx="4" fill="var(--{fill})"/>'
+                         f'<text x="{x}" y="{y+17}" text-anchor="middle" class="label on-{fill}">{escape(fit_label(role, room))}</text>'
+                         f'<text x="{x}" y="{y+35}" text-anchor="middle" class="label on-{fill}">{escape(fit_label(kernel, room))}</text>'
+                         f'<text x="{x}" y="{y+52}" text-anchor="middle" class="label on-{fill}">{escape(fit_label(weight, room))}</text></g>')
         height = max(y for _, y, _ in positions.values()) + 75
         coverage = sum(durations[key] for key in chosen) / max(total, 1)
         shown = sum(len(members[key]) for key in chosen)
-        hidden = "" if limit == top else " hidden"
         views.append(
-            f'<div data-top="{limit}" data-rank="role"{hidden}><p class="rank-summary"><strong>'
+            f'<div data-top="{limit}" data-rank="role" hidden><p class="rank-summary"><strong>'
             f'Showing {len(chosen)} of {len(members)} roles · {shown} of {len(launches)} launches · '
-            + (f'{coverage:.1%} of summed replay time' if total else 'replay timing unavailable') + '</strong></p>'
-            '<p>Each node combines a kernel and its position-derived role. Node percentages use '
-            + (f'the {median_ns/1e6:.3f} ms regular-capture median.' if median_ns else 'summed replay time.') +
-            ' Ambiguous timings use the upper replay bound.</p>'
-            '<p>Arrows summarize dependencies within layers and at the model boundaries. Layer-to-layer '
-            'handoffs appear in the layer diagrams. Dashed arrows pass through omitted roles.</p>'
-            '<div class="layer-detail" tabindex="0">'
-            f'<svg viewBox="0 0 1050 {height}" aria-label="Dependencies grouped by kernel and role">'
-            f'<defs><marker id="role-arrow-{cb}-{limit}" orient="auto" markerWidth="6" markerHeight="6" '
+            + (f'{coverage:.1%} of summed replay time [replayed]' if total else 'replay timing unavailable') + '</strong></p>'
+            '<p class="note">Each node combines a kernel and its position-derived role. Node percentages use '
+            + (f'the {median_ns/1e6:.3f} ms regular-capture median [measured].' if median_ns else 'summed replay time [replayed].') +
+            ' Ambiguous timings use the upper replay bound. Arrows summarize dependencies within layers and at the '
+            'model boundaries; layer-to-layer handoffs appear in the layer diagrams. Dashed arrows pass through omitted roles.</p>'
+            '<div class="diagram">'
+            f'<svg viewBox="0 0 1050 {height}" role="group" aria-label="Dependencies grouped by kernel and role">'
+            f'<defs><marker id="role-arrow-{CB}-{limit}" orient="auto" markerWidth="6" markerHeight="6" '
             'refX="5" refY="3"><path d="M0 0 L6 3 L0 6 Z" fill="var(--ink2)"/></marker></defs>'
             + "".join(edges_svg + nodes) + "</svg></div></div>")
-    return views
+    return views, ""
 
 
-def ranked_diagram(launches, graph, stats, annotations, limit, rank):
+def ranked_diagram(launches, graph, stats, annotations, limit, rank, ridge=GUIDE_RIDGE):
     from html import escape
 
     nx = graph_library()
@@ -877,11 +1068,12 @@ def ranked_diagram(launches, graph, stats, annotations, limit, rank):
                         key=lambda i: (-durations[i], i))[:limit])
     reduced = contract_launches(graph, chosen, durations)
     coverage = sum(durations[i] for i in chosen) / max(sum(durations), 1)
-    title = (f"Showing {len(chosen)} of {len(launches)} launches · {coverage:.1%} of replayed time"
+    title = (f"Showing {len(chosen)} of {len(launches)} launches · {coverage:.1%} of replayed time [replayed]"
              + (" · critical path only" if rank == "critical" else ""))
     heading = f'<p class="rank-summary"><strong>{title}</strong></p>'
     if not chosen:
-        return heading + "<p>Replay timings unavailable for this selection.</p>"
+        return heading + ("<p>No launch on this step's critical path has a replay time.</p>" if rank == "critical"
+                          else "<p>No launch in this step has a replay time.</p>")
 
     generations = list(nx.topological_generations(reduced))
     position_in_layer = {}
@@ -900,7 +1092,7 @@ def ranked_diagram(launches, graph, stats, annotations, limit, rank):
         band = generations[idx:idx+columns]
         for col, nodes in enumerate(band):
             for row, index in enumerate(nodes):
-                width = 175 + 52 * durations[index] / max(durations)
+                width = 200 + 50 * durations[index] / max(durations)
                 positions[index] = (30 + col * 260, band_y + row * 74, width)
         band_y += max(map(len, band)) * 74 + 38
     lines, labels, nodes = [], [], []
@@ -909,7 +1101,6 @@ def ranked_diagram(launches, graph, stats, annotations, limit, rank):
         a, b, _ = positions[after]
         elapsed, count = reduced[before][after]["hidden"]
         label = f"via {count} launch{'es' if count != 1 else ''} · {elapsed / 1000:.2f} µs" if count else ""
-        stroke = "ink2" if count else "axis"
         dash = ' stroke-dasharray="5 4"' if count else ""
         if a > x:
             mark_x, mark_y = (x+width+a)/2, min(y, b)-6
@@ -918,59 +1109,264 @@ def ranked_diagram(launches, graph, stats, annotations, limit, rank):
         else:
             mark_x, mark_y = 525, b-24
             path = f"M{x+width} {y+23} H{x+width+12} V{b-31} H{a-11} V{b+23} H{a}"
-        lines.append(f'<path d="{path}" stroke="var(--{stroke})" fill="none"{dash}>'
+        lines.append(f'<path d="{path}" stroke="var(--ink2)" fill="none"{dash}>'
                      f'<title>{label or "Direct captured dependency"}</title></path>')
         if label:
             labels.append(f'<text x="{mark_x}" y="{mark_y}" class="edge-label" text-anchor="middle">{label}</text>')
     for index, (x, y, width) in positions.items():
         launch = launches[index]
-        name = escape((launch.short_name or short_name(launch.name)))
+        name = launch.short_name or short_name(launch.name)
         annotation = annotations.get(index, ())
-        role = escape(" · ".join(reversed(annotation))) if annotation else "Role unavailable"
-        key = f"card-{launch.round}-{index}"
-        source = (f"vscode://file{launch.source.resolve().as_posix()}:{launch.source_line}" if launch.source
-                  else f"#cb{launch.round}-{index}")
-        bins = {1 + sum(f / (r+w) >= threshold for threshold in (.4625, 3.7, 14.8, 59.2))
-                for f, r, w in launch.model if r+w}
-        fill = f"d{next(iter(bins))}" if len(bins) == 1 else "axis"
-        nodes.append(f'<a href="{escape(source)}" data-card="{key}" aria-label="Launch {index} · {name}">'
-                     f'<rect x="{x}" y="{y}" width="{width}" height="46" rx="4" fill="var(--{fill})"/>'
-                     f'<text x="{x+9}" y="{y+19}" class="node-label">{name} · {durations[index] / 1000:.1f} µs</text>'
-                     f'<text x="{x+9}" y="{y+36}" class="node-label">{role}</text></a>')
+        role = " · ".join(reversed(annotation)) if annotation else "Role unavailable"
+        fill = density_fill([launch], ridge)
+        first = f"{name} · {durations[index] / 1000:.1f} µs"
+        nodes.append(node_open(index, f"Launch {index} · {first} · {role}")
+                     + f'<rect x="{x}" y="{y}" width="{width}" height="46" rx="4" fill="var(--{fill})"/>'
+                     f'<text x="{x+9}" y="{y+19}" class="label on-{fill}">{escape(fit_label(first, width - 14))}</text>'
+                     f'<text x="{x+9}" y="{y+36}" class="label on-{fill}">{escape(fit_label(role, width - 14))}</text></g>')
     height = max(y for _, y, _ in positions.values()) + 58
-    return (heading + '<p>Dashed links show the highest replay-time hidden path between retained launches. '
-            'Ambiguous durations use the upper replay bound.</p><div class="layer-detail" tabindex="0">'
-            f'<svg viewBox="0 0 1050 {height}" aria-label="Ranked launch dependencies">'
+    return (heading + '<p class="note">Dashed links show the highest replay-time hidden path between retained launches. '
+            'Ambiguous durations use the upper replay bound.</p><div class="diagram">'
+            f'<svg viewBox="0 0 1050 {height}" role="group" aria-label="Ranked launch dependencies">'
             + "".join(lines + labels + nodes) + "</svg></div>")
+
+
+def ranked_bars(launches, annotations, limit, by_role, median_ns=None, ridge=GUIDE_RIDGE, table_only=False):
+    """A ranked bar list, largest first, value at the bar tip; or, with table_only, its table twin (viz guide §3)."""
+    from html import escape
+
+    groups = defaultdict(list)
+    for index, launch in enumerate(launches):
+        groups[(launch.name, annotations.get(index, ("", ""))[1]) if by_role else (index,)].append(index)
+    rows = [(sum(replay_weight(launches[i]) for i in members), members) for members in groups.values()]
+    timed = any(elapsed for elapsed, _ in rows)
+    rows.sort(key=lambda row: (-row[0], -len(row[1]), row[1][0]) if timed else (-len(row[1]), row[1][0]))
+    total = sum(elapsed for elapsed, _ in rows)
+    denominator = median_ns or total
+    scale = max((elapsed if timed else len(members)) for elapsed, members in rows) or 1
+    shown = rows if limit is None else rows[:limit]
+    items, table = [], []
+    for rank, (elapsed, members) in enumerate(rows, 1):
+        first = launches[members[0]]
+        kernel = first.short_name or short_name(first.name)
+        role = annotations.get(members[0], ("", ""))[1]
+        head = role if by_role and role else f"Launch {members[0]} · {kernel}"
+        sub = f"{kernel} · ×{len(members)}" if by_role else (role or kernel)
+        if timed:
+            value = (f"{elapsed / 1e6:.3f} ms · {elapsed / denominator:.1%} [replayed]" if elapsed
+                     else "replay unavailable")
+            measure = elapsed
+        else:
+            value = f"{len(members)} launch{'es' if len(members) != 1 else ''} [counted] · untimed"
+            measure = len(members)
+        fill = density_fill([launches[i] for i in members], ridge)
+        if limit is None or rank <= limit:
+            swatch = (f'<span class="swatch" style="background:var(--{fill})" aria-hidden="true"></span>'
+                      if fill != "axis" else "")
+            items.append(f'<li class="node" tabindex="0" data-card="card-{CB}-{members[0]}">'
+                         f'<span class="bar-name">{swatch}{escape(head)}<small>{escape(sub)}</small></span>'
+                         '<span class="bar-cell">'
+                         # Untimed rows keep launch order; equal counts drawn as bars would only suggest a ranking.
+                         + (f'<span class="bar" style="width:calc((100% - 13rem) * {measure / scale:.4f})"></span>'
+                            if timed else "")
+                         + f'<span class="bar-value">{escape(value)}</span></span></li>')
+        table.append(f'<tr><td class="num">{rank}</td><td>{escape(role)}</td><td>{escape(kernel)}</td>'
+                     f'<td class="num">{len(members)}</td><td class="num">'
+                     + (f"{elapsed / 1e6:.4f}" if elapsed else "—") + '</td><td class="num">'
+                     + (f"{elapsed / denominator:.1%}" if elapsed and denominator else "—") + "</td></tr>")
+    basis = (f"Shares divide by the {median_ns / 1e6:.3f} ms regular-capture median [measured]." if median_ns and timed
+             else "Shares divide by summed replay time [replayed]." if timed
+             else "No replay times: rows are in launch order.")
+    if table_only:
+        return ('<details><summary>Table</summary><div class="table-wrap"><table><thead><tr><th class="num">Rank</th>'
+                '<th>Role</th><th>Kernel</th><th class="num">Launches [counted]</th>'
+                '<th class="num">Replay time (ms) [replayed]</th><th class="num">Share</th></tr></thead><tbody>'
+                + "".join(table) + "</tbody></table></div></details>")
+    more = f'<p class="note">+{len(rows) - len(shown)} more in the table below.</p>' if len(shown) < len(rows) else ""
+    return (f'<p class="rank-summary"><strong>Showing {len(shown)} of {len(rows)} '
+            f'{"roles" if by_role else "launches"}</strong> · {basis}</p>'
+            f'<ul class="bars">{"".join(items)}</ul>{more}')
+
+
+def nice_ticks(maximum, count=4):
+    """Whole-number ticks from 0 to at least maximum, about count steps apart."""
+    from math import ceil, floor, log10
+
+    maximum = max(1, maximum)
+    raw = maximum / count
+    magnitude = 10 ** floor(log10(raw))
+    step = max(1, round(next(m * magnitude for m in (1, 2, 5, 10) if m * magnitude >= raw)))
+    return list(range(0, step * ceil(maximum / step) + 1, step))
 
 
 def parallelism_chart(ready):
     maximum = max(ready.values(), default=1)
+    ticks = nice_ticks(maximum)
+    scale = ticks[-1]
     step = 960 / max(1, len(ready))
-    y = lambda n: 112 - 86 * n / max(4, maximum)
+    y = lambda n: 112 - 86 * n / scale
     ref = y(1)
     path = " ".join(f'{"M" if not i else "V"} {40 if not i else y(n)} '
                     + (f'{y(n)} ' if not i else "") + f'H {40+(i+1)*step}'
                     for i, n in enumerate(ready.values()))
-    rows = "".join(f"<tr><td>{level}</td><td>{n}</td></tr>" for level, n in ready.items())
-    ticks = "".join(f'<text x="30" y="{y(n)+4}" text-anchor="end">{n}</text>'
-                    f'<path d="M35 {y(n)} H40" stroke="var(--axis)"/>' for n in range(5))
-    return (f'<h3>Launches ready by dependency depth</h3><svg viewBox="0 0 1050 158" role="img" '
-            f'aria-label="Launches ready by dependency depth, maximum {maximum}">'
-            f'<text x="40" y="14">Launches ready · max {maximum}</text>'
-            f'<path d="M40 {ref} H1000" stroke="var(--deemph)"/><path d="{path}" fill="none" stroke="var(--ink2)" stroke-width="2"/>'
-            f'<text x="44" y="{ref+14}">Executed at once (single serial encoder)</text>'
-            f'{ticks}<path d="M40 26 V112 H1000" fill="none" stroke="var(--axis)"/>'
+    rows = "".join(f'<tr><td class="num">{level}</td><td class="num">{n}</td></tr>' for level, n in ready.items())
+    marks = "".join(f'<text x="30" y="{y(n)+4}" text-anchor="end">{n}</text>'
+                    f'<path d="M35 {y(n)} H1000" stroke="var(--grid)"/>' for n in ticks)
+    return (f'<h3>Launches ready by dependency depth</h3><div class="diagram"><svg viewBox="0 0 1050 158" role="img" '
+            f'aria-label="Launches ready by dependency depth, maximum {maximum}">{marks}'
+            f'<text x="40" y="14">Launches ready [counted] · max {maximum}</text>'
+            f'<path d="M40 {ref} H1000" stroke="var(--ink2)"/><path d="{path}" fill="none" stroke="var(--tool)" stroke-width="2"/>'
+            f'<text x="44" y="{ref-6}" class="edge-label">Executed at once (single serial encoder)</text>'
+            f'<path d="M40 26 V112 H1000" fill="none" stroke="var(--axis)"/>'
             f'<text x="40" y="133">0</text><text x="520" y="151" text-anchor="middle">Dependency depth</text>'
-            f'<text x="1000" y="133" text-anchor="end">{max(ready, default=0)}</text></svg>'
-            f'<details><summary>Parallelism table</summary><table><tr><th>Depth</th><th>Launches ready</th></tr>{rows}</table></details>')
+            f'<text x="1000" y="133" text-anchor="end">{max(ready, default=0)}</text></svg></div>'
+            f'<details><summary>Parallelism table</summary><table><thead><tr><th class="num">Depth</th>'
+            f'<th class="num">Launches ready [counted]</th></tr></thead><tbody>{rows}</tbody></table></details>')
+
+
+def step_analysis(cb, measured, launches, config, withdrawn, ridge=GUIDE_RIDGE):
+    """Edges, schedules and the structural keys that the checks and the renderer share."""
+    missing_bindings = sum(not launch.bindings_available for launch in launches)
+    edges = list(capture_edges(launches))
+    counts = Counter(e.kind for e in edges)
+    uncertainty = [f'{count:,} {label} {"edge" if count == 1 else "edges"}'
+                   for kind, label in (("possible", "possible"), ("?", "unresolved")) if (count := counts[kind])]
+    known = [e for e in edges if e.kind not in UNCERTAIN_EDGES]
+    stats = schedule(launches, known)
+    bounds = [schedule([replace(launch, replay_ns=launch.replay_bounds[i]) if launch.replay_bounds else launch
+                        for launch in launches], known) for i in (0, 1)]
+    pattern = config.get("layer", {}).get("marker_pattern")
+    multi_row = pattern and any(len(launch.grid) == 3 and launch.grid[1] > 1 and re.search(pattern, launch.name)
+                                for launch in launches)
+    untimed = sum(launch.replay_ns is None and not launch.replay_bounds and launch.kind != "copy"
+                  for launch in launches)
+    if withdrawn:
+        reason = f"dependencies {WITHDRAWN}"
+    elif missing_bindings:
+        reason = f"bindings unavailable for {missing_bindings:,} launches"
+    elif uncertainty:
+        reason = "this step has " + " and ".join(uncertainty)
+    elif multi_row:
+        reason = "multi-row (prefill-shaped) layer launches; replay times are decode-shape measurements"
+    elif bounds[1]["critical_ns"] is None:
+        reason = f"replay timing unavailable for {untimed:,} of {len(launches):,} launches"
+    else:
+        reason = ""
+    if reason:
+        for result in (stats, *bounds):
+            result.update(critical=[], critical_ns=None, parallelism=None)
+    buffers = {}
+    return dict(
+        cb=cb, measured=measured, launches=launches, edges=edges, known=known, counts=counts,
+        uncertainty=uncertainty, stats=stats, bounds=bounds, reason=reason, missing_bindings=missing_bindings,
+        show_depth=not (uncertainty or withdrawn or missing_bindings),
+        rank_reason=reason or ("" if known else "no dependency edges to follow"),
+        lo=bounds[0]["critical_ns"], hi=bounds[1]["critical_ns"],
+        signature=tuple((launch.kind, launch.name, launch.grid) for launch in launches),
+        structure=frozenset((e.before, e.after, e.kind, e.before_argument, e.after_argument) for e in known),
+        durations=tuple((launch.replay_ns, launch.replay_bounds) for launch in launches),
+        produced={(e.after, e.after_argument) for e in known},
+        # Everything the shared views draw, with buffer identities reduced to their order of appearance.
+        shape=(tuple((launch.kind, launch.name, launch.grid, launch.group, launch.phase,
+                      len(launch.model), density_fill([launch], ridge),
+                      launch.replay_ns, launch.replay_bounds, launch.replay_method, launch.untimed,
+                      launch.bindings_available, launch.indirect, str(launch.source), launch.source_line,
+                      tuple((b.argument, b.access, b.argument_name) for b in launch.bindings))
+                     for launch in launches),
+               tuple((e.before, e.after, e.kind, buffers.setdefault(e.buffer, len(buffers)), e.before_argument,
+                      e.after_argument, e.before_line, e.after_line, e.earlier_candidates) for e in edges)),
+    )
+
+
+def step_checks(records, calibration, config, withdrawn, noun):
+    """Compare each step once with the first step of the same launch sequence (names and grids).
+
+    Steps that repeat an earlier comparison exactly (same structure and the same replay table) share it,
+    so the count reports unique checks rather than every pair."""
+    from html import escape
+
+    groups = defaultdict(list)
+    for index, record in enumerate(records):
+        groups[record["signature"]].append(index)
+    structural = []      # (title, ok, text)
+    details = []
+    banner = []
+    missing = defaultdict(dict)
+    anchors = set()
+    for members in groups.values():
+        first = records[members[0]]
+        # Without bindings there are no dependencies to compare; two empty sets would "agree" vacuously.
+        if len(members) == 1 or withdrawn or any(records[i]["missing_bindings"] for i in members):
+            continue
+        cases = defaultdict(list)
+        for index in members[1:]:
+            cases[records[index]["structure"], records[index]["durations"]].append(index)
+        for indices in cases.values():
+            record = records[indices[0]]
+            same = record["structure"] == first["structure"]
+            gap = None
+            if None not in (record["lo"], record["hi"], first["lo"], first["hi"]):
+                gap = max(abs(a - b) / max(a, b, 1)
+                          for a, b in zip((record["lo"], record["hi"]), (first["lo"], first["hi"])))
+            ok = same and (gap is None or gap <= .01)
+            text = (f"{step_ranges([records[i]['cb'] for i in indices], noun)} against {noun} {first['cb']}: "
+                    + ("same dependencies" if same else
+                       f"{len(record['structure'] ^ first['structure']):,} dependency differences")
+                    + (f" · critical paths {gap:.2%} apart [replayed]" if gap is not None else " · critical path withheld"))
+            structural.append(("Identical rounds agree", ok, text))
+            if same:
+                continue
+            for index in indices:
+                for one, other in ((index, members[0]), (members[0], index)):
+                    a, b = records[one], records[other]
+                    for launch, argument in sorted(b["produced"] - a["produced"]):
+                        binding = next((x for x in a["launches"][launch].bindings if x.argument == argument), None)
+                        target = f"missing-cb{a['cb']}-{launch}-{argument}"
+                        if binding is None or target in anchors:
+                            continue
+                        anchors.add(target)
+                        missing[one][launch] = target
+                        banner.append((a["cb"], launch, argument, binding.offset, target))
+                        details.append(f'<p id="{target}"><a href="#cb{a["cb"]}-{launch}">Launch {launch} in '
+                                       f'{noun} {a["cb"]}</a> · input arg {argument} at offset {binding.offset:,} '
+                                       'has no producer in this capture.</p>')
+    if "verified_edge" in calibration and not withdrawn and "layer" in config:
+        rule = config["layer"]
+        producer, consumer = config["residual_edge_arguments"]
+        expected = len(rule["offsets"]) * rule["count"] * rule["stride"] - 1
+        outcomes = defaultdict(list)
+        for record in records:
+            if record["missing_bindings"]:
+                continue
+            markers = [i for i, launch in enumerate(record["launches"]) if re.search(rule["marker_pattern"], launch.name)]
+            residual = {(e.before, e.after) for e in record["known"]
+                        if e.before_argument == producer and e.after_argument == consumer}
+            connected = sum(pair in residual for pair in zip(markers, markers[1:]))
+            residual_ok = len(markers) == expected + 1 and connected == expected
+            verified = next((e for e in record["known"] if [e.before, e.after, e.before_argument, e.after_argument,
+                             e.before_line, e.after_line, e.start] == calibration["verified_edge"]), None)
+            structure = (record["signature"], record["structure"])
+            outcomes["Residual chain", residual_ok,
+                     f"{connected}/{expected} consecutive links", structure].append(record["cb"])
+            outcomes["Hand-checked edge", bool(verified),
+                     calibration["verified_edge_label"] + (" found" if verified else " missing"),
+                     structure].append(record["cb"])
+        for (title, ok, text, _), cbs in outcomes.items():
+            structural.append((title, ok, f"{step_ranges(cbs, noun)}: {text}"))
+    timing = defaultdict(list)
+    for record in records:
+        if record["hi"] is not None and record["measured"] is not None:
+            timing[record["hi"] <= record["measured"]].append(record["cb"])
+    return structural, timing, details, banner, missing
 
 
 def write_capture_report(capture, replay, output, *, timeline=False, top="25", pack=None, timings=None,
-                         step_boundary=None, untimed=None, calibration=None, capture_data=None, validation=()):
+                         step_boundary=None, untimed=None, calibration=None, capture_data=None, validation=(),
+                         title=None):
     from html import escape
-    from dataclasses import replace
     import json
+    import shlex
+    from datetime import datetime, timezone
     from .report import metal_reproduction
 
     model = load_model(pack)
@@ -983,233 +1379,13 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
         with TemporaryDirectory() as directory:
             capture_data = reflected_capture(capture, Path(directory))
     withdrawn = ambiguous_capture(capture_data)
-
-    import shlex
-    from datetime import datetime, timezone
-
-    sections = []
+    ridge, ridge_source = run_ridge(calibration)
     libraries = graph_library_metadata()
-    checks = [f'<p><b>{"PASS" if ok else "FAIL"}</b> · {escape(label)}</p>' for ok, label in validation]
-    failed_checks = sum(not ok for ok, _ in validation)
-    comparisons = 0
-    tests = len(validation)
-    buffers = []
-    missing_rounds = defaultdict(list)
-    equivalent_rounds = defaultdict(list)
-    failure_anchors = set()
-    has_roles = False
     steps, step_note, labels = logical_steps(list(read_frida_rounds(
         capture, replay, model=model, timings=timings, untimed=untimed, calibration=calibration,
         capture_data=capture_data)), step_boundary)
-    for cb, measured, launches in steps:
-        missing_bindings = sum(not launch.bindings_available for launch in launches)
-        edges = list(capture_edges(launches))
-        counts = Counter(e.kind for e in edges)
-        uncertainty = [
-            f'{count:,} {label} {"edge" if count == 1 else "edges"}'
-            for kind, label in (("possible", "possible"), ("?", "unresolved"))
-            if (count := counts[kind])
-        ]
-        show_depth = not (uncertainty or withdrawn or missing_bindings)
-        known = [e for e in edges if e.kind not in UNCERTAIN_EDGES]
-        stats = schedule(launches, known)
-        bound_schedules = [
-            schedule([replace(launch, replay_ns=launch.replay_bounds[i]) if launch.replay_bounds else launch
-                      for launch in launches], known) for i in (0, 1)
-        ]
-        layer_pattern = config.get("layer", {}).get("marker_pattern")
-        multi_row = layer_pattern and any(
-            len(launch.grid) == 3 and launch.grid[1] > 1 and re.search(layer_pattern, launch.name)
-            for launch in launches
-        )
-        if not show_depth or multi_row:
-            for result in (stats, *bound_schedules):
-                result.update(critical=[], critical_ns=None, parallelism=None)
-        lo, hi = [result["critical_ns"] for result in bound_schedules]
-        path_text = "Critical path unavailable"
-        if lo is not None and hi is not None:
-            low, high = f"{lo / 1e6:.3f}", f"{hi / 1e6:.3f}"
-            path_text = f"Critical path {low if low == high else f'{low}–{high}'} ms"
-        copies = sum(launch.kind == "copy" for launch in launches)
-        if any(launch.kind == "copy" and launch.replay_ns is None for launch in launches):
-            path_text += " · lower bound, copy time unavailable"
-        unknown = Counter((launch.name, b.argument, "access not stated" if launch.source else "source parse failed")
-                          for launch in launches for b in launch.bindings if b.access == "unknown")
-        for after, argument in {(e.after, e.after_argument) for e in edges if e.kind in UNCERTAIN_EDGES}:
-            if any(b.argument == argument and b.access != "unknown" for b in launches[after].bindings):
-                unknown[launches[after].name, argument, "overlap unresolved"] += 1
-        unknown_rows = "".join(f"<li>{escape(name)} · arg {argument} · {reason} · {n}</li>"
-                               for (name, argument, reason), n in sorted(unknown.items()))
-        incoming = defaultdict(list)
-        for edge in known:
-            incoming[edge.after].append(edge)
-        dispatches = [i for i, launch in enumerate(launches) if launch.kind == "dispatch"]
-        signature = tuple(launches[i].name for i in dispatches)
-        ordinals = {i: ordinal for ordinal, i in enumerate(dispatches)}
-        produced = {(ordinals[edge.after], edge.after_argument) for edge in known if edge.after in ordinals}
-        bindings = {(ordinal, binding.argument): (i, binding)
-                    for ordinal, i in enumerate(dispatches) for binding in launches[i].bindings}
-        missing = {}
-        for prior_cb, prior_bounds, prior_produced, prior_bindings in equivalent_rounds[signature]:
-            if None in (lo, hi, *prior_bounds):
-                continue
-            gap = max(abs(a - b) / max(a, b, 1) for a, b in zip((lo, hi), prior_bounds))
-            status = "PASS" if gap <= .01 else "FAIL"
-            comparisons += 1
-            failed_checks += status == "FAIL"
-            checks.append(f"<p><strong>{status}</strong> · Critical paths of identical rounds agree "
-                          f"within 1% · CB {prior_cb} vs CB {cb}, {gap:.2%} difference.</p>")
-            if status == "FAIL":
-                missing_inputs = ((prior_cb, produced - prior_produced, prior_bindings),
-                                  (cb, prior_produced - produced, bindings))
-                for missing_cb, inputs, bindings_by_arg in missing_inputs:
-                    for ordinal, arg in sorted(inputs & bindings_by_arg.keys()):
-                        i, binding = bindings_by_arg[ordinal, arg]
-                        target = f"missing-cb{missing_cb}-{i}-{arg}"
-                        anchor = f' id="{target}"' if target not in failure_anchors else ""
-                        failure_anchors.add(target)
-                        if anchor:
-                            missing_rounds[missing_cb].append((i, arg, binding.offset, target))
-                        if missing_cb == cb:
-                            missing[i] = target
-                        checks.append(f'<p{anchor}><a href="#cb{missing_cb}-{i}">Launch {i} in CB {missing_cb}</a> · '
-                                      f'input arg {arg} at offset {binding.offset} has no producer in this capture.</p>')
-        equivalent_rounds[signature].append((cb, (lo, hi), produced, bindings))
-        if hi is not None and measured is not None:
-            timing_ok = hi <= measured
-            tests += 1
-            failed_checks += not timing_ok
-            checks.append(f'<p>CB {cb} · <b>{"PASS" if timing_ok else "FAIL"}</b> · Critical path ≤ measured GPU time</p>')
-        if "verified_edge" in calibration and not withdrawn and not missing_bindings:
-            rule = config["layer"]
-            markers = [i for i, launch in enumerate(launches) if re.search(rule["marker_pattern"], launch.name)]
-            producer, consumer = config["residual_edge_arguments"]
-            residual = {(e.before, e.after) for e in known
-                        if e.before_argument == producer and e.after_argument == consumer}
-            connected = sum(pair in residual for pair in zip(markers, markers[1:]))
-            expected = len(rule["offsets"]) * rule["count"] * rule["stride"] - 1
-            residual_ok = len(markers) == expected + 1 and connected == expected
-            verified_edge = next((e for e in known if [e.before, e.after, e.before_argument, e.after_argument,
-                                   e.before_line, e.after_line, e.start] == calibration["verified_edge"]), None)
-            tests += 2
-            failed_checks += sum(not value for value in (residual_ok, verified_edge))
-            checks.append(f'<p>CB {cb} · <b>{"PASS" if residual_ok else "FAIL"}</b> · Residual chain '
-                          f'({connected}/{expected} consecutive links)</p>'
-                          f'<p>CB {cb} · <b>{"PASS" if verified_edge else "FAIL"}</b> · Hand-checked '
-                          f'<a href="#cb{cb}-{calibration["verified_edge"][1]}">{escape(calibration["verified_edge_label"])}</a>'
-                          + (f' · {escape(verified_edge.buffer)}' if verified_edge else '') + '</p>')
-        parallelism = ""
-        if lo and hi:
-            work_lo, work_hi = (result["parallelism"] * result["critical_ns"] for result in bound_schedules)
-            low, high = f"{work_lo / hi:.2f}", f"{work_hi / lo:.2f}"
-            ratio = low if low == high else f"{low}–{high}"
-            parallelism = f"{ratio}× available parallelism"
-        dag = launch_dag(launches, known)
-        ranked = []
-        edge_summary = ("Dependency evidence unavailable" if withdrawn else
-                        f'{counts["exact (same start)"] + counts["exact range"]} exact · {counts["modeled range"]} modeled · '
-                        f'{counts["possible"]} possible · {counts["?"]} unresolved · '
-                        f'{copies} {"copy" if copies == 1 else "copies"}')
-        if missing_bindings:
-            edge_summary += f" · bindings unavailable for {missing_bindings} launches"
-        uncertain = defaultdict(list)
-        for edge in edges:
-            if edge.kind in UNCERTAIN_EDGES:
-                uncertain[edge.after].append(edge)
-        rows = []
-        for i, launch in enumerate(launches):
-            source = (f'<a href="vscode://file{escape(launch.source.resolve().as_posix())}:{launch.source_line}">Source ↗</a>'
-                      if launch.source else "")
-            if timeline and launch.kind == "dispatch":
-                source += f' <a href="timeline.html?round={cb}&amp;launch={i}">Timeline ↗</a>'
-            deps = " · ".join(
-                f'<a href="#cb{cb}-{e.before}">#{e.before}</a> {escape(e.kind)} '
-                f'{escape(e.buffer)} at byte {e.start:,} (source lines {e.before_line} → {e.after_line})'
-                for e in incoming[i])
-            for candidate in uncertain[i]:
-                deps += (f' <span class="unknown">? {escape(candidate.kind)} writer #{candidate.before} '
-                         f'for arg {candidate.after_argument} · {candidate.earlier_candidates:,} earlier candidates</span>')
-            if not launch.bindings_available:
-                deps = "Bindings unavailable"
-            level = f'<td>{stats["depth"][i]}</td>' if show_depth else ""
-            rows.append(f'<tr id="cb{cb}-{i}"><td>{i}</td><th>{escape(launch.name)}</th>'
-                        f'{level}<td>{deps}</td><td>{source}'
-                        + (" · timing bounded" if launch.replay_bounds else "")
-                        + (f" · {escape(launch.untimed)}" if launch.untimed else "") + "</td></tr>")
-        timing = f"{measured / 1e6:.3f} ms GPU time" if measured is not None else "GPU time unavailable"
-        readiness = (" · ".join(["readiness unavailable", *uncertainty]) if not show_depth
-                     else f'max {max(stats["ready"].values())} ready at one level')
-        schedule_summary = " · ".join(filter(None, (path_text, timing, parallelism, readiness)))
-        blocks = repeated_layers(launches)
-        diagrams = []
-        section_names = ["epilogue"] * len(launches)
-        for start, size, count in blocks:
-            section_names[:start] = ["prologue"] * start
-            for block in range(count):
-                first = start + block * size
-                section_names[first:first + size] = [f"block {block + 1}"] * size
-        cursor = 0
-        segments = layer_segments(launches, model)
-        annotations = layer_annotations(launches, segments, model)
-        roles = role_diagrams(launches, known, annotations, top, calibration.get("median_ns"))
-        has_roles |= bool(roles)
-        for n in ("10", "25", "50"):
-            for rank in ("time", "critical"):
-                hidden_rank = "" if not roles and n == top and rank == "time" else " hidden"
-                rendered = ranked_diagram(launches, dag, bound_schedules[1], annotations, int(n), rank)
-                ranked.append(f'<div data-top="{n}" data-rank="{rank}"{hidden_rank}>{rendered}</div>')
-        examples = defaultdict(list)
-        for start, end, kind in segments:
-            examples[kind].append((start, end))
-        layers = [layer_diagram(launches, edges, bound_schedules[1], *ranges[min(1, len(ranges)-1)],
-                                f"{config['layer_titles'][kind]} ×{len(ranges)}", annotations, config.get("layer_input"))
-                  for kind, ranges in examples.items() if kind in config.get("layer_titles", ())]
-        for start, size, count in blocks:
-            if cursor < start:
-                diagrams.append("<h3>Prologue</h3>" + dependency_diagram(
-                    launches, edges, bound_schedules[1], cursor, start, section_names, missing, annotations))
-            label = config.get("block_label", "")
-            diagrams.append(f"<h3>Block × {count}{label}</h3>")
-            signatures = []
-            additional_blocks = []
-            for block in range(count):
-                first = start + block * size
-                last = first + size
-                signature = {(e.before-first, e.after-first, e.kind, e.before_argument, e.after_argument)
-                             for e in edges if first <= e.before < e.after < last}
-                signatures.append(signature)
-                difference = len(signature ^ signatures[0])
-                note = (f" · {difference} internal dependency differences from block 1" if difference else
-                        " · same internal dependencies as block 1 (checked)") if block else ""
-                diagram = dependency_diagram(launches, edges, bound_schedules[1], first, last, section_names, missing, annotations)
-                opened = " open" if block == 0 else ""
-                block_html = f'<details name="cb{cb}-blocks"{opened}><summary>Block {block+1}{note}</summary>{diagram}</details>'
-                (additional_blocks if block else diagrams).append(block_html)
-                cursor = last
-            diagrams.append('<details><summary>Other blocks</summary>' + "".join(additional_blocks) + '</details>')
-        if cursor < len(launches):
-            diagrams.append(("<h3>Epilogue</h3>" if blocks else "") +
-                            dependency_diagram(launches, edges, bound_schedules[1], cursor, len(launches),
-                                               section_names, missing, annotations))
-        unresolved = (f'<details><summary>Unresolved bindings</summary><ul>{unknown_rows}</ul></details>'
-                      if unknown_rows else "<p>Unresolved bindings · None</p>")
-        level_heading = "<th>Level</th>" if show_depth else ""
-        table = ('<table><thead><tr><th>Launch</th><th>Kernel</th>'
-                 f'{level_heading}<th>Inputs</th><th>Source</th></tr></thead><tbody>')
-        hidden = " hidden" if buffers else ""
-        buffers.append(cb)
-        full_hidden = "" if top == "all" and not roles else " hidden"
-        sections.append(f'<section data-buffer="{cb}" data-has-roles="{int(bool(roles))}"{hidden}><h2>{escape(labels[cb])}</h2>'
-                        f'<p>{schedule_summary}</p>'
-                        f'<p>{edge_summary}</p>'
-                        + "".join(roles + ranked)
-                        + f'<div data-top="all" data-rank="time"{full_hidden}><p>Showing all {len(launches)} launches.</p>'
-                        + "".join(diagrams)
-                        + (parallelism_chart(stats["ready"]) if show_depth else "") + unresolved + "</div>"
-                        + ('<h2>Inside a layer</h2><p>Arrows match a producer’s Metal argument to the consumer’s input. '
-                           'Select all individual launches to open the block map.</p>' + "".join(layers) if layers else "")
-                        + f'<details><summary>Launches and source links</summary>{table}'
-                        + "".join(rows) + "</tbody></table></details></section>")
+    noun = "CB" if all(labels[cb] == f"CB {cb}" for cb, _, _ in steps) else "step"
+    title = title or config.get("title") or run_title(capture)
     capture_limits = ""
     if capture_data.get("schema") == "dbtp.capture/2":
         capture_limits = (
@@ -1220,66 +1396,164 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
             "<li>Completion-handler and descriptor creation paths can go uncounted. "
             "Check coverage before using the graph for those workloads.</li></ul>"
         )
-    if not buffers:
-        output.write_text('<!doctype html><title>Dependency graph</title><p>No complete command-buffer launch sequences.</p>'
+    if not steps:
+        output.write_text(f'<!doctype html><meta charset="utf-8"><title>{escape(title)} · dependencies</title>'
+                          '<p>No complete command-buffer launch sequences.</p>'
                           + ('<h2>Limits</h2>' + capture_limits if capture_limits else ""))
         return
+    records = [step_analysis(cb, measured, launches, config, withdrawn, ridge) for cb, measured, launches in steps]
+    structural, timing, failure_details, banner, missing = step_checks(records, calibration, config, withdrawn, noun)
+
+    median_ns = calibration.get("median_ns")
+    buffer_ids = {}
+    slots = {}
+    layout_cache = {}
+    view_cache = {}
+    parts = {}
+    step_data = []
+    for index, record in enumerate(records):
+        cb, launches, edges, known, stats = (record[k] for k in ("cb", "launches", "edges", "known", "stats"))
+        if record["signature"] not in layout_cache:
+            blocks = repeated_layers(launches)
+            segments = layer_segments(launches, model)
+            layout_cache[record["signature"]] = (blocks, segments, layer_annotations(launches, segments, model),
+                                                 section_names(blocks, len(launches)))
+        blocks, segments, annotations, sections = layout_cache[record["signature"]]
+        step_missing = missing.get(index, {})
+        key = (record["shape"], tuple(sorted(step_missing.items())), record["reason"])
+        if key not in view_cache:
+            view_cache[key] = (*step_views(record, step_missing, blocks, segments, annotations, sections, config,
+                                           median_ns, ridge, timeline), launches)
+        views, roles, role_note, base = view_cache[key]
+        # The shared views carry the work of the step that first drew them; send only this step's differences.
+        work = {str(i): [list(m) for m in launch.model] for i, launch in enumerate(launches)
+                if launch.model != base[i].model}
+        # Per-step values for the shared template's slots: (buffer, offset) per binding, (buffer, start) per edge.
+        slot = json.dumps({"b": [v for launch in launches for b in launch.bindings
+                                 for v in (buffer_ids.setdefault(b.buffer, len(buffer_ids)), b.offset)],
+                           "e": [v for e in edges for v in (buffer_ids.setdefault(e.buffer, len(buffer_ids)), e.start)]},
+                          separators=(",", ":"), sort_keys=True)
+        counts = record["counts"]
+        lo, hi = record["lo"], record["hi"]
+        if lo is not None and hi is not None:
+            low, high = f"{lo / 1e6:.3f}", f"{hi / 1e6:.3f}"
+            path_text = f"Critical path {low if low == high else f'{low}–{high}'} ms [replayed]"
+            if any(launch.kind == "copy" and launch.replay_ns is None for launch in launches):
+                path_text += " · lower bound, copy time unavailable"
+        else:
+            path_text = "Critical path unavailable" + (f": {record['reason']}" if record["reason"] else "")
+        parallelism = ""
+        if lo and hi:
+            work_lo, work_hi = (result["parallelism"] * result["critical_ns"] for result in record["bounds"])
+            low, high = f"{work_lo / hi:.2f}", f"{work_hi / lo:.2f}"
+            parallelism = f"{low if low == high else f'{low}–{high}'}× available parallelism [replayed]"
+        measured = record["measured"]
+        readiness = (f'max {max(stats["ready"].values())} launches ready at one level [counted]'
+                     if record["show_depth"] and stats["ready"] else "")
+        extents = Counter(b.extent for launch in launches for b in launch.bindings if b.access != "constant")
+        copies = sum(launch.kind == "copy" for launch in launches)
+        if withdrawn:
+            edge_summary = f"Dependency evidence unavailable ({WITHDRAWN})"
+        else:
+            edge_summary = (f'Dependencies [counted]: {counts["same start"]:,} same start offset · '
+                            f'{counts["exact range"]:,} exact range · {counts["modeled range"]:,} modeled range · '
+                            f'{counts["possible"]:,} possible · {counts["?"]:,} unresolved · '
+                            f'{copies} {"copy" if copies == 1 else "copies"}')
+            if record["missing_bindings"]:
+                edge_summary += f" · bindings unavailable for {record['missing_bindings']:,} launches"
+        extent_line = ("Byte extents of bound buffers [counted]: "
+                       f'{extents["exact"]:,} recorded · {extents["modeled"]:,} modeled · {extents["unknown"]:,} unknown. '
+                       "A same-start edge proves overlap at the first byte only." if extents else "")
+        phases = sorted({launch.phase for launch in launches if launch.kind == "dispatch"} - {"unknown"})
+        step_data.append(dict(
+            cb=cb, label=labels[cb] + (" · " + " + ".join(phases) if phases else ""),
+            lines=[line for line in (
+                " · ".join(filter(None, (path_text,
+                                         f"{measured / 1e6:.3f} ms GPU time [measured]" if measured is not None
+                                         else "GPU time unavailable", parallelism, readiness))),
+                edge_summary, extent_line) if line],
+            parts=[parts.setdefault(views, len(parts))], slots=slots.setdefault(slot, len(slots)),
+            roles=roles, roleNote=role_note, critical=record["rank_reason"], **({"work": work} if work else {}),
+            timed=all(launch.replay_ns for launch in launches if launch.kind == "dispatch")))
+
+    structural_total = len(structural)
+    structural_pass = sum(ok for _, ok, _ in structural)
+    timing_pass, timing_fail = timing[True], timing[False]
+    external_fail = sum(not ok for ok, _ in validation)
+    failed = structural_total - structural_pass + len(timing_fail) + external_fail
+    pieces = []
+    if structural_total:
+        pieces.append(f"{structural_pass}/{structural_total} unique structural checks")
+    if timing_pass or timing_fail:
+        pieces.append(f"{len(timing_pass)}/{len(timing_pass) + len(timing_fail)} per-step timing checks")
+    if validation:
+        pieces.append(f"{len(validation) - external_fail}/{len(validation)} model checks")
+    if pieces:
+        check_summary = f"<strong>{'FAIL' if failed else 'PASS'}</strong> · " + " · ".join(pieces)
+    elif withdrawn:
+        check_summary = f"No dependency checks ({WITHDRAWN})"
+    elif all(record["missing_bindings"] for record in records):
+        check_summary = "No dependency checks (bindings unavailable)"
+    else:
+        check_summary = "No checks (no repeated launch sequence, measured critical path or model check)"
+    check_lines = [f'<p><b>{"PASS" if ok else "FAIL"}</b> · {escape(label)}</p>' for ok, label in validation]
+    for name in dict.fromkeys(title for title, _, _ in structural):
+        check_lines.append(f"<h3>{escape(name)}</h3>")
+        check_lines.extend(f'<p><b>{"PASS" if ok else "FAIL"}</b> · {escape(text)}</p>'
+                           for title, ok, text in structural if title == name)
+    sequence_counts = Counter(record["signature"] for record in records)
+    unique_sequences = [record["cb"] for record in records if sequence_counts[record["signature"]] == 1]
+    if unique_sequences and len(records) > 1:
+        check_lines.append(f'<p class="note">{step_ranges(unique_sequences, noun)} '
+                           f'{"has a launch sequence" if len(unique_sequences) == 1 else "have launch sequences"} '
+                           'no other step repeats, so there is no identical round to compare with.</p>')
+    if timing_pass or timing_fail:
+        check_lines.append("<h3>Critical path ≤ measured GPU time</h3>")
+        if timing_pass:
+            check_lines.append(f"<p><b>PASS</b> · {escape(step_ranges(timing_pass, noun))}</p>")
+        check_lines.extend(f'<p><b>FAIL</b> · <a href="#cb{cb}-0">{noun} {cb}</a></p>' for cb in timing_fail)
+    check_lines.extend(failure_details)
+
     command = shlex.join(["framework/bin/dbtp", "report", str(output.parent.parent)] if timeline else
                          ["framework/bin/dbtp", "graph", str(capture), str(replay or "-"), str(output), "--top", top]
                          + (["--model", pack] if pack else []))
-    timeline_link = '<p><a href="timeline.html">Open timeline</a></p>' if timeline else ""
-    if withdrawn:
-        timeline_link += (f'<p class="callout">Dependencies and critical-path metrics {WITHDRAWN}. '
-                          'The launch order and independent reference timings remain available.</p>')
-    timeline_limit = "" if timeline else " Timeline links await the live rebuild."
+    links = '<a href="timeline.html">Machine: execution (timeline)</a> · <a href="index.html">Report</a>' if timeline else ""
+    callout = (f'<p class="callout">Dependencies and critical-path metrics {WITHDRAWN}. '
+               'The launch order and independent reference timings remain available.</p>' if withdrawn else "")
     stamp = datetime.fromtimestamp(capture.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
-    check_total = tests + comparisons
-    if check_total:
-        status = "FAIL" if failed_checks else "PASS"
-        check_summary = f"<strong>{status}</strong> · {check_total-failed_checks}/{check_total} checks passed"
-    else:
-        check_summary = "no checks run"
-    options = "".join(f'<option value="{cb}">{escape(labels[cb])}</option>' for cb in buffers)
+    # Open on the first step whose launches all have replay timing, so the first view is not empty.
+    opening = next((step["cb"] for step in step_data if step["timed"]), step_data[0]["cb"] if step_data else None)
+    options = "".join(f'<option value="{step["cb"]}"{" selected" if step["cb"] == opening else ""}>'
+                      f'{escape(step["label"])}</option>' for step in step_data)
     top_options = "".join(f'<option value="{value}"{" selected" if value == top else ""}>{value}</option>'
                           for value in ("10", "25", "50", "all"))
     failure_banner = ""
-    if missing_rounds:
-        details = " · ".join(f'<a href="#{target}">CB {cb} · launch {index}, arg {arg} at byte {offset:,}</a>'
-                             for cb, items in sorted(missing_rounds.items()) for index, arg, offset, target in items)
-        failure_banner = f'<p class="callout"><strong>Producer missing in capture</strong> · {details}</p>'
-    legend = "".join(f'<span class="swatch" style="background:var(--d{i})">D{i}</span>' for i in range(1, 6))
+    if banner:
+        failure_banner = ('<p class="callout"><strong>Producer missing in capture</strong> · ' + " · ".join(
+            f'<a href="#{target}">{noun} {cb} · launch {launch}, arg {arg} at byte {offset:,}</a>'
+            for cb, launch, arg, offset, target in sorted(banner)) + "</p>")
+    templates = "".join(f'<template id="part-{number}">{html}</template>' for html, number in parts.items())
+    payload = ('{"buffers":' + json.dumps(list(buffer_ids), separators=(",", ":"), ensure_ascii=True)
+               + ',"slots":[' + ",".join(slots) + '],"steps":'
+               + json.dumps(step_data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+               + f',"ridge":{ridge!r}' + "}")
+    timeline_limit = "" if timeline else " Timeline links await the live rebuild."
     output.write_text(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">'
-        '<title>Program dependencies</title><style>'
-        ':root{color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--deemph:#c2c2c2;--axis:#c2c2c2;'
-        '--d1:#84b9f3;--d2:#519ced;--d3:#257de0;--d4:#1b64be;--d5:#0f4a96}'
-        '@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;'
-        '--deemph:#474747;--axis:#474747;--d1:#1757ac;--d2:#2370cd;--d3:#338ced;--d4:#6aabf1;--d5:#9dc8f7}}'
-        'body{font:15px system-ui;max-width:1050px;margin:1rem auto;padding:0 1rem;background:var(--page);color:var(--ink)}'
-        'h1,h2,h3,p{margin:.55rem 0}h1{font-size:1.9rem}h2{font-size:1.3rem}h3{font-size:1rem}'
-        'p,li{overflow-wrap:anywhere}svg{display:block;width:100%;background:var(--surface)}svg text{fill:var(--ink);font-size:13px}'
-        'svg .node-label,.edge-label{font-size:13px;paint-order:stroke;stroke:var(--surface);stroke-width:3px;pointer-events:none}'
-        'svg a:hover rect,svg a:focus rect{stroke:var(--ink);stroke-width:2px}'
-        '.callout,aside{background:var(--surface);padding:12px}.layer-detail{overflow:auto}.layer-detail svg{min-width:1000px}'
-        'aside{position:fixed;inset:16px 16px auto auto;width:min(420px,85vw);max-height:75vh;overflow:auto;'
-        'box-shadow:0 2px 18px #0005;pointer-events:none;z-index:2}'
-        'td,th{text-align:left;overflow-wrap:anywhere;padding:.4rem;border-bottom:1px solid var(--deemph)}'
-        '.swatch{display:inline-block;padding:2px 8px;color:#191919;text-shadow:0 0 3px white,0 0 3px white}'
-        'tr:target{outline:2px solid var(--ink)}summary{cursor:pointer;padding:.5rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}'
-        '</style><h1>Program: dependencies</h1>'
-        f'<p>Frida · {escape(capture.name)} · capture file dated {stamp}</p>'
-        + timeline_link
-        + f'<p>{escape(step_note)}</p><label>Step <select id="buffer-picker">{options}</select></label>'
-        + f' <label>Show top <select id="top-picker">{top_options}</select></label>'
-        ' <label>Rank by <select id="rank-picker">'
-        + ('<option value="role">Total time per role</option>' if has_roles else '')
-        + '<option value="time">Individual launches</option>'
-        '<option value="critical">Individual launches on the critical path</option></select></label>'
+        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+        f'<title>{escape(title)} · dependencies</title><style>{PAGE_STYLE}</style>'
+        f'<h1>{escape(title)}</h1><p class="kicker">Program: dependencies · Frida · {escape(capture.name)} · '
+        f'capture file dated {stamp}</p>'
+        + (f"<p>{links}</p>" if links else "") + callout
+        + f'<p>{escape(step_note)}</p><div class="controls"><label>Step <select id="buffer-picker">{options}</select></label>'
+        f'<label>Show top <select id="top-picker">{top_options}</select></label>'
+        '<label>Rank by <select id="rank-picker"><option value="role">Total time per role</option>'
+        '<option value="time">Individual launches</option>'
+        '<option value="critical">Individual launches on the critical path</option></select></label></div>'
+        '<p id="rank-note" class="note" role="status" hidden></p>'
         + failure_banner
-        + f'<details id="validation"><summary>Validation · {check_summary}</summary>' + "".join(checks) + '</details>'
-        + f'<p>Compute density {legend} · increasing FLOP/B · gray means unavailable or spans bins</p>'
-        '<p>Edges · exact solid · modeled lighter · possible and unresolved ? · critical path has heavier edges and outlines</p>'
-        + "".join(sections)
+        + f'<details id="validation"><summary>Validation · {check_summary}</summary>' + "".join(check_lines) + '</details>'
+        + density_legend(ridge, ridge_source)
+        + '<div id="step-host" aria-live="polite"></div><noscript><p>This page builds each step with JavaScript.</p></noscript>'
         + f'<details><summary>Reproduce this by hand</summary><pre>{escape(command)}</pre>'
         + metal_reproduction(output, "report" if timeline else "graph") + '</details>'
         + '<h2>Limits</h2><p>Graph-mode intervals may include recording overhead. '
@@ -1287,31 +1561,367 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
         f'The single serial encoder is a reference. GPU overlap is unmeasured.{timeline_limit}</p>'
         + capture_limits
         + f'<details><summary>Graph library manifest</summary><pre>{escape(json.dumps(libraries, sort_keys=True, indent=2))}</pre></details>'
-        '<aside id="node-card" hidden></aside><script>'
-        'const card=document.querySelector("#node-card");'
-        'for(const node of document.querySelectorAll("[data-card]")){'
-        'const show=()=>{card.replaceChildren(document.getElementById(node.dataset.card).content.cloneNode(true));card.hidden=false};'
-        'const hide=()=>{card.hidden=true};'
-        'node.addEventListener("pointerenter",show);node.addEventListener("focus",show);'
-        'node.addEventListener("pointerleave",hide);node.addEventListener("blur",hide);}'
-        'const picker=document.querySelector("#buffer-picker");'
-        'const panels=document.querySelectorAll("[data-buffer]");'
-        'function select(value){picker.value=value;for(const panel of panels)panel.hidden=panel.dataset.buffer!==value}'
-        'const topPicker=document.querySelector("#top-picker"),rankPicker=document.querySelector("#rank-picker");'
-        'function viewRank(){const panel=[...panels].find(p=>!p.hidden);'
-        'const role=rankPicker.querySelector("[value=role]");'
-        'if(role)role.disabled=panel.dataset.hasRoles==="0";'
-        'const critical=rankPicker.querySelector("[value=critical]");'
-        + f'critical.disabled={str(withdrawn).lower()}||topPicker.value==="all";'
-        'if(rankPicker.selectedOptions[0].disabled)rankPicker.value="time";'
-        'for(const view of document.querySelectorAll("[data-top]"))'
-        'view.hidden=view.dataset.top!==topPicker.value||view.dataset.rank!==rankPicker.value}'
-        'picker.addEventListener("change",()=>{select(picker.value);viewRank()});'
-        'topPicker.addEventListener("change",viewRank);rankPicker.addEventListener("change",viewRank);viewRank();'
-        'function reveal(){const id=location.hash.slice(1);const row=document.getElementById(id);if(!row)return;'
-        'const panel=row.closest("[data-buffer]");if(panel){select(panel.dataset.buffer);viewRank()}'
-        'const details=row.closest("details");if(details)details.open=true;row.scrollIntoView()}'
-        'addEventListener("hashchange",reveal);reveal();</script>')
+        '<aside id="node-card" hidden></aside>' + templates
+        + '<script type="application/json" id="graph-data">' + payload.replace("<", "\\u003c") + "</script>"
+        + f"<script>{PAGE_SCRIPT}</script></html>")
+
+
+def withdrawn_step(record):
+    return record["reason"] == f"dependencies {WITHDRAWN}"
+
+
+def run_title(capture):
+    """Name the page after the run's workload when no model pack names it."""
+    import json
+
+    for candidate in (capture.parent.parent / "manifest.json", capture.parent / "manifest.json"):
+        try:
+            spec = json.loads(candidate.read_text()).get("spec", {})
+        except (OSError, ValueError):
+            continue
+        if spec.get("description"):
+            return spec["description"]
+    return capture.stem
+
+
+def section_names(blocks, count):
+    """Name every launch's section, keeping several repeated groups apart."""
+    if not blocks:
+        return ["command buffer"] * count
+    names = ["prologue"] * blocks[0][0]
+    for group, (start, size, repeats) in enumerate(blocks, 1):
+        names += ["between groups"] * (start - len(names))
+        prefix = f"group {group} " if len(blocks) > 1 else ""
+        for block in range(repeats):
+            names += [f"{prefix}block {block + 1}"] * size
+    return names + ["epilogue"] * (count - len(names))
+
+
+def density_legend(ridge, source):
+    from html import escape
+
+    limits = [ridge * limit for limit in DENSITY_LIMITS]
+    ranges = [f"< {limits[0]:.3g}", *(f"{a:.3g}–{b:.3g}" for a, b in zip(limits, limits[1:])), f"> {limits[-1]:.3g}"]
+    steps = "".join(f'<span class="ramp-step on-d{i}" style="background:var(--d{i})">D{i} · {r}</span>'
+                    for i, r in enumerate(ranges, 1))
+    return ('<div class="legend"><p><b>Node fill: compute density</b>, modeled FLOP per byte [modeled]</p>'
+            f'<p class="ramp"><span>memory-bound ←</span>{steps}<span>→ compute-bound</span></p>'
+            f'<p class="note">Ridge {ridge:.1f} FLOP/B ({escape(source)}) sits inside D4 (½–2× ridge). '
+            'Gray: work unavailable, or a node whose launches span several bins.</p>'
+            '<p class="note">Edges: a line means the later launch reads bytes the earlier one wrote. Dotted: the overlap '
+            'relies on a modeled extent. ? marks a possible or unresolved overlap. When a critical path is shown, its '
+            'launches are outlined, its edges are 2px, and other edges recede to gray. Dashed: the link passes through '
+            'launches the top-N view hides.</p></div>')
+
+
+def step_views(record, missing, blocks, segments, annotations, sections, config, median_ns, ridge, timeline):
+    """Render everything about a step that identical steps share. Returns (html, has roles, role note)."""
+    from html import escape
+
+    launches, edges, known, stats = (record[k] for k in ("launches", "edges", "known", "stats"))
+    upper = record["bounds"][1]
+    views = []
+    if known:
+        roles, role_note = role_diagrams(launches, known, annotations, "25", median_ns, ridge)
+        dag = launch_dag(launches, known)
+        for n in ("10", "25", "50"):
+            for rank in ("time", "critical"):
+                views.append(f'<div data-top="{n}" data-rank="{rank}" hidden>'
+                             + ranked_diagram(launches, dag, upper, annotations, int(n), rank, ridge) + "</div>")
+        diagrams = []
+        cursor = 0
+        label = config.get("block_label", "") if len(blocks) == 1 else ""
+        for group, (start, size, count) in enumerate(blocks, 1):
+            if cursor < start:
+                heading = "Prologue" if cursor == 0 else "Between block groups"
+                diagrams.append(f"<h3>{heading}</h3>" + dependency_diagram(
+                    launches, edges, upper, cursor, start, sections, missing, ridge))
+            name = f"Block group {group} · " if len(blocks) > 1 else "Block "
+            diagrams.append(f"<h3>{name}× {count}{escape(label)} · {size} launches each</h3>")
+            signatures, additional = [], []
+            for block in range(count):
+                first = start + block * size
+                last = first + size
+                signature = {(e.before - first, e.after - first, e.kind, e.before_argument, e.after_argument)
+                             for e in edges if first <= e.before < e.after < last}
+                signatures.append(signature)
+                difference = len(signature ^ signatures[0])
+                note = (f" · {difference} internal dependency differences from block 1" if difference else
+                        " · same internal dependencies as block 1 (checked)") if block else ""
+                diagram = dependency_diagram(launches, edges, upper, first, last, sections, missing, ridge)
+                html = (f'<details name="cb{CB}-blocks-{group}"{" open" if block == 0 else ""}>'
+                        f'<summary>Block {block + 1}{note}</summary>{diagram}</details>')
+                (additional if block else diagrams).append(html)
+                cursor = last
+            if additional:
+                diagrams.append('<details><summary>Other blocks</summary>' + "".join(additional) + '</details>')
+        if cursor < len(launches):
+            diagrams.append(("<h3>Epilogue</h3>" if blocks else "") + dependency_diagram(
+                launches, edges, upper, cursor, len(launches), sections, missing, ridge))
+        unknown = Counter((launch.name, b.argument, "access not stated" if launch.source else "source parse failed")
+                          for launch in launches for b in launch.bindings if b.access == "unknown")
+        for after, argument in {(e.after, e.after_argument) for e in edges if e.kind in UNCERTAIN_EDGES}:
+            if any(b.argument == argument and b.access != "unknown" for b in launches[after].bindings):
+                unknown[launches[after].name, argument, "overlap unresolved"] += 1
+        rows = "".join(f"<li>{escape(name)} · arg {argument} · {reason} · {n}</li>"
+                       for (name, argument, reason), n in sorted(unknown.items()))
+        unresolved = (f'<details><summary>Unresolved bindings</summary><ul>{rows}</ul></details>'
+                      if rows else "<p>Unresolved bindings · None</p>")
+        views.append(f'<div data-top="all" data-rank="time" hidden><p>Showing all {len(launches)} launches.</p>'
+                     + "".join(diagrams) + (parallelism_chart(stats["ready"]) if record["show_depth"] else "")
+                     + unresolved + "</div>")
+        examples = defaultdict(list)
+        for start, end, kind in segments:
+            examples[kind].append((start, end))
+        layers = [layer_diagram(launches, edges, upper, *ranges[min(1, len(ranges) - 1)],
+                                f"{config['layer_titles'][kind]} ×{len(ranges)}", annotations, ridge,
+                                config.get("layer_input"))
+                  for kind, ranges in examples.items() if kind in config.get("layer_titles", ())]
+        if layers:
+            views.append('<h2>Inside a layer</h2><p class="note">Nodes are numbered in launch order; the table under '
+                         'each diagram is the key. Arrows match a producer’s Metal argument to the consumer’s input. '
+                         'Click a node to pin its card, which links to the kernel source.</p>' + "".join(layers))
+    else:
+        why = (WITHDRAWN if withdrawn_step(record) else
+               f"bindings unavailable for {record['missing_bindings']:,} launches" if record["missing_bindings"] else
+               "only possible or unresolved overlaps were found" if record["uncertainty"] else
+               "no read-after-write dependencies were found")
+        note = (f'<p class="callout">No dependency graph for this step: {escape(why)}. Launches are ranked '
+                'by replay time instead, until dependency edges are available.</p>')
+        by_role = bool(annotations)
+        roles = [f'<div data-top="{n}" data-rank="role" hidden>{note}'
+                 + ranked_bars(launches, annotations, None if n == "all" else int(n), True, median_ns, ridge) + "</div>"
+                 for n in ("10", "25", "50", "all")] if by_role else []
+        if roles:
+            roles.append('<div data-top="any" data-rank="role" hidden>'
+                         + ranked_bars(launches, annotations, None, True, median_ns, ridge, table_only=True) + "</div>")
+        role_note = "" if roles else "no position-derived roles for this step"
+        for n in ("10", "25", "50", "all"):
+            views.append(f'<div data-top="{n}" data-rank="time" hidden>{note}'
+                         + ranked_bars(launches, annotations, None if n == "all" else int(n), False, median_ns, ridge)
+                         + "</div>")
+        views.append('<div data-top="any" data-rank="time" hidden>'
+                     + ranked_bars(launches, annotations, None, False, median_ns, ridge, table_only=True) + "</div>")
+    table = launch_table(record, annotations, sections, missing, ridge, timeline, edges)
+    return "".join(roles + views) + table, bool(roles), role_note
+
+
+def launch_table(record, annotations, sections, missing, ridge, timeline, edges):
+    """Launch rows and hover cards. Buffer ids, offsets and byte positions are slots the page fills per step."""
+    from html import escape
+
+    launches, known = record["launches"], record["known"]
+    incoming = defaultdict(list)
+    for edge in known:
+        incoming[edge.after].append(edge)
+    uncertain = defaultdict(list)
+    boundary = defaultdict(set)
+    for edge in edges:
+        if edge.kind in UNCERTAIN_EDGES:
+            uncertain[edge.after].append(edge)
+        elif sections[edge.before] != sections[edge.after]:
+            boundary[edge.after].add(edge.before)
+    slot_of = {id(edge): n for n, edge in enumerate(edges)}
+    rows, cards = [], []
+    binding_base = 0
+    for i, launch in enumerate(launches):
+        links = []
+        if launch.source:
+            links.append(f'<a href="{escape(source_url(launch))}">Source ↗</a>')
+        if timeline and launch.kind == "dispatch":
+            links.append(f'<a href="timeline.html?round={CB}&amp;launch={i}">Timeline ↗</a>')
+        deps = " · ".join(
+            f'<a href="#cb{CB}-{e.before}">#{e.before}</a> {escape(e.kind)} '
+            f'<span data-e="{slot_of[id(e)]}"></span> (source lines {e.before_line} → {e.after_line})'
+            for e in incoming[i])
+        for candidate in uncertain[i]:
+            deps += (f' <span class="unknown">? {escape(candidate.kind)} writer #{candidate.before} '
+                     f'for arg {candidate.after_argument} · {candidate.earlier_candidates:,} earlier candidates</span>')
+        if not launch.bindings_available:
+            deps = "Bindings unavailable"
+        level = f'<td class="num">{record["stats"]["depth"][i]}</td>' if record["show_depth"] else ""
+        rows.append(f'<tr id="cb{CB}-{i}"><td class="num">{i}</td><th scope="row" title="{escape(launch.name)}">'
+                    f'{escape(launch.short_name or short_name(launch.name))}</th>'
+                    f'{level}<td class="deps">{deps}</td><td>{" ".join(links)}'
+                    + (" · timing bounded" if launch.replay_bounds else "")
+                    + (f" · {escape(launch.untimed)}" if launch.untimed else "") + "</td></tr>")
+        cards.append(launch_card(launches, i, sections, annotations, boundary, missing, ridge, timeline, binding_base))
+        binding_base += len(launch.bindings)
+    level_heading = '<th class="num">Level</th>' if record["show_depth"] else ""
+    return ('<details class="launches"><summary>Launches and source links</summary><div class="table-wrap"><table><thead>'
+            f'<tr><th class="num">Launch</th><th>Kernel</th>{level_heading}<th>Inputs</th><th>Links</th></tr>'
+            '</thead><tbody>' + "".join(rows) + "</tbody></table></div></details>" + "".join(cards))
+
+
+PAGE_STYLE = (
+    ':root{color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;'
+    '--axis:#c2c2c2;--deemph:#c2c2c2;--border:rgba(11,11,11,.10);--tool:#257de0;'
+    '--d1:#84b9f3;--d2:#519ced;--d3:#257de0;--d4:#1b64be;--d5:#0f4a96;'
+    '--on-d1:#191919;--on-d2:#191919;--on-d3:#fff;--on-d4:#fff;--on-d5:#fff;--on-axis:#191919;--on-none:#191919}'
+    '@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;'
+    '--grid:#303030;--axis:#474747;--deemph:#474747;--border:rgba(255,255,255,.10);--tool:#338ced;'
+    '--d1:#1757ac;--d2:#2370cd;--d3:#338ced;--d4:#6aabf1;--d5:#9dc8f7;'
+    '--on-d1:#fff;--on-d2:#fff;--on-d3:#fff;--on-d4:#191919;--on-d5:#191919;--on-axis:#efefef;--on-none:#efefef}}'
+    'body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:1050px;margin:1rem auto;'
+    'padding:0 16px;background:var(--page);color:var(--ink);font-variant-numeric:tabular-nums}'
+    'a{color:var(--tool)}h1{font-size:1.6rem;margin:.4rem 0 .1rem}h2{font-size:1.25rem;margin:1.1rem 0 .4rem}'
+    'h3{font-size:1rem;margin:.9rem 0 .3rem}p{margin:.45rem 0}p,li{overflow-wrap:break-word}'
+    '.kicker,.note{color:var(--ink2)}.note{font-size:.9rem}'
+    '.controls{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;margin:.5rem 0}'
+    '.callout{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:10px 12px}'
+    '.diagram{overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:6px;margin:.4rem 0}'
+    '.diagram svg{display:block;min-width:1000px;width:100%}'
+    'svg text{fill:var(--ink);font-size:13px}svg .label{pointer-events:none}'
+    'svg .edge-label{font-size:12px;fill:var(--ink2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;pointer-events:none}'
+    '.on-d1{fill:var(--on-d1);color:var(--on-d1)}.on-d2{fill:var(--on-d2);color:var(--on-d2)}'
+    '.on-d3{fill:var(--on-d3);color:var(--on-d3)}.on-d4{fill:var(--on-d4);color:var(--on-d4)}'
+    '.on-d5{fill:var(--on-d5);color:var(--on-d5)}.on-axis{fill:var(--on-axis)}.on-none{fill:var(--on-none)}'
+    '.node{cursor:pointer;outline:none}.node:hover rect,.node:focus-visible rect,.node.pinned rect{stroke:var(--ink);stroke-width:2px}'
+    'li.node:hover,li.node:focus-visible,li.node.pinned{background:var(--surface);outline:2px solid var(--ink2)}'
+    '.legend{margin:.6rem 0}.ramp{display:flex;flex-wrap:wrap;gap:2px;align-items:center}'
+    '.ramp>span:first-child{margin-right:.4rem}.ramp>span:last-child{margin-left:.4rem}'
+    '.ramp-step{padding:2px 8px;font-size:.85rem;white-space:nowrap}'
+    '.bars{list-style:none;padding:0;margin:.5rem 0}'
+    '.bars li{display:grid;grid-template-columns:minmax(9rem,17rem) minmax(0,1fr);gap:.4rem .8rem;align-items:center;'
+    'padding:.3rem .2rem;border-bottom:1px solid var(--grid)}'
+    '.bars small{display:block;color:var(--ink2);font-size:.85rem}.bar-cell{display:flex;align-items:center;gap:.4rem;min-width:0}'
+    '.bar{height:10px;background:var(--tool);border-radius:2px;flex:none}.bar-value{white-space:nowrap;font-size:.9rem}'
+    '.swatch{display:inline-block;width:10px;height:10px;margin-right:.4rem;border-radius:2px}'
+    '@media(max-width:600px){.bars li{grid-template-columns:minmax(0,1fr)}}'
+    'table{border-collapse:collapse;width:100%;background:var(--surface)}'
+    'td,th{text-align:left;padding:.3rem .45rem;border-bottom:1px solid var(--grid);vertical-align:top}'
+    'th{font-weight:600}.num{text-align:right;white-space:nowrap}td.deps,th[scope=row]{overflow-wrap:anywhere}'
+    '.table-wrap{overflow-x:auto}.table-wrap table{min-width:560px}tr:target{outline:2px solid var(--ink)}'
+    'summary{cursor:pointer;padding:.4rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,Menlo,monospace}'
+    'aside{position:fixed;top:16px;right:16px;width:min(420px,calc(100vw - 32px));max-height:75vh;overflow:auto;'
+    'background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 2px 18px #0004;'
+    'padding:12px;pointer-events:none;z-index:2;overflow-wrap:break-word}aside.pinned{pointer-events:auto}'
+    'aside code{font:12px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}aside .close{float:right}'
+    'aside h3{font-size:.95rem}aside ul{padding-left:1.1rem}'
+    '@media(max-width:700px){aside{top:auto;bottom:8px;left:8px;right:8px;width:auto;max-height:45vh}}'
+    '[hidden]{display:none!important}'
+)
+
+PAGE_SCRIPT = r"""(()=>{
+const data=JSON.parse(document.getElementById('graph-data').textContent);
+const $=id=>document.getElementById(id);
+const host=$('step-host'),card=$('node-card'),picker=$('buffer-picker'),topPicker=$('top-picker'),rankPicker=$('rank-picker'),rankNote=$('rank-note');
+const steps=new Map(data.steps.map(step=>[String(step.cb),step]));
+const TOKEN='@CB@',ATTRS=['id','href','data-card','name','marker-end'];
+let current=null,pinned=null;
+function stamp(root,cb){
+  for(const el of root.querySelectorAll('*'))for(const name of ATTRS){
+    const value=el.getAttribute(name);
+    if(value&&value.includes(TOKEN))el.setAttribute(name,value.split(TOKEN).join(cb));
+  }
+  return root;
+}
+function fill(root){
+  const slot=data.slots[current.slots],format=n=>n.toLocaleString('en-US');
+  for(const el of root.querySelectorAll('[data-b]')){const k=2*el.dataset.b;el.textContent=data.buffers[slot.b[k]]+' + '+format(slot.b[k+1])+' B';}
+  for(const el of root.querySelectorAll('[data-e]')){const k=2*el.dataset.e;el.textContent=data.buffers[slot.e[k]]+' at byte '+format(slot.e[k+1]);}
+  return root;
+}
+function build(cb){
+  const step=steps.get(String(cb));
+  if(!step||step===current)return;
+  unpin();
+  current=step;
+  const section=document.createElement('section');
+  section.dataset.buffer=step.cb;
+  const heading=document.createElement('h2');
+  heading.textContent=step.label;
+  section.append(heading);
+  for(const line of step.lines){const p=document.createElement('p');p.textContent=line;section.append(p);}
+  for(const id of step.parts)section.append(stamp(document.getElementById('part-'+id).content.cloneNode(true),String(step.cb)));
+  host.replaceChildren(fill(section));
+  picker.value=String(step.cb);
+  viewRank();
+}
+function viewRank(){
+  const role=rankPicker.querySelector('[value=role]'),critical=rankPicker.querySelector('[value=critical]');
+  role.disabled=!current.roles;
+  critical.disabled=Boolean(current.critical)||topPicker.value==='all';
+  const notes=[];
+  if(!current.roles)notes.push('Role ranking unavailable: '+current.roleNote);
+  if(current.critical)notes.push('Critical-path ranking unavailable: '+current.critical);
+  else if(topPicker.value==='all')notes.push('Critical-path ranking needs top 10, 25 or 50');
+  rankNote.textContent=notes.join(' · ');
+  rankNote.hidden=!notes.length;
+  if(rankPicker.selectedOptions[0].disabled)rankPicker.value=role.disabled?'time':'role';
+  for(const view of host.querySelectorAll('[data-top]'))
+    view.hidden=(view.dataset.top!=='any'&&view.dataset.top!==topPicker.value)||view.dataset.rank!==rankPicker.value;
+}
+function show(node){
+  const template=document.getElementById(node.dataset.card);
+  if(!template)return;
+  const content=fill(stamp(template.content.cloneNode(true),String(current.cb)));
+  const work=content.querySelector('[data-m]'),models=current.work?.[work?.dataset.m];
+  if(models){
+    const format=n=>n.toLocaleString('en-US'),line=text=>{const p=document.createElement('p');p.textContent=text;work.append(p);};
+    work.replaceChildren();
+    for(const [flops,read,written] of models){
+      line(format(flops)+' FLOPs [modeled] · '+format(read)+' B read [modeled] · '+format(written)+' B written [modeled]');
+      if(read+written){
+        const value=flops/(read+written),ratio=value/data.ridge;
+        line(Number(value.toPrecision(3))+' FLOP/B [modeled] · '+(ratio<1?'memory':'compute')+'-bound ('+Number(ratio.toPrecision(2))+'× ridge)');
+      }
+    }
+    if(!models.length)line('Work and traffic unavailable');
+  }
+  card.replaceChildren(content);
+  card.hidden=false;
+}
+function hide(){if(!pinned)card.hidden=true;}
+function unpin(){
+  if(pinned)pinned.classList.remove('pinned');
+  pinned=null;
+  card.classList.remove('pinned');
+  card.hidden=true;
+}
+function pin(node){
+  if(pinned)pinned.classList.remove('pinned');
+  pinned=node;
+  node.classList.add('pinned');
+  show(node);
+  card.classList.add('pinned');
+  const close=document.createElement('button');
+  close.type='button';close.className='close';close.textContent='Close';
+  close.onclick=()=>{const last=pinned;unpin();last?.focus();};
+  card.prepend(close);
+}
+const target=event=>event.target.closest?.('[data-card]');
+host.addEventListener('pointerover',event=>{const node=target(event);if(node&&!pinned)show(node);});
+host.addEventListener('pointerout',event=>{const node=target(event);if(node&&!node.contains(event.relatedTarget))hide();});
+host.addEventListener('focusin',event=>{const node=target(event);if(node&&!pinned)show(node);});
+host.addEventListener('focusout',event=>{if(target(event))hide();});
+host.addEventListener('click',event=>{
+  const node=target(event);
+  if(!node||event.target.closest('a'))return;
+  event.preventDefault();
+  if(pinned===node)unpin();else pin(node);
+});
+host.addEventListener('keydown',event=>{
+  const node=target(event);
+  if(node&&(event.key==='Enter'||event.key===' ')){event.preventDefault();pin(node);}
+});
+document.addEventListener('keydown',event=>{if(event.key==='Escape')unpin();});
+picker.addEventListener('change',()=>build(picker.value));
+topPicker.addEventListener('change',viewRank);
+rankPicker.addEventListener('change',viewRank);
+function reveal(){
+  const id=decodeURIComponent(location.hash.slice(1));
+  const match=/^cb(.+)-\d+$/.exec(id);
+  if(match&&steps.has(match[1]))build(match[1]);
+  const row=id&&document.getElementById(id);
+  if(!row)return;
+  for(let details=row.closest('details');details;details=details.parentElement.closest('details'))details.open=true;
+  row.scrollIntoView({block:'center'});
+}
+build(picker.value);
+addEventListener('hashchange',reveal);
+reveal();
+})();"""
 
 
 if __name__ == "__main__":

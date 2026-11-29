@@ -1,59 +1,20 @@
 <!doctype html>
-<!-- SPDX-License-Identifier: MIT -->
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>dbtp evidence reports</title>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="generator" content="dbtp publish_pages">
+<title>dbtp reports</title>
 <style>
-:root {color-scheme:light dark; font:16px/1.55 system-ui; --rule:color-mix(in srgb,currentColor 23%,transparent)}
-body {max-width:54rem; padding:0 1rem; margin:2rem auto 4rem}
-nav {display:flex; flex-wrap:wrap; gap:1rem}
-section {border-top:1px solid var(--rule); padding:1rem 0}
-a {color:LinkText; text-underline-offset:.16em}
-h1 {font-size:clamp(1.8rem,6vw,3rem);line-height:1.1}
-li+li {margin-top:.45rem}
-code {overflow-wrap:anywhere}
+:root{color-scheme:light dark;--ink2:#666;--grid:#e7e7e7;--page:#f9f9f9;--surface:#fff}
+@media(prefers-color-scheme:dark){:root{--ink2:#9c9c9c;--grid:#303030;--page:#0b0b0b;--surface:#191919}}
+body{margin:0;background:var(--page);font:16px/1.5 system-ui,sans-serif}main{max-width:1100px;margin:0 auto;padding:1rem 16px 3rem}
+section{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:.5rem 1rem 1rem;margin:1rem 0}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:.4rem;border-bottom:1px solid var(--grid);vertical-align:top}
+th small{display:block;font-weight:normal;color:var(--ink2)}.note{color:var(--ink2);font-size:.9rem}
+.table-wrap{overflow-x:auto}@media(max-width:640px){td,th{display:block;border:0}tr{display:block;border-bottom:1px solid var(--grid)}}
 </style>
-</head>
-<body>
-<nav aria-label="Reports navigation"><a href="../index.html">dbtp home</a><a href="#cpu">CPU</a><a href="#gpu">GPU</a><a href="#prediction-gaps">Prediction gaps</a></nav>
-<main>
-<h1>Profiling evidence</h1>
-<p>Browse the w1 scalar and w2 NEON instruction profiles and the Qwen3.5-2B Metal replay evidence.</p>
-<section id="cpu">
-<h2>CPU instruction counts and sampled runtime</h2>
-<ul>
-<li><strong>w1 scalar</strong> · <a href="cpu/w1/report/index.html">Exact count report</a> · <a href="cpu/runtime/w1.html">Sampled runtime</a> · <a href="cpu/w1/counts.json" download>Count data</a> · <a href="cpu/w1/instructions.json" download>Instructions</a> · <a href="cpu/w1/hot-blocks.json" download>Hot blocks</a> · <a href="cpu/runtime/w1.json" download>Sample mapping</a></li>
-<li><strong>w2 NEON</strong> · <a href="cpu/w2/report/index.html">Exact count report</a> · <a href="cpu/runtime/w2.html">Sampled runtime</a> · <a href="cpu/w2/counts.json" download>Count data</a> · <a href="cpu/w2/instructions.json" download>Instructions</a> · <a href="cpu/w2/hot-blocks.json" download>Hot blocks</a> · <a href="cpu/runtime/w2.json" download>Sample mapping</a></li>
-</ul>
-<p>Each exact-count download has three JSON parts. Merge their top-level keys to reconstruct the normalized record.</p>
-<p>The runtime reports use two short w1 captures and three short w2 captures authenticated by workload binary and stdout. Unresolved samples retain their weight in the denominator. The observed shares can vary across runs, and adjacent samples may be correlated.</p>
-<h3>Frida and DynamoRIO agreement</h3>
-<p>The collectors agree on every application instruction offset, encoding and block count for both accepted binaries. W1 has 192 instruction rows and 60,375,037 executions across 45 blocks. W2 has 278 rows and 14,632,429 executions across 55 blocks.</p>
-<p>Frida covers the initial thread of the main executable from <code>LC_MAIN</code> to <code>atexit</code>. DynamoRIO starts at process launch and counts other modules. The original w1 attempt failed an image check before it emitted blocks. Its diagnostic leaves the failed predicate unknown.</p>
-<ul>
-<li>w1 · <a href="frida/w1/comparison.json" download>Instruction and block comparison</a> · <a href="frida/w1/raw/blocks.json" download>Frida blocks</a> · <a href="frida/w1/launch-receipt.json" download>Capture identity</a></li>
-<li>w2 · <a href="frida/w2/comparison.json" download>Instruction and block comparison</a> · <a href="frida/w2/raw/blocks.json" download>Frida blocks</a> · <a href="frida/w2/launch-receipt.json" download>Capture identity</a></li>
-</ul>
-</section>
-<section id="gpu">
-<h2>GPU replay evidence</h2>
-<p>Historical CB46 has estimates for <strong>339 of 357</strong> launches. Three diagnostic captures of the same phase support <strong>347 of 357</strong>. The additional eight GDN estimates use verified diagnostic control bytes.</p>
-<p><a href="gpu/index.html#cb=46&amp;launch=49">Historical replay</a> · <a href="gpu/index.html#cb=46&amp;launch=6&amp;scope=diagnostic">Diagnostic replay</a> · <a href="gpu/receipts/timing-summary.json" download>Timing summary</a> · <a href="gpu/receipts/join-delta.json" download>Launch matching evidence</a></p>
-<p>The GDN model counts one final state matrix when the shader saves only the last row, and one per row when it saves all states. Phase-derived rows and flags remain estimates where captured constants are unavailable.</p>
-</section>
-<section id="prediction-gaps">
-<h2>What whole-step prediction still needs</h2>
-<p><strong>Whole-step GPU predictions are unavailable.</strong></p>
-<ol>
-<li>Record the missing control bytes for the 18 historical GDN launches, or repeat the phase with verified control bytes and label the new capture. Add correctness-checked replay for the ten layouts still missing in the diagnostic capture.</li>
-<li>Establish captured-output equivalence and binary pipeline identity for the replay variants. Measure duration and spread for any remaining unmatched launches in each target phase.</li>
-<li>Measure dispatch overhead, ordering and overlap in the target command-buffer schedule. Isolated replay durations do not account for host waits, dependencies or concurrent work.</li>
-<li>Compare a complete prediction with independent whole-step timings and publish the error and run-to-run spread before making a throughput claim.</li>
-</ol>
-<p><a href="provenance.json" download>Reviewed input and public export fingerprints</a>. Public receipts use repository-relative paths. Hashes of original captures refer to the reviewed originals.</p>
-</section>
-</main>
-</body>
-</html>
+<body><nav class="dbtp-site" style="font:13px/1.5 system-ui,sans-serif;padding:6px 16px;border-bottom:1px solid #8884"><a href="../index.html">dbtp</a> · All reports</nav>
+<main><h1>dbtp reports</h1>
+<p>Every page below comes from one tool profiling one workload on an Apple M4 Max. Each tool has its own pages; nothing is merged across tools.
+Numbers carry their source: counted, measured, modeled, replayed or estimated.
+Read <a href="../run-guide.html">the run guide</a> to make these pages for your own workload, and <a href="../visualization.html">the visualization guide</a> for how the charts encode data.</p>
+<p><a href="#frida">Frida</a> · <a href="#dynamorio">DynamoRIO</a> · <a href="#qemu">QEMU</a> · <a href='#earlier'>Earlier evidence</a></p>
+<section id="frida"><h2>Frida</h2><table><thead><tr><th>Workload</th><th>View</th><th>Pages</th></tr></thead><tbody><tr><th scope="row">w7_qwen2b<small>Qwen3.5-2B on Metal: startup, prefill and 235 decode steps</small></th><td>GPU (Metal)</td><td><a href="frida/w7_qwen2b/gpu/report/index.html">Report</a> · <a href="frida/w7_qwen2b/gpu/report/timeline.html">Timeline</a> · <a href="frida/w7_qwen2b/gpu/report/flame.html">Code flame chart</a> · <a href="frida/w7_qwen2b/gpu/report/flame-graph.html">Merged flame graph</a> · <a href="frida/w7_qwen2b/gpu/report/dependencies.html">Compute graph</a></td></tr><tr><th scope="row">w1_scalar<small>Scalar C kernels</small></th><td>CPU functions</td><td><a href="frida/w1_scalar/cpu/report/index.html">Report</a> · <a href="frida/w1_scalar/cpu/report/timeline.html">Timeline</a></td></tr><tr><th scope="row">w1_scalar<small>Scalar C kernels</small></th><td>Basic blocks and instruction mix</td><td><a href="frida/w1_scalar/count/report/index.html">Instruction profile</a></td></tr><tr><th scope="row">w2_neon<small>NEON kernels</small></th><td>CPU functions</td><td><a href="frida/w2_neon/cpu/report/index.html">Report</a> · <a href="frida/w2_neon/cpu/report/timeline.html">Timeline</a></td></tr><tr><th scope="row">w2_neon<small>NEON kernels</small></th><td>Basic blocks and instruction mix</td><td><a href="frida/w2_neon/count/report/index.html">Instruction profile</a></td></tr></tbody></table><p class="note">GPU pages come from Frida&#x27;s Metal hooks: every kernel launch, the CPU code that encoded it, and replay timing. CPU flame views for every tool are planned; call-path collection for CPU code is not built yet.</p></section><section id="dynamorio"><h2>DynamoRIO</h2><table><thead><tr><th>Workload</th><th>View</th><th>Pages</th></tr></thead><tbody><tr><th scope="row">w1_scalar<small>Scalar C kernels</small></th><td>CPU functions</td><td><a href="dynamorio/w1_scalar/cpu/report/index.html">Report</a> · <a href="dynamorio/w1_scalar/cpu/report/timeline.html">Timeline</a></td></tr><tr><th scope="row">w1_scalar<small>Scalar C kernels</small></th><td>Basic blocks and instruction mix</td><td><a href="dynamorio/w1_scalar/count/report/index.html">Instruction profile</a></td></tr><tr><th scope="row">w2_neon<small>NEON kernels</small></th><td>CPU functions</td><td><a href="dynamorio/w2_neon/cpu/report/index.html">Report</a> · <a href="dynamorio/w2_neon/cpu/report/timeline.html">Timeline</a></td></tr><tr><th scope="row">w2_neon<small>NEON kernels</small></th><td>Basic blocks and instruction mix</td><td><a href="dynamorio/w2_neon/count/report/index.html">Instruction profile</a></td></tr></tbody></table><p class="note">No GPU pages: DynamoRIO&#x27;s Metal capture does not record kernel names. Some 8-thread runs hang at thread exit inside DynamoRIO itself, with or without a client.</p></section><section id="qemu"><h2>QEMU</h2><table><thead><tr><th>Workload</th><th>View</th><th>Pages</th></tr></thead><tbody><tr><th scope="row">w1_scalar<small>Scalar C kernels (Linux guest)</small></th><td>CPU functions</td><td><a href="qemu/w1_scalar/cpu/report/index.html">Report</a> · <a href="qemu/w1_scalar/cpu/report/timeline.html">Timeline</a></td></tr><tr><th scope="row">w2_neon<small>NEON kernels (Linux guest)</small></th><td>CPU functions</td><td><a href="qemu/w2_neon/cpu/report/index.html">Report</a> · <a href="qemu/w2_neon/cpu/report/timeline.html">Timeline</a></td></tr><tr><th scope="row">w3_sme<small>SME matrix multiply (QEMU only)</small></th><td>CPU functions</td><td><a href="qemu/w3_sme/cpu/report/index.html">Report</a> · <a href="qemu/w3_sme/cpu/report/timeline.html">Timeline</a></td></tr></tbody></table><p class="note">QEMU runs a Linux guest, so there is no Metal and no GPU page. It has no basic-block collector yet. It is the only tool here that counts SME and SVE work (w3_sme).</p></section><section id="earlier"><h2>Earlier evidence</h2><p><a href="evidence-2026-11-29.html">Instruction counts, sampled runtime, Frida and DynamoRIO agreement and GPU replay receipts (2026-11-29)</a></p></section>
+</main></body></html>

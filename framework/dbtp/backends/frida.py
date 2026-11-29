@@ -6,9 +6,15 @@ Supported modes:
   gpu   Run the binary under fprof_v2.dylib (FPROF_MODE=metal2).
         Works for server workloads with ready/driver HTTP spec
         and finite workloads with stdout identity.
-  cpu   Run the binary under fprof.dylib (FPROF_MODE=stalker).
-        Works for finite workloads with stdout identity.
-        (Stalker produces call counts; no source-line resolution yet.)
+  cpu   Run the binary under fprof_v2.dylib (FPROF_MODE=stalker; fprof.c was
+        merged into fprof_v2.c on 2026-11-29). The report is read from
+        raw/stalker.json (FPROF_JSON, every function); raw/stalker.log keeps
+        the human-readable top-40 table. Works for finite workloads with stdout identity. Each
+        cpu_function slice carries calls, entries, flops (= flops_dp +
+        flops_sp + flops_hp), bytes_read, bytes_written, instructions and
+        blocks, all counted. Python workloads (FPROF_PY=1) add one slice per
+        CPython function on the cpu:python track.
+        (No source-line resolution for native functions yet.)
 """
 from __future__ import annotations
 
@@ -17,6 +23,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import signal
 import subprocess
 import time
@@ -83,27 +90,28 @@ def _post(port: int, body: str, path: str, timeout: float = 90.0):
 # ---------------------------------------------------------------------------
 
 def _build_v2(frida_dir: Path, raw: Path) -> Path:
+    """fprof_v2.dylib, the one Frida client (cpu and gpu modes).
+
+    Rebuilt with frida/scripts/build-fprof-v2.sh when the dylib is missing or
+    older than fprof_v2.c or the build script, so a run never uses a stale
+    client. The build log goes to raw/build-fprof-v2.log."""
     dylib = frida_dir / "build/fprof_v2/fprof_v2.dylib"
-    if dylib.exists():
-        return dylib
     script = frida_dir / "scripts/build-fprof-v2.sh"
+    sources = [frida_dir / "scripts/fprof_v2.c", script]
+    newest = max((p.stat().st_mtime for p in sources if p.exists()), default=0)
+    if dylib.exists() and dylib.stat().st_mtime >= newest:
+        return dylib
     if not script.exists():
-        raise ValueError(f"Build script not found: {script}")
+        raise ValueError(f"{dylib} is missing or older than its source, and the build script "
+                         f"{script} does not exist")
     log = raw / "build-fprof-v2.log"
-    result = subprocess.run(["bash", str(script)], capture_output=True, cwd=frida_dir)
+    result = subprocess.run(["sh", str(script)], capture_output=True, cwd=frida_dir)
     log.write_bytes(result.stdout + result.stderr)
     if result.returncode != 0:
-        raise ValueError(f"fprof_v2 build failed; see {log}")
-    if not dylib.exists():
-        raise ValueError(f"Build succeeded but dylib not found: {dylib}")
+        raise ValueError(f"fprof_v2 is older than its source and the rebuild failed; see {log}")
+    if not dylib.exists() or dylib.stat().st_mtime < newest:
+        raise ValueError(f"Rebuild finished but {dylib} is still missing or stale; see {log}")
     return dylib
-
-
-def _build_v1(frida_dir: Path, raw: Path) -> Path:
-    dylib = frida_dir / "build/fprof/fprof.dylib"
-    if dylib.exists():
-        return dylib
-    raise ValueError(f"fprof.dylib not found at {dylib}; build it with frida/scripts/build-fprof.sh")
 
 
 # ---------------------------------------------------------------------------
@@ -192,73 +200,161 @@ def _run_finite(*, spec: dict, root: Path, raw: Path, env: dict, label: str) -> 
     return result.stdout.decode("utf-8", errors="replace")
 
 
-def _parse_stalker_report(log_path: Path) -> list[dict]:
-    """Parse fprof stalker report into a list of function dicts."""
-    text = log_path.read_text()
-    functions = []
-    in_table = False
-    headers: list[str] = []
-    for line in text.splitlines():
-        if line.startswith("function\tcalls\t"):
+def _parse_table(log_path: Path, header_prefix: str) -> list[dict]:
+    """Rows of the tab-separated table whose header starts with header_prefix."""
+    rows = []
+    headers: list[str] | None = None
+    for line in log_path.read_text().splitlines():
+        if line.startswith(header_prefix):
             headers = line.split("\t")
-            in_table = True
             continue
-        if in_table and line and not line.startswith("#"):
-            parts = line.split("\t")
-            if len(parts) >= 2:
-                row: dict = {}
-                for i, h in enumerate(headers):
-                    row[h] = parts[i] if i < len(parts) else ""
-                functions.append(row)
-        elif in_table and line.startswith("#"):
-            in_table = False
-    return functions
+        if headers is None:
+            continue
+        if not line:
+            continue
+        if line.startswith("#"):
+            headers = None
+            continue
+        parts = line.split("\t")
+        if len(parts) >= 2:
+            rows.append({h: parts[i] if i < len(parts) else "" for i, h in enumerate(headers)})
+    return rows
 
 
-def _convert_stalker(functions: list[dict]) -> tuple:
-    """Convert stalker function list to (tracks, slices, flows, aggregates)."""
-    tracks = [{"id": "cpu:main", "kind": "cpu_thread"}]
-    slices = []
-    aggregates = []
-    for i, fn in enumerate(functions):
-        name_raw = fn.get("function", "?")
-        # Strip "binary!function" prefix to just function name
-        name = name_raw.split("!")[-1] if "!" in name_raw else name_raw
-        calls = int(fn.get("calls", 0) or 0)
-        insns = int(fn.get("insns", 0) or 0)
-        flops_dp = int(fn.get("flops_dp", 0) or 0)
-        ld_bytes = int(fn.get("ld_bytes", 0) or 0)
-        st_bytes = int(fn.get("st_bytes", 0) or 0)
-        counters: dict = {}
-        counter_source: dict = {}
-        if calls > 0:
-            counters["calls"] = calls
-            counter_source["calls"] = "counted"
-        if insns > 0:
-            counters["insns"] = insns
-            counter_source["insns"] = "counted"
-        if flops_dp > 0:
-            counters["flops_dp"] = flops_dp
-            counter_source["flops_dp"] = "counted"
-        if ld_bytes > 0:
-            counters["ld_bytes"] = ld_bytes
-            counter_source["ld_bytes"] = "counted"
-        if st_bytes > 0:
-            counters["st_bytes"] = st_bytes
-            counter_source["st_bytes"] = "counted"
-        slices.append({
-            "track": "cpu:main",
-            "kind": "cpu_function",
-            "name": name,
-            "start_ns": None,
-            "dur_ns": None,
-            "time_source": "none",
-            "counters": counters,
-            "counter_source": counter_source,
-            "args": {"calls": calls},
-        })
-        aggregates.append({"kind": "cpu_function", "name": name, "calls": calls})
+def _parse_stalker_report(log_path: Path) -> list[dict]:
+    """Rows of the fprof Stalker function table (one dict per function)."""
+    return _parse_table(log_path, "function\tcalls\t")
+
+
+def _parse_python_report(log_path: Path) -> list[dict]:
+    """Rows of the fprof CPython attribution table (FPROF_PY=1); empty if absent."""
+    return _parse_table(log_path, "qualname\tfile:line\t")
+
+
+STALKER_SCHEMA = "fprof.stalker/1"
+
+
+def _read_stalker_json(path: Path) -> tuple[list[dict], list[dict]]:
+    """Function and CPython rows of fprof's FPROF_JSON report, in the shape of
+    the TSV rows (so _convert_stalker reads either). The TSV parsers above
+    stay for runs made before the JSON report existed."""
+    report = json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    if report.get("schema") != STALKER_SCHEMA:
+        raise ValueError(f"{path} is not a {STALKER_SCHEMA} report")
+    functions = []
+    for f in report.get("functions", []):
+        row = {k: v for k, v in f.items() if k not in ("module", "name", "mix", "start")}
+        row["function"] = f"{f.get('module', '?')}!{f.get('name', '?')}"
+        row["mix"] = ",".join(f"{k}={v}" for k, v in (f.get("mix") or {}).items())
+        functions.append(row)
+    python = []
+    for r in (report.get("python") or {}).get("rows", []):
+        row = {k: v for k, v in r.items() if k not in ("file", "line")}
+        row["file:line"] = f"{r.get('file', '')}:{r.get('line', 0)}"
+        python.append(row)
+    return functions, python
+
+
+# Counter name in the trace -> column in the fprof tables. "flops" is the sum of
+# the three precisions and is only set when all three columns are present.
+_FUNCTION_COLUMNS = {
+    "calls": "calls", "entries": "entries",
+    "flops_dp": "flops_dp", "flops_sp": "flops_sp", "flops_hp": "flops_hp",
+    "bytes_read": "ld_bytes", "bytes_written": "st_bytes",
+    "instructions": "insns", "blocks": "block_execs",
+}
+_PYTHON_COLUMNS = {
+    "calls": "calls",
+    "flops_dp": "flops_dp", "flops_sp": "flops_sp", "flops_hp": "flops_hp",
+    "bytes_read": "ld_bytes", "bytes_written": "st_bytes",
+    "instructions": "insns", "blocks": "block_execs",
+}
+_ARG_COLUMNS = {"tail_calls": "tail_calls", "distinct_blocks": "distinct_blocks",
+                "fp_arith_instructions": "fp_arith_insns",
+                "sve_sme_instructions": "sve_sme_insns", "fmopa": "fmopa"}
+
+
+def _counted(row: dict, columns: dict) -> dict:
+    counters = {}
+    for name, column in columns.items():
+        value = row.get(column, "")
+        if value != "" and value is not None:
+            counters[name] = int(value)
+    if all(k in counters for k in ("flops_dp", "flops_sp", "flops_hp")):
+        counters["flops"] = counters["flops_dp"] + counters["flops_sp"] + counters["flops_hp"]
+    return counters
+
+
+def _cpu_slice(track: str, name: str, counters: dict, args: dict, source=None) -> dict:
+    return {
+        "track": track, "kind": "cpu_function", "name": name,
+        "start_ns": None, "dur_ns": None, "time_source": "none",
+        "counters": counters, "counter_source": dict.fromkeys(counters, "counted"),
+        "args": args, "source": source,
+    }
+
+
+def _convert_stalker(functions: list[dict], python: list[dict] | None = None) -> tuple:
+    """Convert the Stalker tables to (tracks, slices, flows, aggregates)."""
+    tracks = [{"id": "cpu:main", "kind": "cpu_thread", "name": "Stalker (native functions)"}]
+    slices, aggregates = [], []
+    for fn in functions:
+        # "module!function": split once from the left, so names such as
+        # "Foo::operator!=(int)" stay whole. Unresolved code is "module!0x<offset>".
+        module, _, name = fn.get("function", "?").partition("!")
+        if not name:
+            module, name = "?", module
+        counters = _counted(fn, _FUNCTION_COLUMNS)
+        args = {
+            "module": module,
+            "calls_basis": ("BL/BLR executions whose target is the function start (calls through "
+                            "a stub are credited to the stub's target) plus unconditional B "
+                            "tail calls from another function"),
+            "entries_basis": "executions of the block at the function start (any way in)",
+            **{key: int(fn[col]) for key, col in _ARG_COLUMNS.items() if fn.get(col, "") not in ("", None)},
+        }
+        if "calls" in counters:
+            args["calls"] = counters["calls"]
+        if fn.get("mix"):
+            args["mix"] = fn["mix"].rstrip(",")
+        slices.append(_cpu_slice("cpu:main", name, counters, args))
+        aggregates.append({"kind": "cpu_function", "name": name, "module": module,
+                           "calls": counters.get("calls"), "count": counters.get("calls"),
+                           "counters": counters})
+    if python:
+        tracks.append({"id": "cpu:python", "kind": "cpu_thread",
+                       "name": "CPython frames (work attributed to the running Python function)"})
+        names = [r.get("qualname", "?") for r in python]
+        for r in python:
+            qualname = r.get("qualname", "?")
+            file, _, line = r.get("file:line", "").rpartition(":")
+            line_no = int(line) if line.isdigit() else 0
+            name = f"py:{qualname}"
+            if names.count(qualname) > 1:
+                name += f" ({Path(file).name or file}:{line_no})"
+            source = None
+            if file and Path(file).is_absolute() and Path(file).is_file() and line_no > 0:
+                source = {"file": file, "line": line_no}
+            counters = _counted(r, _PYTHON_COLUMNS)
+            args = {"language": "python", "qualname": qualname, "file": file, "line": line_no,
+                    "calls_basis": "observed CPython frame pushes",
+                    "attribution": "every instruction runs under the innermost Python frame of its "
+                                   "thread; the same instructions are also in the native table"}
+            if "calls" in counters:
+                args["calls"] = counters["calls"]
+            slices.append(_cpu_slice("cpu:python", name, counters, args, source))
+            aggregates.append({"kind": "cpu_function", "name": name, "language": "python",
+                               "calls": counters.get("calls"), "count": counters.get("calls"),
+                               "counters": counters})
     return tracks, slices, [], aggregates
+
+
+def _is_python(spec: dict) -> bool:
+    frida_spec = spec.get("frida", {})
+    if "python" in frida_spec:
+        return bool(frida_spec["python"])
+    command = spec.get("command") or [""]
+    return re.fullmatch(r"python[0-9.]*", Path(command[0]).name) is not None
 
 
 # ---------------------------------------------------------------------------
@@ -333,6 +429,15 @@ def _convert_capture(capture: dict, source_dir: Path | None, root: Path) -> tupl
 
         # Aggregate slice (no per-command-buffer breakdown yet)
         sid = slice_counter; slice_counter += 1
+        # capture/2 buffer aggregates carry raw contents of small buffers
+        # (small_hex); keep the extents, not the data.
+        buffers = [{key: value for key, value in b.items() if key != "small_hex"}
+                   for b in k.get("buffers", [])]
+        # Each call site is one distinct CPU backtrace. "id" matches the
+        # "call_site" field of this kernel's sequence[] dispatch records;
+        # captures written before the id existed give None.
+        call_sites = [{"id": c.get("id"), "count": c.get("count", 0), "frames": c.get("frames", [])}
+                      for c in k.get("call_sites", [])]
         slices.append({
             "track": "gpu:q0",
             "kind": "gpu_kernel",
@@ -344,7 +449,9 @@ def _convert_capture(capture: dict, source_dir: Path | None, root: Path) -> tupl
             "args": {
                 "launches": k["launches"],
                 "shapes": k.get("shapes", []),
-                **({"buffers": k.get("buffers", [])} if capture.get("schema") != "dbtp.capture/2" else {}),
+                "buffers": buffers,
+                "call_sites": call_sites,
+                **({"pipeline_id": k["pipeline_id"]} if k.get("pipeline_id") else {}),
             },
         })
 
@@ -356,6 +463,29 @@ def _convert_capture(capture: dict, source_dir: Path | None, root: Path) -> tupl
         aggregates.append(agg)
 
     return tracks, slices, flows, aggregates
+
+
+def _capture_metadata(capture: dict) -> dict:
+    """Run-metadata fields for a Metal capture (kept, not dropped, by collect)."""
+    kernels = capture.get("kernels", [])
+    dispatches = [r for r in capture.get("sequence", ()) if r.get("kind", "dispatch") == "dispatch"]
+    summary = {
+        "distinct_kernels": len([k for k in kernels if k["launches"] > 0]),
+        "total_launches": sum(k["launches"] for k in kernels),
+        "source_captured": sum(1 for k in kernels if k.get("source_sha256")),
+        "command_buffers": len(capture.get("command_buffers", [])),
+        "dispatch_records": len(dispatches),
+        "dispatch_records_with_call_site": sum(1 for r in dispatches if r.get("call_site")),
+        "indirect_dispatch_records": sum(1 for r in dispatches if r.get("dispatch_kind") == "indirect"),
+    }
+    for key in ("cb_membership", "dispatches_without_encoder_owner", "sequence_uncommitted_dropped"):
+        if key in capture:
+            summary[key] = capture[key]
+    return {
+        "capture_incomplete": bool(capture.get("incomplete")),
+        "unhooked_calls": capture.get("unhooked_calls", {}),
+        "capture_summary": summary,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -379,8 +509,9 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
     # ---- Finite workload path (w1/w6 style) ----
     if not is_server:
         if mode == "cpu":
-            dylib = _build_v1(frida_dir, raw)
-            fprof_log = raw / "stalker.log"
+            dylib = _build_v2(frida_dir, raw)
+            fprof_log = raw / "stalker.log"     # human-readable summary (top 40)
+            fprof_json = raw / "stalker.json"   # every function and counter
 
             # Baseline run (no hook)
             baseline_stdout = _run_finite(
@@ -388,10 +519,14 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
             )
 
             # Profiled run (stalker)
+            python = _is_python(spec)
             env_prof = _env_base(spec)
             env_prof["DYLD_INSERT_LIBRARIES"] = str(dylib)
             env_prof["FPROF_MODE"] = "stalker"
             env_prof["FPROF_OUT"]  = str(fprof_log)
+            env_prof["FPROF_JSON"] = str(fprof_json)
+            if python:
+                env_prof["FPROF_PY"] = "1"      # CPython frame attribution table
             profiled_stdout = _run_finite(
                 spec=spec, root=root, raw=raw, env=env_prof, label="profiled"
             )
@@ -399,8 +534,14 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
             if baseline_stdout != profiled_stdout:
                 raise ValueError("stdout identity mismatch: stalker run produced different output")
 
-            functions = _parse_stalker_report(fprof_log)
-            tracks, slices, flows, aggregates = _convert_stalker(functions)
+            if not fprof_json.is_file():
+                raise ValueError(f"fprof wrote no {fprof_json.name}; see {fprof_log}")
+            functions, python_rows = _read_stalker_json(fprof_json)
+            if not functions:
+                raise ValueError(f"fprof reported no functions; see {fprof_json} and {fprof_log}")
+            if python and not python_rows:
+                raise ValueError(f"FPROF_PY=1 but fprof reported no Python rows; see {fprof_json}")
+            tracks, slices, flows, aggregates = _convert_stalker(functions, python_rows)
 
             trace = validate({
                 "schema": SCHEMA,
@@ -413,6 +554,10 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
             metadata = {
                 "mode": mode,
                 "dylib_sha256": _sha256(dylib),
+                "fprof_env": {k: v for k, v in env_prof.items() if k.startswith("FPROF_")},
+                "python_attribution": bool(python_rows),
+                "functions_listed": len(functions),
+                "stalker_report": "raw/stalker.json",
                 "identity": {
                     "baseline": [baseline_stdout],
                     "profiled": [profiled_stdout],
@@ -463,11 +608,7 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
                 "baseline": [baseline_stdout],
                 "profiled": [profiled_stdout],
             },
-            "capture_summary": {
-                "distinct_kernels": len([k for k in capture.get("kernels", []) if k["launches"] > 0]),
-                "total_launches": sum(k["launches"] for k in capture.get("kernels", [])),
-                "command_buffers": len(capture.get("command_buffers", [])),
-            },
+            **_capture_metadata(capture),
         }
         return trace, metadata
 
@@ -541,12 +682,7 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
             "baseline": baseline_ids,
             "profiled": profiled_ids,
         },
-        "capture_summary": {
-            "distinct_kernels": len([k for k in capture.get("kernels", []) if k["launches"] > 0]),
-            "total_launches": sum(k["launches"] for k in capture.get("kernels", [])),
-            "source_captured": sum(1 for k in capture.get("kernels", []) if k.get("source_sha256")),
-            "command_buffers": len(capture.get("command_buffers", [])),
-        },
+        **_capture_metadata(capture),
         "note": (
             "GPU kernel timing uses per-command-buffer GPUStartTime/GPUEndTime "
             "(M4 Max measures per-CB, not per-kernel). Individual kernel slices have "

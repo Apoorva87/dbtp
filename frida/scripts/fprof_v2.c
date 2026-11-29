@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: MIT
 /*
  * fprof: a small evaluation agent built on the source-built frida-gum devkit.
+ * The only client source since 2026-11-29 (plan S3): fprof.c was merged into
+ * this file; build with build-fprof-v2.sh, which makes fprof_v2.dylib.
  *
  * Injected with DYLD_INSERT_LIBRARIES (no frida-server, no task_for_pid).
  * Modes (FPROF_MODE):
  *   stalker   (default) follow main() and every thread it creates with Stalker;
  *             a transformer classifies each instruction once per block (Capstone
- *             detail via the iterator), and one callout per block counts its
- *             executions. Per-block static stats x execution count = dynamic
+ *             operand detail via the iterator), and one callout per block counts
+ *             its executions. Per-block static stats x execution count = dynamic
  *             counts: blocks, calls, instruction mix, FLOPs, bytes.
+ *             FPROF_JSON=<file> also writes the full report as JSON.
  *   intercept Interceptor-only call counting of FPROF_FUNCS (comma list).
  *   metal     Interceptor hooks on Metal ObjC methods (compute dispatches,
- *             pipeline creation) with CPU backtraces.
+ *             pipeline creation) with CPU backtraces, as a text log.
+ *   metal2    Metal capture written as dbtp.capture/2 JSON (FPROF_CAPTURE_JSON).
+ *   disasm    static decode with the same classifier (FPROF_FUNCS,
+ *             FPROF_DISASM_AT, FPROF_CENSUS; FPROF_DISASM_DETAIL=1 prints
+ *             Capstone's operand detail; FPROF_CLASSIFY_DUMP=<file>).
  *   none      do nothing except run main (to measure injection overhead).
  * FPROF_PY=1 adds CPython 3.13+ attribution using _PyRuntime debug offsets.
  * FPROF_OUT=<file> writes the report there (default stderr).
@@ -64,6 +71,7 @@ typedef struct {
   guint16 n_mn;
   guint16 * mn;              /* interned mnemonic ids */
   GumAddress bl_target;      /* static BL target, 0 if none */
+  GumAddress b_target;       /* static unconditional B target, 0 if none */
 } Block;
 
 static GMutex g_lock;
@@ -99,14 +107,20 @@ intern_mn (const char * m)
 }
 
 /* ------------------------------------------------------------------ */
-/* Operand parsing helpers (text from Capstone's op_str)               */
+/* Operands from Capstone's structured detail (cs_arm64_op)            */
 /* ------------------------------------------------------------------ */
+/* Register kind, number and vector shape come from the operand's register
+ * enum and arrangement (vas, vector_index), not from op_str. Capstone 5
+ * leaves vas unset for most SVE/SME Z operands and for the whole ZA array;
+ * only their element-size suffix (".s") is read from op_str (z_elem_text). */
 typedef struct {
   char kind;      /* x w v q d s h b z p a(za) or 0 */
-  int lanes;      /* vector lanes (1 for scalar) */
-  int elem;       /* element bytes */
+  int lanes;      /* vector lanes (1 for scalar or element form) */
+  int elem;       /* element bytes, 0 if unknown */
   int bytes;      /* register bytes as data */
-  int num;
+  int num;        /* register number (x29 = fp, x30 = lr, 31 = zr/sp) */
+  gboolean arranged;      /* NEON register with an arrangement or element */
+  gboolean element_form;  /* v2.s[1], {v0.s}[1] */
 } Reg;
 
 static int
@@ -123,130 +137,171 @@ elem_of (char t)
   }
 }
 
-static gboolean
-parse_reg (const char * tok, Reg * r)
+static int
+vas_shape (arm64_vas v, int * lanes)
 {
+  switch (v)
+  {
+    case ARM64_VAS_16B: *lanes = 16; return 1;
+    case ARM64_VAS_8B:  *lanes = 8;  return 1;
+    case ARM64_VAS_4B:  *lanes = 4;  return 1;
+    case ARM64_VAS_1B:  *lanes = 1;  return 1;
+    case ARM64_VAS_8H:  *lanes = 8;  return 2;
+    case ARM64_VAS_4H:  *lanes = 4;  return 2;
+    case ARM64_VAS_2H:  *lanes = 2;  return 2;
+    case ARM64_VAS_1H:  *lanes = 1;  return 2;
+    case ARM64_VAS_4S:  *lanes = 4;  return 4;
+    case ARM64_VAS_2S:  *lanes = 2;  return 4;
+    case ARM64_VAS_1S:  *lanes = 1;  return 4;
+    case ARM64_VAS_2D:  *lanes = 2;  return 8;
+    case ARM64_VAS_1D:  *lanes = 1;  return 8;
+    case ARM64_VAS_1Q:  *lanes = 1;  return 16;
+    default:            *lanes = 0;  return 0;
+  }
+}
+
+/* Element size of the n-th (0-based) mention of register <pfx><num> in
+ * op_str, from its ".b/.h/.s/.d/.q" suffix; 0 if it has none. pfx 'a'
+ * means the ZA array ("za.s[...]"). */
+static int
+op_str_elem (const char * ops, char pfx, int num, int n)
+{
+  char want[8];
+  if (pfx == 'a')
+    g_strlcpy (want, "za", sizeof (want));
+  else
+    g_snprintf (want, sizeof (want), "%c%d", pfx, num);
+  size_t wl = strlen (want);
+  for (const char * p = ops; (p = strstr (p, want)) != NULL; p += wl)
+  {
+    if (p != ops && (isalnum ((unsigned char) p[-1]) || p[-1] == '_'))
+      continue;
+    if (isdigit ((unsigned char) p[wl]))
+      continue;   /* z1 must not match z12 */
+    if (n-- > 0)
+      continue;
+    return p[wl] == '.' ? elem_of (p[wl + 1]) : 0;
+  }
+  return 0;
+}
+
+/* Fills r from operand k (a register or an SME tile/array operand). */
+static gboolean
+reg_from_op (const cs_insn * insn, int k, Reg * r)
+{
+  const cs_arm64 * d = &insn->detail->arm64;
   memset (r, 0, sizeof (*r));
-  while (*tok == ' ' || *tok == '{')
-    tok++;
-  if (strncmp (tok, "za", 2) == 0)
-  {
-    const char * dot = strchr (tok, '.');
-    r->kind = 'a';
-    r->elem = dot != NULL ? elem_of (dot[1]) : 1;
-    r->lanes = r->elem ? g_svl_bytes / r->elem : 0;
-    r->bytes = g_svl_bytes;
-    return TRUE;
-  }
-  char k = tok[0];
-  if (!isdigit ((unsigned char) tok[1]))
-  {
-    if (strncmp (tok, "sp", 2) == 0 || strncmp (tok, "wsp", 3) == 0 ||
-        strncmp (tok, "xzr", 3) == 0 || strncmp (tok, "wzr", 3) == 0)
-    {
-      r->kind = tok[0] == 'w' ? 'w' : 'x';
-      r->bytes = r->kind == 'w' ? 4 : 8;
-      r->lanes = 1;
-      r->elem = r->bytes;
-      return TRUE;
-    }
-    if (strncmp (tok, "pn", 2) == 0 && isdigit ((unsigned char) tok[2]))
-    {
-      r->kind = 'p';
-      return TRUE;
-    }
-    if (strncmp (tok, "fp", 2) == 0 || strncmp (tok, "lr", 2) == 0)
-    {
-      r->kind = 'x';
-      r->bytes = 8;
-      r->lanes = 1;
-      r->elem = 8;
-      r->num = tok[0] == 'f' ? 29 : 30;
-      return TRUE;
-    }
+  if (k < 0 || k >= d->op_count)
     return FALSE;
-  }
-  r->num = atoi (tok + 1);
-  const char * dot = tok + 1;
-  while (isdigit ((unsigned char) *dot))
-    dot++;
-  switch (k)
+  const cs_arm64_op * op = &d->operands[k];
+  arm64_reg reg;
+  if (op->type == ARM64_OP_REG)
+    reg = op->reg;
+  else if (op->type == ARM64_OP_SME_INDEX)
+    reg = op->sme_index.reg;
+  else
+    return FALSE;
+  int lanes = 0;
+  r->lanes = 1;
+  if (reg >= ARM64_REG_X0 && reg <= ARM64_REG_X28)
+  { r->kind = 'x'; r->num = reg - ARM64_REG_X0; r->elem = r->bytes = 8; }
+  else if (reg == ARM64_REG_FP || reg == ARM64_REG_LR || reg == ARM64_REG_XZR ||
+      reg == ARM64_REG_SP)
   {
-    case 'x': r->kind = 'x'; r->bytes = 8; r->lanes = 1; r->elem = 8; break;
-    case 'w': r->kind = 'w'; r->bytes = 4; r->lanes = 1; r->elem = 4; break;
-    case 'q': case 'd': case 's': case 'h': case 'b':
-      r->kind = k; r->elem = elem_of (k); r->bytes = r->elem; r->lanes = 1;
-      break;
-    case 'v':
-      r->kind = 'v';
-      if (*dot == '.')
+    r->kind = 'x'; r->elem = r->bytes = 8;
+    r->num = reg == ARM64_REG_FP ? 29 : reg == ARM64_REG_LR ? 30 : 31;
+  }
+  else if (reg >= ARM64_REG_W0 && reg <= ARM64_REG_W30)
+  { r->kind = 'w'; r->num = reg - ARM64_REG_W0; r->elem = r->bytes = 4; }
+  else if (reg == ARM64_REG_WZR || reg == ARM64_REG_WSP)
+  { r->kind = 'w'; r->num = 31; r->elem = r->bytes = 4; }
+  else if (reg >= ARM64_REG_B0 && reg <= ARM64_REG_B31)
+  { r->kind = 'b'; r->num = reg - ARM64_REG_B0; r->elem = r->bytes = 1; }
+  else if (reg >= ARM64_REG_H0 && reg <= ARM64_REG_H31)
+  { r->kind = 'h'; r->num = reg - ARM64_REG_H0; r->elem = r->bytes = 2; }
+  else if (reg >= ARM64_REG_S0 && reg <= ARM64_REG_S31)
+  { r->kind = 's'; r->num = reg - ARM64_REG_S0; r->elem = r->bytes = 4; }
+  else if (reg >= ARM64_REG_D0 && reg <= ARM64_REG_D31)
+  { r->kind = 'd'; r->num = reg - ARM64_REG_D0; r->elem = r->bytes = 8; }
+  else if (reg >= ARM64_REG_Q0 && reg <= ARM64_REG_Q31)
+  { r->kind = 'q'; r->num = reg - ARM64_REG_Q0; r->elem = r->bytes = 16; }
+  else if (reg >= ARM64_REG_V0 && reg <= ARM64_REG_V31)
+  {
+    r->kind = 'v';
+    r->num = reg - ARM64_REG_V0;
+    r->elem = vas_shape (op->vas, &lanes);
+    if (r->elem == 0 && op->vector_index >= 0)
+    {
+      /* Capstone 5 gives some element operands (fmul d0, d1, v0.d[0];
+       * mov w6, v0.s[0]) a vector_index but no vas */
+      int n = 0;
+      for (int j = 0; j < k; j++)
+        if (d->operands[j].type == ARM64_OP_REG && d->operands[j].reg == reg)
+          n++;
+      r->elem = op_str_elem (insn->op_str, 'v', r->num, n);
+      lanes = 1;
+    }
+    if (r->elem == 0)
+    {
+      r->elem = r->bytes = 16;
+    }
+    else
+    {
+      r->arranged = TRUE;
+      if (op->vector_index >= 0 || lanes == 1)
       {
-        dot++;
-        if (isdigit ((unsigned char) *dot))
-        {
-          int n = atoi (dot);
-          while (isdigit ((unsigned char) *dot))
-            dot++;
-          r->elem = elem_of (*dot);
-          r->lanes = n;
-          r->bytes = n * r->elem;
-        }
-        else
-        {
-          r->elem = elem_of (*dot);  /* element form v0.d[1] or {v0.d} */
-          r->lanes = 1;
-          r->bytes = r->elem;
-        }
+        r->element_form = TRUE;
+        r->bytes = r->elem;
       }
       else
       {
-        r->lanes = 1; r->elem = 16; r->bytes = 16;
+        r->lanes = lanes;
+        r->bytes = lanes * r->elem;
       }
-      break;
-    case 'z':
-      r->kind = 'z';
-      r->elem = (*dot == '.') ? elem_of (dot[1]) : 16;
-      if (r->elem == 0)
-        r->elem = 16;
-      r->lanes = g_svl_bytes / r->elem;
-      r->bytes = g_svl_bytes;
-      break;
-    case 'p':
-      r->kind = 'p'; r->bytes = g_svl_bytes / 8; break;
-    default:
-      return FALSE;
+    }
+  }
+  else if (reg >= ARM64_REG_Z0 && reg <= ARM64_REG_Z31)
+  {
+    r->kind = 'z';
+    r->num = reg - ARM64_REG_Z0;
+    r->elem = vas_shape (op->vas, &lanes);
+    if (r->elem == 0)
+    {
+      int n = 0;   /* which mention of this register is operand k */
+      for (int j = 0; j < k; j++)
+        if (d->operands[j].type == ARM64_OP_REG && d->operands[j].reg == reg)
+          n++;
+      r->elem = op_str_elem (insn->op_str, 'z', r->num, n);
+    }
+    if (r->elem == 0)
+      r->elem = 16;   /* no suffix: the whole register (ldr z0, mov z0.d) */
+    r->lanes = g_svl_bytes / r->elem;
+    r->bytes = g_svl_bytes;
+  }
+  else if (reg >= ARM64_REG_P0 && reg <= ARM64_REG_P15)
+  {
+    r->kind = 'p'; r->num = reg - ARM64_REG_P0;
+    r->lanes = 0; r->bytes = g_svl_bytes / 8;
+  }
+  else if (reg == ARM64_REG_ZA || (reg >= ARM64_REG_ZAB0 && reg <= ARM64_REG_ZAS3))
+  {
+    r->kind = 'a';
+    if (reg == ARM64_REG_ZAB0) r->elem = 1;
+    else if (reg >= ARM64_REG_ZAD0 && reg <= ARM64_REG_ZAD7) r->elem = 8;
+    else if (reg >= ARM64_REG_ZAH0 && reg <= ARM64_REG_ZAH1) r->elem = 2;
+    else if (reg >= ARM64_REG_ZAQ0 && reg <= ARM64_REG_ZAQ15) r->elem = 16;
+    else if (reg >= ARM64_REG_ZAS0 && reg <= ARM64_REG_ZAS3) r->elem = 4;
+    else r->elem = op_str_elem (insn->op_str, 'a', 0, 0);
+    if (r->elem == 0)
+      r->elem = 1;    /* ldr za[w12, 0]: one byte-vector slice */
+    r->lanes = g_svl_bytes / r->elem;
+    r->bytes = g_svl_bytes;
+  }
+  else
+  {
+    return FALSE;
   }
   return TRUE;
-}
-
-/* Splits op_str into top-level comma tokens (not inside [] or {}). */
-static int
-split_ops (const char * s, char toks[8][64])
-{
-  int n = 0, depth = 0, len = 0;
-  for (; *s != '\0' && n < 8; s++)
-  {
-    char c = *s;
-    if (c == '[' || c == '{') depth++;
-    if (c == ']' || c == '}') depth--;
-    if (c == ',' && depth == 0)
-    {
-      toks[n][len] = '\0';
-      n++;
-      len = 0;
-      continue;
-    }
-    if (len == 0 && c == ' ')
-      continue;
-    if (len < 63)
-      toks[n][len++] = c;
-  }
-  if (len > 0 && n < 8)
-  {
-    toks[n][len] = '\0';
-    n++;
-  }
-  return n;
 }
 
 static gboolean
@@ -264,13 +319,22 @@ str_in (const char * s, const char * const * set)
   return FALSE;
 }
 
+/* FLOP rules follow framework/docs/flop-policy.md (2026-11-29). */
 static const char * const fma_set[] = { "fmla", "fmls", "fmadd", "fmsub",
     "fnmadd", "fnmsub", "fmlal", "fmlal2", "fmlsl", "fmlsl2", "frecps",
     "frsqrts", "fmad", "fmsb", "fnmla", "fnmls", "fnmad", "fnmsb", "bfmla",
-    "bfmls", "fcmla", NULL };
+    "bfmls", "fcmla",
+    /* SVE2 / BF16 widening multiply-add: 2 per output lane */
+    "fmlalb", "fmlalt", "fmlslb", "fmlslt", "bfmlalb", "bfmlalt", "bfmlslb",
+    "bfmlslt", NULL };
 static const char * const fop_set[] = { "fadd", "fsub", "fmul", "fdiv",
     "fsqrt", "fnmul", "fabd", "fmulx", "faddp", "fsubr", "fdivr", "fadda",
-    "bfadd", "bfsub", "bfmul", "fscale", NULL };
+    "bfadd", "bfsub", "bfmul", "fscale", "fcadd", NULL };
+/* dot products: 2 per product, products per output lane = out elem / in elem */
+static const char * const dot_set[] = { "bfdot", "fdot", NULL };
+/* matrix multiply-accumulate: 2 per product, K products per output element */
+static const char * const mmla_set[] = { "bfmmla", "fmmla", NULL };
+static guint g_dczva_bytes = 64;   /* 4 << DCZID_EL0.BS, read at init */
 static const char * const outer_set[] = { "fmopa", "fmops", "bfmopa",
     "bfmops", NULL };
 static const char * const atomic_prefixes[] = { "ldadd", "ldclr", "ldeor",
@@ -298,6 +362,11 @@ narrow_override (const char * m)
       NULL }))
     return 4;
   char last = m[n - 1];
+  /* swp{a}{l}{b,h} and cas{a}{l}{b,h}: one access of 1 or 2 bytes, not the
+   * 4 of the w register (ld<op>/st<op> b/h forms are caught below). */
+  if ((has_prefix (m, "swp") || (has_prefix (m, "cas") &&
+      !has_prefix (m, "casp"))) && (last == 'b' || last == 'h'))
+    return last == 'b' ? 1 : 2;
   /* ldrb strb ldurb sturb ldrsb ldarb stlrb ldxrb stxrb ldaxrb stlxrb ... */
   if ((has_prefix (m, "ld") || has_prefix (m, "st")) &&
       !has_prefix (m, "ld1") && !has_prefix (m, "st1") &&
@@ -314,98 +383,41 @@ narrow_override (const char * m)
   return 0;
 }
 
-/* Bytes moved by a SIMD/SVE/SME register list "{...}" for this mnemonic. */
-static int
-list_bytes (const char * mn, const char * tok)
-{
-  char inner[64];
-  const char * open = strchr (tok, '{');
-  const char * close = strchr (tok, '}');
-  if (open == NULL || close == NULL || close - open - 1 >= 63)
-    return 0;
-  memcpy (inner, open + 1, close - open - 1);
-  inner[close - open - 1] = '\0';
-  int nregs = 1;
-  Reg first;
-  char * dash = strstr (inner, " - ");
-  char sub[8][64];
-  int nsub = split_ops (inner, sub);
-  if (!parse_reg (sub[0], &first))
-    return 0;
-  if (dash != NULL)
-  {
-    Reg last;
-    if (parse_reg (dash + 3, &last))
-      nregs = (last.num - first.num + 32) % 32 + 1;
-  }
-  else
-  {
-    nregs = nsub;
-  }
-  gboolean replicate = mn[strlen (mn) - 1] == 'r' &&
-      (has_prefix (mn, "ld1r") || has_prefix (mn, "ld2r") ||
-       has_prefix (mn, "ld3r") || has_prefix (mn, "ld4r"));
-  gboolean indexed = strchr (close, '[') != NULL && close[1] == '[';
-  if (first.kind == 'v')
-  {
-    if (replicate || indexed)
-      return nregs * first.elem;
-    return nregs * first.bytes;
-  }
-  if (first.kind == 'z' || first.kind == 'a')
-  {
-    /* ld1w / st1w / ld1b ... : memory element size from mnemonic letter */
-    int mem = 0;
-    size_t n = strlen (mn);
-    char c = mn[n - 1];
-    if (has_prefix (mn, "ld1") || has_prefix (mn, "st1") ||
-        has_prefix (mn, "ldnt1") || has_prefix (mn, "stnt1") ||
-        has_prefix (mn, "ldff1") || has_prefix (mn, "ldnf1") ||
-        has_prefix (mn, "ld2") || has_prefix (mn, "st2") ||
-        has_prefix (mn, "ld3") || has_prefix (mn, "st3") ||
-        has_prefix (mn, "ld4") || has_prefix (mn, "st4"))
-    {
-      mem = c == 'b' ? 1 : c == 'h' ? 2 : c == 'w' ? 4 : c == 'd' ? 8 :
-          c == 'q' ? 16 : 0;
-    }
-    if (strstr (mn, "1r") != NULL)   /* ld1rw: one element replicated */
-      return mem;
-    int lanes = first.elem ? (int) g_svl_bytes / first.elem : 0;
-    return nregs * lanes * (mem ? mem : first.elem);
-  }
-  return nregs * first.bytes;
-}
 
 static void
 classify (const cs_insn * insn, Block * b)
 {
   char mn[32];
   g_strlcpy (mn, insn->mnemonic, sizeof (mn));
-  /* Apple-style "fmla.4s": keep base mnemonic, remember arrangement. */
+  /* Apple-style "fmla.4s": keep the base mnemonic (the arrangement is in
+   * the operands' vas either way) */
   char * mdot = strchr (mn, '.');
   gboolean is_bcond = has_prefix (mn, "b.") || has_prefix (mn, "bc.");
   if (mdot != NULL && !is_bcond)
     *mdot = '\0';
-  const char * ops = insn->op_str;
-  char toks[8][64];
-  int nt = split_ops (ops, toks);
-  Reg r0;
-  gboolean have_r0 = nt > 0 && parse_reg (toks[0], &r0);
-
-  gboolean touches_sve = FALSE, touches_v = FALSE;
-  for (int i = 0; i < nt; i++)
+  const cs_arm64 * d = &insn->detail->arm64;
+  int nops = MIN (d->op_count, 8);
+  Reg regs[8];
+  gboolean isreg[8];
+  int nregs_lead = 0;   /* registers before the first non-register operand */
+  gboolean touches_sve = FALSE, touches_v = FALSE, lead = TRUE;
+  for (int k = 0; k < nops; k++)
   {
-    const char * t = toks[i];
-    while (*t == '{' || *t == ' ')
-      t++;
-    if ((t[0] == 'z' && (isdigit ((unsigned char) t[1]) || t[1] == 'a')) ||
-        (t[0] == 'p' && isdigit ((unsigned char) t[1]) &&
-         strpbrk (t, "./") != NULL) ||
-        (t[0] == 'p' && t[1] == 'n' && isdigit ((unsigned char) t[2])))
+    isreg[k] = reg_from_op (insn, k, &regs[k]);
+    if (isreg[k] && lead)
+      nregs_lead++;
+    else
+      lead = FALSE;
+    if (!isreg[k])
+      continue;
+    char kd = regs[k].kind;
+    if (kd == 'z' || kd == 'p' || kd == 'a')
       touches_sve = TRUE;
-    if (t[0] == 'v' && isdigit ((unsigned char) t[1]) && strchr (t, '.'))
+    if (kd == 'v' && regs[k].arranged)
       touches_v = TRUE;
   }
+  Reg r0 = regs[0];
+  gboolean have_r0 = nops > 0 && isreg[0];
   if (str_in (mn, smectl_set) || has_prefix (mn, "while") ||
       has_prefix (mn, "ptrue") || has_prefix (mn, "psel"))
     touches_sve = TRUE;
@@ -448,16 +460,35 @@ classify (const cs_insn * insn, Block * b)
 
   /* FLOPs */
   int flops = 0, elem = 0;
-  if (str_in (mn, outer_set) && nt >= 5)
+  if (str_in (mn, outer_set) && nops >= 5)
   {
-    Reg za, zs;
-    if (parse_reg (toks[0], &za) && parse_reg (toks[nt - 1], &zs) &&
-        za.elem > 0 && zs.elem > 0)
+    /* fmopa za0.s, p0/m, p1/m, z0.h, z1.h: (SVL/4)^2 outputs x 2 x 4/2 */
+    if (isreg[0] && regs[0].kind == 'a' && isreg[nops - 1] &&
+        regs[0].elem > 0 && regs[nops - 1].elem > 0)
     {
-      int outs = (g_svl_bytes / za.elem) * (g_svl_bytes / za.elem);
-      flops = outs * 2 * (za.elem / zs.elem);
-      elem = zs.elem;
+      const Reg * za = &regs[0], * zs = &regs[nops - 1];
+      int outs = (g_svl_bytes / za->elem) * (g_svl_bytes / za->elem);
+      flops = outs * 2 * (za->elem / zs->elem);
+      elem = zs->elem;
       b->n_fmopa++;
+    }
+  }
+  else if ((str_in (mn, dot_set) || str_in (mn, mmla_set)) && have_r0 &&
+      nops >= 2 && isreg[1])
+  {
+    /* bfdot v0.4s, v1.8h, v2.8h: 4 lanes x 2 products x 2 = 16.
+     * bfmmla v0.4s, v1.8h, v2.8h: 4 outputs x 4 products x 2 = 32. */
+    const Reg * src = &regs[1];
+    if (src->elem > 0 && r0.elem > 0 && r0.elem >= src->elem)
+    {
+      int lanes = r0.lanes > 0 ? r0.lanes : 1;
+      int products;
+      if (str_in (mn, dot_set))
+        products = r0.elem / src->elem;
+      else  /* (2 x K) . (K x 2) per 128-bit segment, K = 8 / in elem */
+        products = src->elem == 8 ? 2 : 8 / src->elem;
+      flops = 2 * lanes * products;
+      elem = r0.elem;
     }
   }
   else if (str_in (mn, fma_set) || str_in (mn, fop_set) ||
@@ -468,31 +499,17 @@ classify (const cs_insn * insn, Block * b)
     {
       int lanes = r0.lanes > 0 ? r0.lanes : 1;
       elem = r0.elem;
-      if (strcmp (mn, "faddv") == 0 && nt >= 3)
+      if ((strcmp (mn, "faddv") == 0 || strcmp (mn, "fadda") == 0) &&
+          nops >= 3 && isreg[nops - 1])
       {
-        Reg src;
-        if (parse_reg (toks[nt - 1], &src))
-        {
-          lanes = src.lanes - 1;
-          elem = src.elem;
-        }
+        /* faddv: tree reduction, lanes - 1; fadda: ordered, one add per lane */
+        const Reg * src = &regs[nops - 1];
+        lanes = strcmp (mn, "faddv") == 0 ? src->lanes - 1 : src->lanes;
+        elem = src->elem;
       }
       else if (strcmp (mn, "faddp") == 0 && r0.kind != 'v' && r0.kind != 'z')
       {
         lanes = 1;  /* scalar pairwise add of two lanes */
-      }
-      if (r0.kind == 'v' && mdot != NULL)
-      {
-        /* Apple syntax: arrangement lives in the mnemonic (fmla.4s) */
-        int n = atoi (mdot + 1);
-        const char * t = mdot + 1;
-        while (isdigit ((unsigned char) *t))
-          t++;
-        if (n > 0)
-        {
-          lanes = n;
-          elem = elem_of (*t);
-        }
       }
       flops = per * lanes;
     }
@@ -505,15 +522,49 @@ classify (const cs_insn * insn, Block * b)
     else b->flops_hp += flops;
   }
 
-  /* Bytes */
+  /* Bytes: the data registers are the registers before the memory operand */
   if (is_load || is_store)
   {
     int bytes = 0;
-    if (nt > 0 && toks[0][0] == '{')
+    gboolean structured = has_prefix (mn, "ld1") || has_prefix (mn, "st1") ||
+        has_prefix (mn, "ld2") || has_prefix (mn, "st2") ||
+        has_prefix (mn, "ld3") || has_prefix (mn, "st3") ||
+        has_prefix (mn, "ld4") || has_prefix (mn, "st4") ||
+        has_prefix (mn, "ldnt1") || has_prefix (mn, "stnt1") ||
+        has_prefix (mn, "ldff1") || has_prefix (mn, "ldnf1");
+    if (structured && have_r0 && (r0.kind == 'v' || r0.kind == 'z' ||
+        r0.kind == 'a'))
     {
-      bytes = list_bytes (mn, toks[0]);
+      /* register list: count the consecutive vector registers */
+      int nregs = 0;
+      while (nregs < nregs_lead && regs[nregs].kind == r0.kind)
+        nregs++;
+      if (r0.kind == 'v')
+      {
+        gboolean replicate = mn[strlen (mn) - 1] == 'r';  /* ld1r .. ld4r */
+        bytes = nregs * (replicate || r0.element_form ? r0.elem : r0.bytes);
+      }
+      else
+      {
+        /* ld1w / st1w / ld1b ...: memory element size from the mnemonic */
+        size_t n = strlen (mn);
+        char c = mn[n - 1];
+        int mem = c == 'b' ? 1 : c == 'h' ? 2 : c == 'w' ? 4 : c == 'd' ? 8 :
+            c == 'q' ? 16 : 0;
+        if (has_prefix (mn, "ld1rq"))      /* one quadword replicated */
+          bytes = 16;
+        else if (has_prefix (mn, "ld1ro")) /* one octaword replicated */
+          bytes = 32;
+        else if (strstr (mn, "1r") != NULL) /* ld1rw: one element replicated */
+          bytes = mem;
+        else
+        {
+          int lanes = r0.elem ? (int) g_svl_bytes / r0.elem : 0;
+          bytes = nregs * lanes * (mem ? mem : r0.elem);
+        }
+      }
     }
-    else if (nt > 0 && has_prefix (toks[0], "za"))
+    else if (have_r0 && r0.kind == 'a')
     {
       bytes = g_svl_bytes;  /* ldr/str za[wN, #i] */
     }
@@ -522,22 +573,15 @@ classify (const cs_insn * insn, Block * b)
       int first = 0;
       if (str_in (mn, (const char * const[]) { "stxr", "stlxr", "stxp",
           "stlxp", "stxrb", "stlxrb", "stxrh", "stlxrh", NULL }))
-        first = 1;
+        first = 1;   /* status register */
       int ov = narrow_override (mn);
       int ntok = 0;
-      for (int i = first; i < nt; i++)
+      for (int i = first; i < nregs_lead; i++)
       {
-        if (toks[i][0] == '[')
-          break;
-        Reg r;
-        if (!parse_reg (toks[i], &r))
-          break;
-        if (r.kind == 'p' && is_load == !is_store)
-          ;
-        bytes += ov ? ov : r.bytes;
+        bytes += ov ? ov : regs[i].bytes;
         ntok++;
         if (atomic && !has_prefix (mn, "casp"))
-          break;  /* ldadd xs, xt, [xn]: one access of reg size */
+          break;  /* ldadd ws, wt, [xn]: one access of register size */
       }
       if (atomic && has_prefix (mn, "casp"))
         bytes = ntok > 0 ? bytes / 2 : 0;
@@ -547,6 +591,10 @@ classify (const cs_insn * insn, Block * b)
     if (is_store)
       b->st += bytes;
   }
+  /* dc zva zeroes one DCZID_EL0 block: a store of 4 << BS bytes */
+  if (strcmp (mn, "dc") == 0 && nops > 0 && d->operands[0].type == ARM64_OP_SYS &&
+      d->operands[0].sys == (arm64_sys_op) ARM64_DC_ZVA)
+    b->st += g_dczva_bytes;
 
   b->mn[b->n_insn] = intern_mn (insn->mnemonic);
   b->n_insn++;
@@ -589,7 +637,7 @@ typedef struct {
   char name[96];
   char file[160];
   int firstlineno;
-  guint64 calls, blocks, insns, flops_dp, flops_sp, fp_arith, ld, st;
+  guint64 calls, blocks, insns, flops_dp, flops_sp, flops_hp, fp_arith, ld, st;
 } PyFunc;
 
 static const PyDbgOffsets * g_pyo;
@@ -661,10 +709,36 @@ py_func_for (gpointer code)
   return f;
 }
 
+/* The running thread's PyThreadState. PyThreadState_GetUnchecked() returns
+ * NULL while the thread has released the GIL (detached), for example inside
+ * hashlib's update of >= 2048 bytes; the frame that made the call is still
+ * the thread state's current_frame. Walk the main interpreter's thread list
+ * and match thread_id, which CPython sets to PyThread_get_thread_ident()
+ * (pthread_self() on macOS), the same fallback metal_backtrace uses. */
+static gpointer
+py_current_tstate (void)
+{
+  gpointer ts = g_py_tstate ();
+  if (ts != NULL)
+    return ts;
+  const guint8 * rt = (const guint8 *) g_pyo;
+  gpointer interp = *(gpointer *) (rt + g_pyo->runtime_state.interpreters_head);
+  gpointer t = interp != NULL ? *(gpointer *) ((guint8 *) interp +
+      g_pyo->interpreter_state.threads_head) : NULL;
+  unsigned long self = (unsigned long) pthread_self ();
+  for (int guard = 0; t != NULL && guard < 4096; guard++)
+  {
+    if (*(unsigned long *) ((guint8 *) t + g_pyo->thread_state.thread_id) == self)
+      return t;
+    t = *(gpointer *) ((guint8 *) t + g_pyo->thread_state.next);
+  }
+  return NULL;
+}
+
 static void
 py_attribute (Block * b)
 {
-  gpointer ts = g_py_tstate ();
+  gpointer ts = py_current_tstate ();
   PyFunc * f = &g_py_native;
   if (ts != NULL)
   {
@@ -692,20 +766,22 @@ py_attribute (Block * b)
             prev = *(gpointer *) ((guint8 *) prev +
                 g_pyo->interpreter_frame.previous);
           if (prev == g_py_last_frame || g_py_last_frame == NULL)
-            f->calls++;
+            __atomic_fetch_add (&f->calls, 1, __ATOMIC_RELAXED);
           g_py_last_frame = frame;
           g_py_last = f;
         }
       }
     }
   }
-  f->blocks++;
-  f->insns += b->n_insn;
-  f->flops_dp += b->flops_dp;
-  f->flops_sp += b->flops_sp;
-  f->fp_arith += b->n_fp_arith;
-  f->ld += b->ld;
-  f->st += b->st;
+  /* atomic: threads that released the GIL run C code concurrently */
+  __atomic_fetch_add (&f->blocks, 1, __ATOMIC_RELAXED);
+  __atomic_fetch_add (&f->insns, b->n_insn, __ATOMIC_RELAXED);
+  if (b->flops_dp) __atomic_fetch_add (&f->flops_dp, b->flops_dp, __ATOMIC_RELAXED);
+  if (b->flops_sp) __atomic_fetch_add (&f->flops_sp, b->flops_sp, __ATOMIC_RELAXED);
+  if (b->flops_hp) __atomic_fetch_add (&f->flops_hp, b->flops_hp, __ATOMIC_RELAXED);
+  if (b->n_fp_arith) __atomic_fetch_add (&f->fp_arith, b->n_fp_arith, __ATOMIC_RELAXED);
+  if (b->ld) __atomic_fetch_add (&f->ld, b->ld, __ATOMIC_RELAXED);
+  if (b->st) __atomic_fetch_add (&f->st, b->st, __ATOMIC_RELAXED);
 }
 
 static gboolean
@@ -777,12 +853,17 @@ transform (GumStalkerIterator * it, GumStalkerOutput * out, gpointer ud)
     {
       tmp.bl_target = (GumAddress) insn->detail->arm64.operands[0].imm;
     }
+    else if (strcmp (m, "b") == 0 && insn->detail->arm64.op_count == 1 &&
+        insn->detail->arm64.operands[0].type == ARM64_OP_IMM)
+    {
+      tmp.b_target = (GumAddress) insn->detail->arm64.operands[0].imm;
+    }
     else if (strcmp (m, "blr") == 0 || strcmp (m, "blraaz") == 0 ||
         strcmp (m, "blrabz") == 0 || strcmp (m, "blraa") == 0 ||
         strcmp (m, "blrab") == 0)
     {
       Reg r;
-      if (parse_reg (insn->op_str, &r))
+      if (reg_from_op (insn, 0, &r) && r.kind == 'x')
         gum_stalker_iterator_put_callout (it, on_blr,
             GINT_TO_POINTER (r.num), NULL);
     }
@@ -932,7 +1013,7 @@ symbolize (GumAddress addr, GumAddress * fstart)
 typedef struct {
   char * name;
   GumAddress start;
-  guint64 calls, entries, blocks_distinct, block_execs, insns;
+  guint64 calls, entries, tail_calls, blocks_distinct, block_execs, insns;
   guint64 cls[C_N];
   guint64 flops_dp, flops_sp, flops_hp, fp_arith, ld, st, smeop, fmopa;
   GHashTable * mn;  /* id -> count */
@@ -1011,9 +1092,145 @@ func_get (GHashTable * funcs, GumAddress addr)
   return f;
 }
 
+/* A BL or B whose target is a Mach-O stub calls the function held in the
+ * stub's pointer slot. arm64 __stubs: adrp x16, P; ldr x16, [x16, #o];
+ * br x16. arm64e __auth_stubs: adrp x17, P; add x17, x17, #o; ldr x16, [x17];
+ * braa x16, x17. Returns the final target, or t if t is not a stub. */
+static GumAddress
+resolve_stub (GumAddress t)
+{
+  if (t == 0 || !gum_memory_is_readable (GSIZE_TO_POINTER (t), 16))
+    return t;
+  const guint32 * w = GSIZE_TO_POINTER (t);
+  if ((w[0] & 0x9f000000) != 0x90000000)                 /* adrp */
+    return t;
+  guint rd = w[0] & 31;
+  gint64 imm = ((gint64) ((w[0] >> 5) & 0x7ffff) << 2) | ((w[0] >> 29) & 3);
+  imm = (gint64) ((guint64) imm << 43) >> 43;            /* sign-extend 21 */
+  GumAddress page = (t & ~(GumAddress) 0xfff) + (GumAddress) (imm * 4096);
+  GumAddress slot = 0;
+  if ((w[1] & 0xffc00000) == 0xf9400000 && ((w[1] >> 5) & 31) == rd &&
+      (w[2] & 0xfffffc1f) == 0xd61f0000 &&
+      ((w[2] >> 5) & 31) == (w[1] & 31))                 /* ldr; br */
+    slot = page + ((w[1] >> 10) & 0xfff) * 8;
+  else if ((w[1] & 0xffc00000) == 0x91000000 && ((w[1] >> 5) & 31) == rd &&
+      (w[2] & 0xffc00000) == 0xf9400000 && ((w[2] >> 5) & 31) == (w[1] & 31) &&
+      (w[3] & 0xfffff800) == 0xd71f0800)                 /* add; ldr; braa */
+    slot = page + ((w[1] >> 10) & 0xfff) + ((w[2] >> 10) & 0xfff) * 8;
+  if (slot == 0 || !gum_memory_is_readable (GSIZE_TO_POINTER (slot), 8))
+    return t;
+  GumAddress target =
+      gum_strip_code_address (*(const GumAddress *) GSIZE_TO_POINTER (slot));
+  return target != 0 ? target : t;
+}
+
+static void json_write_str (FILE * f, const char * s);
+
+/* FPROF_JSON=<file>: the whole report as JSON (schema fprof.stalker/1):
+ * every function with all counters, totals, and the full CPython table. */
+static void
+write_stalker_json (const char * path, GPtrArray * funcs, GList * py_rows,
+    double secs, guint64 distinct, guint64 tot_blocks, guint64 tot_insn,
+    guint64 tot_dp, guint64 tot_sp, guint64 tot_hp, guint64 tot_ld,
+    guint64 tot_st, const guint64 * tot_cls)
+{
+  FILE * jf = fopen (path, "w");
+  if (jf == NULL)
+  {
+    fprintf (g_out, "# cannot write FPROF_JSON=%s\n", path);
+    return;
+  }
+  fprintf (jf, "{\"schema\":\"fprof.stalker/1\",\"svl_bytes\":%u,"
+      "\"threads_followed\":%d,\"stalked_seconds\":%.6f,\n", g_svl_bytes,
+      g_threads_followed + 1, secs);
+  fprintf (jf, "\"calls_definition\":");
+  json_write_str (jf, "BL/BLR executions targeting the function (through a "
+      "stub: its target) plus unconditional B tail calls from another function");
+  fprintf (jf, ",\"entries_definition\":");
+  json_write_str (jf, "executions of the block at the function start");
+  fprintf (jf, ",\n\"totals\":{\"block_execs\":%llu,\"distinct_blocks\":%llu,"
+      "\"insns\":%llu,\"flops_dp\":%llu,\"flops_sp\":%llu,\"flops_hp\":%llu,"
+      "\"ld_bytes\":%llu,\"st_bytes\":%llu,\"mix\":{",
+      (unsigned long long) tot_blocks, (unsigned long long) distinct,
+      (unsigned long long) tot_insn, (unsigned long long) tot_dp,
+      (unsigned long long) tot_sp, (unsigned long long) tot_hp,
+      (unsigned long long) tot_ld, (unsigned long long) tot_st);
+  for (int c = 0; c < C_N; c++)
+    fprintf (jf, "%s\"%s\":%llu", c ? "," : "", cls_names[c],
+        (unsigned long long) tot_cls[c]);
+  fprintf (jf, "}},\n\"functions\":[\n");
+  for (guint i = 0; i < funcs->len; i++)
+  {
+    Func * f = g_ptr_array_index (funcs, i);
+    const char * bang = strchr (f->name, '!');
+    char * module = bang != NULL ? g_strndup (f->name, bang - f->name) :
+        g_strdup ("?");
+    fprintf (jf, "%s{\"module\":", i ? ",\n" : "");
+    json_write_str (jf, module);
+    fprintf (jf, ",\"name\":");
+    json_write_str (jf, bang != NULL ? bang + 1 : f->name);
+    fprintf (jf, ",\"start\":\"0x%llx\",\"calls\":%llu,\"entries\":%llu,"
+        "\"tail_calls\":%llu,\"distinct_blocks\":%llu,\"block_execs\":%llu,"
+        "\"insns\":%llu,\"flops_dp\":%llu,\"flops_sp\":%llu,\"flops_hp\":%llu,"
+        "\"fp_arith_insns\":%llu,\"ld_bytes\":%llu,\"st_bytes\":%llu,"
+        "\"sve_sme_insns\":%llu,\"fmopa\":%llu,\"mix\":{",
+        (unsigned long long) f->start, (unsigned long long) f->calls,
+        (unsigned long long) f->entries, (unsigned long long) f->tail_calls,
+        (unsigned long long) f->blocks_distinct,
+        (unsigned long long) f->block_execs, (unsigned long long) f->insns,
+        (unsigned long long) f->flops_dp, (unsigned long long) f->flops_sp,
+        (unsigned long long) f->flops_hp, (unsigned long long) f->fp_arith,
+        (unsigned long long) f->ld, (unsigned long long) f->st,
+        (unsigned long long) f->smeop, (unsigned long long) f->fmopa);
+    gboolean first = TRUE;
+    for (int c = 0; c < C_N; c++)
+      if (f->cls[c] != 0)
+      {
+        fprintf (jf, "%s\"%s\":%llu", first ? "" : ",", cls_names[c],
+            (unsigned long long) f->cls[c]);
+        first = FALSE;
+      }
+    fprintf (jf, "}}");
+    g_free (module);
+  }
+  fprintf (jf, "\n],\n\"python\":");
+  if (g_pyo == NULL)
+  {
+    fprintf (jf, "null");
+  }
+  else
+  {
+    fprintf (jf, "{\"calls_definition\":\"observed CPython frame pushes\","
+        "\"rows\":[\n");
+    gboolean first = TRUE;
+    for (GList * l = py_rows; l != NULL; l = l->next)
+    {
+      PyFunc * f = l->data;
+      fprintf (jf, "%s{\"qualname\":", first ? "" : ",\n");
+      first = FALSE;
+      json_write_str (jf, f->name);
+      fprintf (jf, ",\"file\":");
+      json_write_str (jf, f->file);
+      fprintf (jf, ",\"line\":%d,\"calls\":%llu,\"block_execs\":%llu,"
+          "\"insns\":%llu,\"flops_dp\":%llu,\"flops_sp\":%llu,"
+          "\"flops_hp\":%llu,\"fp_arith_insns\":%llu,\"ld_bytes\":%llu,"
+          "\"st_bytes\":%llu}", f->firstlineno,
+          (unsigned long long) f->calls, (unsigned long long) f->blocks,
+          (unsigned long long) f->insns, (unsigned long long) f->flops_dp,
+          (unsigned long long) f->flops_sp, (unsigned long long) f->flops_hp,
+          (unsigned long long) f->fp_arith, (unsigned long long) f->ld,
+          (unsigned long long) f->st);
+    }
+    fprintf (jf, "\n]}");
+  }
+  fprintf (jf, "\n}\n");
+  fclose (jf);
+}
+
 static void
 dump_stalker_report (void)
 {
+  GList * py_rows = NULL;   /* merged CPython rows, for the JSON report */
   GHashTable * funcs = g_hash_table_new (g_str_hash, g_str_equal);
   GHashTable * mn_all = g_hash_table_new_full (NULL, NULL, NULL, g_free);
   guint64 tot_insn = 0, tot_blocks = 0, tot_cls[C_N] = { 0 };
@@ -1023,7 +1240,7 @@ dump_stalker_report (void)
   for (guint i = 0; i < g_blocks->len; i++)
   {
     Block * b = g_ptr_array_index (g_blocks, i);
-    if (b->exec == 0 && b->bl_target == 0)
+    if (b->exec == 0)
       continue;
     Func * f = func_get (funcs, b->start);
     if (b->exec > 0)
@@ -1062,8 +1279,21 @@ dump_stalker_report (void)
     tot_st += b->exec * b->st;
     if (b->bl_target != 0 && b->exec > 0)
     {
-      Func * callee = func_get (funcs, b->bl_target);
+      /* calls through a stub count for the stub's target, not for the
+       * function the stub address happens to follow */
+      Func * callee = func_get (funcs, resolve_stub (b->bl_target));
       callee->calls += b->exec;
+    }
+    if (b->b_target != 0 && b->exec > 0)
+    {
+      /* unconditional B to the start of another function: a tail call */
+      GumAddress t = resolve_stub (b->b_target);
+      Func * callee = func_get (funcs, t);
+      if (callee != f && callee->start == t)
+      {
+        callee->calls += b->exec;
+        callee->tail_calls += b->exec;
+      }
     }
   }
   GHashTableIter it;
@@ -1071,7 +1301,7 @@ dump_stalker_report (void)
   g_hash_table_iter_init (&it, g_blr);
   while (g_hash_table_iter_next (&it, &k, &v))
   {
-    Func * callee = func_get (funcs, GPOINTER_TO_SIZE (k));
+    Func * callee = func_get (funcs, resolve_stub (GPOINTER_TO_SIZE (k)));
     callee->calls += GPOINTER_TO_SIZE (v);
   }
 
@@ -1103,17 +1333,19 @@ dump_stalker_report (void)
   const char * topenv = getenv ("FPROF_TOP");
   int top = topenv != NULL ? atoi (topenv) : 40;
   fprintf (g_out, "\n# functions by instructions (top %d); calls = BL/BLR "
-      "executions targeting the function start, entries = executions of the "
-      "block at the function start\n", top);
-  fprintf (g_out, "function\tcalls\tentries\tdistinct_blocks\tblock_execs\t"
-      "insns\tflops_dp\tflops_sp\tflops_hp\tfp_arith_insns\tld_bytes\t"
-      "st_bytes\tsve_sme_insns\tfmopa\tmix\n");
+      "executions targeting the function (through a stub: its target) plus "
+      "unconditional B tail calls from another function; entries = executions "
+      "of the block at the function start\n", top);
+  fprintf (g_out, "function\tcalls\tentries\ttail_calls\tdistinct_blocks\t"
+      "block_execs\tinsns\tflops_dp\tflops_sp\tflops_hp\tfp_arith_insns\t"
+      "ld_bytes\tst_bytes\tsve_sme_insns\tfmopa\tmix\n");
   for (guint i = 0; i < arr->len && (int) i < top; i++)
   {
     Func * f = g_ptr_array_index (arr, i);
     fprintf (g_out, "%s\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t"
-        "%llu\t%llu\t%llu\t%llu\t", f->name,
+        "%llu\t%llu\t%llu\t%llu\t%llu\t", f->name,
         (unsigned long long) f->calls, (unsigned long long) f->entries,
+        (unsigned long long) f->tail_calls,
         (unsigned long long) f->blocks_distinct,
         (unsigned long long) f->block_execs, (unsigned long long) f->insns,
         (unsigned long long) f->flops_dp, (unsigned long long) f->flops_sp,
@@ -1140,11 +1372,12 @@ dump_stalker_report (void)
         const char * base = bang != NULL ? bang + 1 : f->name;
         if (strcmp (base, *n) == 0 || strstr (base, *n) == base)
         {
-          fprintf (g_out, "%s calls=%llu entries=%llu distinct_blocks=%llu "
+          fprintf (g_out, "%s calls=%llu entries=%llu tail_calls=%llu distinct_blocks=%llu "
               "block_execs=%llu insns=%llu flops_dp=%llu flops_sp=%llu "
               "fp_arith=%llu ld=%llu st=%llu sve_sme=%llu fmopa=%llu\n",
               f->name, (unsigned long long) f->calls,
               (unsigned long long) f->entries,
+              (unsigned long long) f->tail_calls,
               (unsigned long long) f->blocks_distinct,
               (unsigned long long) f->block_execs,
               (unsigned long long) f->insns,
@@ -1164,7 +1397,9 @@ dump_stalker_report (void)
     fprintf (g_out, "\n# Python attribution (current CPython frame at each "
         "block execution; calls = observed frame pushes)\n");
     fprintf (g_out, "qualname\tfile:line\tcalls\tblock_execs\tinsns\t"
-        "flops_dp\tfp_arith_insns\tld_bytes\tst_bytes\n");
+        "flops_dp\tflops_sp\tflops_hp\tfp_arith_insns\tld_bytes\tst_bytes\n");
+    const char * py_all = getenv ("FPROF_PY_ALL");
+    gboolean all = py_all != NULL && py_all[0] == '1';
     GHashTable * merged = g_hash_table_new (g_str_hash, g_str_equal);
     GList * vals = NULL;
     for (guint i = 0; i < g_pyfunc_all->len; i++)
@@ -1184,22 +1419,30 @@ dump_stalker_report (void)
       g_free (key);
       m->calls += f->calls; m->blocks += f->blocks; m->insns += f->insns;
       m->flops_dp += f->flops_dp; m->flops_sp += f->flops_sp;
+      m->flops_hp += f->flops_hp;
       m->fp_arith += f->fp_arith; m->ld += f->ld; m->st += f->st;
     }
     vals = g_list_prepend (vals, &g_py_native);
     for (GList * l = vals; l != NULL; l = l->next)
     {
       PyFunc * f = l->data;
-      if (f->insns < 1000 && f->calls < 10)
+      if (!all && f->insns < 1000 && f->calls < 10)
         continue;
-      fprintf (g_out, "%s\t%s:%d\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\n",
+      fprintf (g_out, "%s\t%s:%d\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t%llu\t"
+          "%llu\t%llu\n",
           f->name, f->file, f->firstlineno, (unsigned long long) f->calls,
           (unsigned long long) f->blocks, (unsigned long long) f->insns,
-          (unsigned long long) f->flops_dp, (unsigned long long) f->fp_arith,
+          (unsigned long long) f->flops_dp, (unsigned long long) f->flops_sp,
+          (unsigned long long) f->flops_hp, (unsigned long long) f->fp_arith,
           (unsigned long long) f->ld, (unsigned long long) f->st);
     }
-    g_list_free (vals);
+    py_rows = vals;
   }
+  const char * jpath = getenv ("FPROF_JSON");
+  if (jpath != NULL)
+    write_stalker_json (jpath, arr, py_rows, secs, distinct, tot_blocks,
+        tot_insn, tot_dp, tot_sp, tot_hp, tot_ld, tot_st, tot_cls);
+  g_list_free (py_rows);
   fflush (g_out);
 }
 
@@ -1233,7 +1476,8 @@ enum { H_DISPATCH_TG, H_DISPATCH_T, H_DISPATCH_IND, H_SETPIPE, H_NEWPIPE_FN,
     H_SETCONSTVAL_RANGE,  /* setConstantValues:type:withRange: */
     H_SETCONSTVAL_RESET,  /* reset */
     H_NEWLIB_FILE,        /* newLibraryWithFile:error: (deprecated, used by MLX) */
-    H_NEWFN_DESC          /* newFunctionWithDescriptor:error: (used by MLX for JIT steel/rope/sdpa) */
+    H_NEWFN_DESC,         /* newFunctionWithDescriptor:error: (used by MLX for JIT steel/rope/sdpa) */
+    H_NEW_ENCODER         /* -[MTLCommandBuffer computeCommandEncoder*|blitCommandEncoder*] */
     };
 
 /* Unified per-encoder argument slot: last writer wins, cleared at endEncoding */
@@ -1312,6 +1556,7 @@ typedef struct {
 
 typedef struct {
   GumReturnAddressArray ra;
+  guint64 id;              /* cs_hash2 (ra): "id" in JSON, matches sequence[].call_site */
   guint64 count;
   gboolean sym_done;
   char frames[8][256];
@@ -1411,11 +1656,28 @@ static const char  g_cv_cleanup_key;              /* association key; only its a
 /* NOTE: BufSlot2 and g_enc_bufs2 removed – replaced by EncSlot / g_enc_slots */
 
 /* command-buffer timing */
-typedef struct { guint64 seq; double t0, t1; guint64 launches; } CbRec2;
+typedef struct { guint64 seq; double t0, t1; guint64 launches, unowned; } CbRec2;
 static GPtrArray * g_cbrecs2;
 static GMutex      g_cbr_lock;
+/* dispatches whose encoder has no known command buffer: these alone fall
+ * back to "belongs to the next commit" */
 static volatile guint64 g_v2_disp_in_cb = 0;
 static volatile guint64 g_v2_cb_seq     = 0;
+static volatile guint64 g_v2_unowned_disp = 0;
+static volatile guint64 g_v2_owned_disp   = 0;
+
+/* Command-buffer membership: each encoder maps to the command buffer that
+ * created it (hooked encoder constructors), so launches are assigned to
+ * their own command buffer even when several are encoded interleaved. */
+typedef struct {
+  gpointer    cb;
+  guint64     launches;     /* dispatches encoded into this command buffer */
+  gboolean    recording;    /* its sequence entries are recorded (decided at creation) */
+  GPtrArray * seq;          /* SeqEntry2* of this command buffer (not owned) */
+  GPtrArray * encoders;     /* encoders it created (unmapped at commit) */
+} CbPending2;
+static GHashTable * g_enc_cb2;      /* encoder ptr -> command buffer ptr */
+static GHashTable * g_cb_pending2;  /* command buffer ptr -> CbPending2* (until commit) */
 
 /* output paths */
 static char g_v2_json_path[512];
@@ -1427,7 +1689,7 @@ static char g_v2_binary_sha[65];
 static guint g_v2_sample_n = 0;
 static volatile guint64 g_v2_total_disp = 0;
 
-static GumInvocationListener * g_metal2_lsnrs[34]; /* sized for H_NEWFN_DESC=32; room for one more */
+static GumInvocationListener * g_metal2_lsnrs[40]; /* indexed by H_* kind (H_NEW_ENCODER=33) */
 
 /* sequence recording (graph mode: FPROF_SEQUENCE_ROUNDS=N) */
 typedef struct {
@@ -1444,11 +1706,109 @@ typedef struct {
   /* per-dispatch geometry (for replay) */
   guint32  grid[3], group[3];
   guint8   dispatch_kind;   /* 0=threadgroups 1=threads 2=indirect */
+  guint64  order;           /* encode order across all command buffers */
+  gboolean committed;       /* cb_seq is final */
+  gboolean has_call_site;   /* call_site is set (a backtrace was taken) */
+  guint64  call_site;       /* cs_hash2 of the dispatch backtrace */
+  /* indirect dispatch (dispatch_kind == 2): grid comes from the buffer */
+  gpointer ind_buf;         /* retained until read, then released */
+  guint64  ind_buf_id, ind_gpu, ind_off;
+  gboolean ind_grid_known;  /* grid[] read from the buffer after completion */
+  guint8   ind_storage;     /* MTLStorageMode of the buffer, 255 = not read */
 } SeqEntry2;
 static guint           g_v2_seq_rounds  = 0;      /* 0 = off */
 static volatile gint   g_v2_seq_active  = 0;      /* 1 = recording */
 static volatile guint  g_v2_seq_done    = 0;      /* CBs recorded */
 static GPtrArray     * g_v2_seq_entries = NULL;
+static guint64         g_v2_seq_order   = 0;      /* under g_lock */
+
+/* Must be called with g_lock held. */
+static CbPending2 *
+cb_pending2_get (gpointer cb)
+{
+  CbPending2 * pend = g_hash_table_lookup (g_cb_pending2, cb);
+  if (pend == NULL) {
+    pend = g_new0 (CbPending2, 1);
+    pend->cb = cb;
+    pend->recording = g_v2_seq_entries != NULL &&
+        __atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE);
+    pend->seq = g_ptr_array_new ();
+    pend->encoders = g_ptr_array_new ();
+    g_hash_table_insert (g_cb_pending2, cb, pend);
+  }
+  return pend;
+}
+
+/* Must be called with g_lock held. NULL if the encoder's constructor was not seen. */
+static CbPending2 *
+cb_pending2_for_encoder (gpointer enc)
+{
+  gpointer cb = g_hash_table_lookup (g_enc_cb2, enc);
+  return cb != NULL ? cb_pending2_get (cb) : NULL;
+}
+
+/* Must be called with g_lock held. Records sq in the sequence: with its
+ * command buffer (cb_seq set at commit) or, without one, under the next
+ * commit's number. Returns FALSE (and records nothing) if this launch is not
+ * part of the recorded sequence. */
+static gboolean
+seq_add2 (SeqEntry2 * sq, CbPending2 * pend)
+{
+  if (g_v2_seq_entries == NULL)
+    return FALSE;
+  gboolean record = pend != NULL ? pend->recording :
+      __atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE);
+  if (!record)
+    return FALSE;
+  sq->order = g_v2_seq_order++;
+  if (pend != NULL) {
+    sq->committed = FALSE;
+    g_ptr_array_add (pend->seq, sq);
+  } else {
+    sq->cb_seq = __atomic_load_n (&g_v2_cb_seq, __ATOMIC_RELAXED);
+    sq->committed = TRUE;
+  }
+  g_ptr_array_add (g_v2_seq_entries, sq);
+  return TRUE;
+}
+
+/* Completion handler side: read the grids of this command buffer's indirect
+ * dispatches (MTLDispatchThreadgroupsIndirectArguments: uint32_t[3]) and
+ * release the buffers retained at encode time. Only Shared and Managed
+ * buffers have CPU-visible contents in the Metal API; for Private and
+ * Memoryless ones the grid stays unknown (null). */
+static void
+cb_pending2_complete (CbPending2 * pend)
+{
+  for (guint i = 0; i < pend->seq->len; i++) {
+    SeqEntry2 * sq = g_ptr_array_index (pend->seq, i);
+    if (sq->kind != 0 || sq->dispatch_kind != 2 || sq->ind_buf == NULL)
+      continue;
+    id buf = (id) sq->ind_buf;
+    NSUInteger len = ((NSUInteger (*)(id, SEL)) objc_msgSend) (buf,
+        sel_registerName ("length"));
+    NSUInteger mode = ((NSUInteger (*)(id, SEL)) objc_msgSend) (buf,
+        sel_registerName ("storageMode"));  /* 0 Shared 1 Managed 2 Private 3 Memoryless */
+    const guint8 * cp = mode <= 1 ? ((const guint8 * (*)(id, SEL)) objc_msgSend) (
+        buf, sel_registerName ("contents")) : NULL;
+    guint32 g[3];
+    gboolean ok = cp != NULL && sq->ind_off + sizeof (g) <= (guint64) len;
+    if (ok)
+      memcpy (g, cp + sq->ind_off, sizeof (g));
+    g_mutex_lock (&g_lock);
+    if (ok) {
+      memcpy (sq->grid, g, sizeof (g));
+      sq->ind_grid_known = TRUE;
+    }
+    sq->ind_storage = (guint8) MIN (mode, 4);
+    sq->ind_buf = NULL;
+    g_mutex_unlock (&g_lock);
+    ((void (*)(id, SEL)) objc_msgSend) (buf, sel_registerName ("release"));
+  }
+  g_ptr_array_free (pend->seq, TRUE);
+  g_ptr_array_free (pend->encoders, TRUE);
+  g_free (pend);
+}
 
 static void
 compute_file_sha256 (const char * path, char out[65])
@@ -1600,6 +1960,13 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
   int kind = GPOINTER_TO_INT (user_data);
   gpointer self = gum_invocation_context_get_nth_argument (ic, 0);
 
+  /* --- encoder constructor on a command buffer: remember the command buffer --- */
+  if (kind == H_NEW_ENCODER) {
+    gpointer * slot = GUM_IC_GET_INVOCATION_DATA (ic, gpointer);
+    *slot = self;
+    return;
+  }
+
   /* --- setComputePipelineState: (track encoder→pipeline) --- */
   if (kind == H_SETPIPE) {
     gpointer p = gum_invocation_context_get_nth_argument (ic, 2);
@@ -1622,6 +1989,7 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
       g_free (slots);
     }
     g_hash_table_remove (g_enc_pipe, self);
+    g_hash_table_remove (g_enc_cb2, self);
     g_mutex_unlock (&g_lock);
     return;
   }
@@ -2064,15 +2432,39 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
 
   /* --- commit (add GPU-time completion handler) --- */
   if (kind == H_COMMIT) {
-    guint64 disp = __atomic_exchange_n (&g_v2_disp_in_cb, 0, __ATOMIC_ACQ_REL);
-    guint64 seq  = __atomic_fetch_add  (&g_v2_cb_seq,     1, __ATOMIC_RELAXED);
+    /* unowned dispatches (encoder constructor not seen) keep the old rule:
+     * they belong to the next commit */
+    guint64 unowned = __atomic_exchange_n (&g_v2_disp_in_cb, 0, __ATOMIC_ACQ_REL);
     CbRec2 * rec = g_new0 (CbRec2, 1);
-    rec->seq     = seq;
-    rec->launches = disp;
+    g_mutex_lock (&g_lock);
+    CbPending2 * pend = g_hash_table_lookup (g_cb_pending2, self);
+    if (pend != NULL) {
+      g_hash_table_remove (g_cb_pending2, self);
+      for (guint ei = 0; ei < pend->encoders->len; ei++) {
+        gpointer enc = g_ptr_array_index (pend->encoders, ei);
+        if (g_hash_table_lookup (g_enc_cb2, enc) == self)
+          g_hash_table_remove (g_enc_cb2, enc);
+      }
+    }
+    guint64 seq = __atomic_fetch_add (&g_v2_cb_seq, 1, __ATOMIC_RELAXED);
+    gboolean recorded = pend != NULL ? pend->recording :
+        (g_v2_seq_entries != NULL && __atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE));
+    if (pend != NULL)
+      for (guint si = 0; si < pend->seq->len; si++) {
+        SeqEntry2 * sq = g_ptr_array_index (pend->seq, si);
+        sq->cb_seq = seq;
+        sq->committed = TRUE;
+      }
+    g_mutex_unlock (&g_lock);
+    rec->seq      = seq;
+    rec->launches = (pend != NULL ? pend->launches : 0) + unowned;
+    rec->unowned  = unowned;
     typedef void (^CbHandler)(id);
     CbHandler h = Block_copy (^(id cb) {
       rec->t0 = ((double (*)(id, SEL)) objc_msgSend)(cb, sel_registerName ("GPUStartTime"));
       rec->t1 = ((double (*)(id, SEL)) objc_msgSend)(cb, sel_registerName ("GPUEndTime"));
+      if (pend != NULL)
+        cb_pending2_complete (pend);
       g_mutex_lock  (&g_cbr_lock);
       g_ptr_array_add (g_cbrecs2, rec);
       g_mutex_unlock (&g_cbr_lock);
@@ -2080,8 +2472,9 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
     ((void (*)(id, SEL, CbHandler)) objc_msgSend) (
         (id) self, sel_registerName ("addCompletedHandler:"), h);
     Block_release (h);
-    /* sequence: count completed CBs; stop recording after g_v2_seq_rounds CBs */
-    if (__atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE)) {
+    /* sequence: count recorded CBs; stop starting new ones after
+     * g_v2_seq_rounds. CBs already recording finish, so none is partial. */
+    if (recorded) {
       guint done = __atomic_add_fetch (&g_v2_seq_done, 1, __ATOMIC_ACQ_REL);
       if (done >= g_v2_seq_rounds)
         __atomic_store_n (&g_v2_seq_active, 0, __ATOMIC_RELEASE);
@@ -2091,7 +2484,7 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
 
   /* --- blit copy: copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size: --- */
   if (kind == H_BLIT_COPY) {
-    if (!__atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE) || g_v2_seq_entries == NULL)
+    if (g_v2_seq_entries == NULL)
       return;
     gpointer src_buf = gum_invocation_context_get_nth_argument (ic, 2);
     guint64  src_off = (guint64)(uintptr_t) gum_invocation_context_get_nth_argument (ic, 3);
@@ -2104,13 +2497,14 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
         (id) dst_buf, sel_registerName ("gpuAddress")) : 0;
     SeqEntry2 * sq = g_new0 (SeqEntry2, 1);
     sq->kind        = 1;
-    sq->cb_seq      = __atomic_load_n (&g_v2_cb_seq, __ATOMIC_RELAXED);
     sq->blit_src    = src_buf; sq->blit_src_off = src_off; sq->blit_src_gpu = src_gpa;
     sq->blit_dst    = dst_buf; sq->blit_dst_off = dst_off; sq->blit_dst_gpu = dst_gpa;
     sq->blit_size   = size;
     g_mutex_lock (&g_lock);
-    g_ptr_array_add (g_v2_seq_entries, sq);
+    gboolean kept = seq_add2 (sq, cb_pending2_for_encoder (self));
     g_mutex_unlock (&g_lock);
+    if (!kept)
+      g_free (sq);
     return;
   }
 
@@ -2118,13 +2512,14 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
   if (kind == H_EXEC_ICB) {
     __atomic_add_fetch (&g_v2_total_disp, 1, __ATOMIC_RELAXED);
     fprintf (g_out, "metal2: executeCommandsInBuffer:withRange: detected (ICB)\n");
-    if (__atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE) && g_v2_seq_entries != NULL) {
+    if (g_v2_seq_entries != NULL) {
       SeqEntry2 * sq = g_new0 (SeqEntry2, 1);
       sq->kind   = 2;
-      sq->cb_seq = __atomic_load_n (&g_v2_cb_seq, __ATOMIC_RELAXED);
       g_mutex_lock (&g_lock);
-      g_ptr_array_add (g_v2_seq_entries, sq);
+      gboolean kept = seq_add2 (sq, cb_pending2_for_encoder (self));
       g_mutex_unlock (&g_lock);
+      if (!kept)
+        g_free (sq);
     }
     return;
   }
@@ -2133,9 +2528,20 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
   if (kind != H_DISPATCH_TG && kind != H_DISPATCH_T && kind != H_DISPATCH_IND)
     return;
 
-  gsize * grid = gum_invocation_context_get_nth_argument (ic, 2);
+  /* dispatchThreadgroups:/dispatchThreads: take (MTLSize grid, MTLSize tg),
+   * both passed by reference (24-byte structs). The indirect form takes
+   * (id<MTLBuffer> buffer, NSUInteger offset, MTLSize tg): argument 2 is the
+   * buffer object, never a grid. */
+  gsize * grid = kind == H_DISPATCH_IND ? NULL :
+      gum_invocation_context_get_nth_argument (ic, 2);
   gsize * tg   = gum_invocation_context_get_nth_argument (ic,
       kind == H_DISPATCH_IND ? 4 : 3);
+  gpointer ind_buf = kind == H_DISPATCH_IND ?
+      gum_invocation_context_get_nth_argument (ic, 2) : NULL;
+  guint64 ind_off = kind == H_DISPATCH_IND ? (guint64) GPOINTER_TO_SIZE (
+      gum_invocation_context_get_nth_argument (ic, 3)) : 0;
+  guint64 ind_gpu = ind_buf != NULL ? ((guint64 (*)(id, SEL)) objc_msgSend) (
+      (id) ind_buf, sel_registerName ("gpuAddress")) : 0;
 
   /* Backtrace (outside lock for lower hold time). */
   GumReturnAddressArray ra;
@@ -2150,9 +2556,18 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
   guint64 sh = shape_hash2 (&sk);
 
   guint64 n = __atomic_fetch_add (&g_v2_total_disp, 1, __ATOMIC_RELAXED);
-  __atomic_fetch_add (&g_v2_disp_in_cb, 1, __ATOMIC_RELAXED);
 
   g_mutex_lock (&g_lock);
+
+  /* Command-buffer membership by encoder */
+  CbPending2 * pend = cb_pending2_for_encoder (self);
+  if (pend != NULL) {
+    pend->launches++;
+    g_v2_owned_disp++;
+  } else {
+    __atomic_fetch_add (&g_v2_disp_in_cb, 1, __ATOMIC_RELAXED);
+    g_v2_unowned_disp++;
+  }
 
   gpointer pipe = g_hash_table_lookup (g_enc_pipe, self);
   PipeRecord2 * pr = pipe_record2_get (pipe ? pipe : GSIZE_TO_POINTER (0));
@@ -2172,6 +2587,7 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
   if (ce == NULL) {
     ce = g_new0 (CSEntry2, 1);
     ce->ra = ra;
+    ce->id = csh;
     g_hash_table_insert (pr->call_sites, GSIZE_TO_POINTER ((gsize) csh), ce);
   }
   ce->count++;
@@ -2212,14 +2628,27 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
   }
 
   /* sequence recording (graph mode) — read shared tables under g_lock */
-  if (__atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE) && g_v2_seq_entries != NULL) {
+  if (g_v2_seq_entries != NULL && (pend != NULL ? pend->recording :
+      __atomic_load_n (&g_v2_seq_active, __ATOMIC_ACQUIRE))) {
     SeqEntry2 * sq = g_new0 (SeqEntry2, 1);
     const char * kname2 = pipe ? g_hash_table_lookup (g_pipe_names, pipe) : NULL;
     g_strlcpy (sq->pipeline, kname2 ? kname2 : "?", sizeof (sq->pipeline));
     if (pr != NULL && pr->pipeline_id[0])
       g_strlcpy (sq->pipeline_id, pr->pipeline_id, sizeof (sq->pipeline_id));
-    sq->cb_seq = __atomic_load_n (&g_v2_cb_seq, __ATOMIC_RELAXED);
     sq->dispatch_kind = (guint8)(kind - H_DISPATCH_TG);
+    sq->has_call_site = TRUE;
+    sq->call_site = csh;
+    if (kind == H_DISPATCH_IND) {
+      sq->ind_storage = 255;
+      sq->ind_buf_id = (guint64) (guintptr) ind_buf;
+      sq->ind_gpu = ind_gpu;
+      sq->ind_off = ind_off;
+      /* read after completion; only a known command buffer has a handler */
+      if (pend != NULL && ind_buf != NULL) {
+        sq->ind_buf = ind_buf;
+        ((id (*)(id, SEL)) objc_msgSend) ((id) ind_buf, sel_registerName ("retain"));
+      }
+    }
     if (grid) { sq->grid[0]=(guint32)grid[0]; sq->grid[1]=(guint32)grid[1]; sq->grid[2]=(guint32)grid[2]; }
     if (tg)   { sq->group[0]=(guint32)tg[0];  sq->group[1]=(guint32)tg[1];  sq->group[2]=(guint32)tg[2]; }
     /* copy only the winning binding kind per slot: buffer XOR bytes, never both */
@@ -2240,7 +2669,7 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
         }
       }
     }
-    g_ptr_array_add (g_v2_seq_entries, sq);
+    seq_add2 (sq, pend);
   }
 
   g_mutex_unlock (&g_lock);
@@ -2249,10 +2678,11 @@ metal2_on_enter (GumInvocationContext * ic, gpointer user_data)
   if (g_v2_sample_n > 0 && n % g_v2_sample_n == 0) {
     const char * kname = pipe ? g_hash_table_lookup (g_pipe_names, pipe) : NULL;
     if (!kname) kname = "?";
-    fprintf (g_out, "sample#%llu kernel=%s grid=(%zu,%zu,%zu) tg=(%zu,%zu,%zu)\n",
+    fprintf (g_out, "sample#%llu kernel=%s grid=(%zu,%zu,%zu) tg=(%zu,%zu,%zu)%s\n",
         (unsigned long long) n, kname,
         sk.grid[0], sk.grid[1], sk.grid[2],
-        sk.tg[0],   sk.tg[1],   sk.tg[2]);
+        sk.tg[0],   sk.tg[1],   sk.tg[2],
+        kind == H_DISPATCH_IND ? " indirect (grid in buffer)" : "");
   }
 }
 
@@ -2261,6 +2691,18 @@ metal2_on_leave (GumInvocationContext * ic, gpointer user_data)
 {
   int kind = GPOINTER_TO_INT (user_data);
   gpointer ret = gum_invocation_context_get_return_value (ic);
+
+  if (kind == H_NEW_ENCODER) {
+    gpointer * slot = GUM_IC_GET_INVOCATION_DATA (ic, gpointer);
+    if (ret != NULL && *slot != NULL) {
+      g_mutex_lock (&g_lock);
+      g_hash_table_insert (g_enc_cb2, ret, *slot);
+      CbPending2 * pend = cb_pending2_get (*slot);
+      g_ptr_array_add (pend->encoders, ret);
+      g_mutex_unlock (&g_lock);
+    }
+    return;
+  }
 
   if (kind == H_NEWLIB_SRC) {
     NewLibData2 * slot = GUM_IC_GET_INVOCATION_DATA (ic, NewLibData2);
@@ -2479,7 +2921,7 @@ metal2_on_leave (GumInvocationContext * ic, gpointer user_data)
     return;
   }
 
-  if (kind == H_NEWFN_CONSTANTS) {
+  if (kind == H_NEWFN_CONSTANTS || kind == H_NEWFN_DESC) {
     NewFnData2 * slot = GUM_IC_GET_INVOCATION_DATA (ic, NewFnData2);
     if (ret != NULL) {
       g_mutex_lock (&g_lock);
@@ -2561,6 +3003,12 @@ metal2_install_hooks (void)
   };
   static const HookSpec cb_spec[] = {
     { H_COMMIT, "commit" },
+    /* encoder constructors: encoder -> command buffer membership */
+    { H_NEW_ENCODER, "computeCommandEncoder" },
+    { H_NEW_ENCODER, "computeCommandEncoderWithDispatchType:" },
+    { H_NEW_ENCODER, "computeCommandEncoderWithDescriptor:" },
+    { H_NEW_ENCODER, "blitCommandEncoder" },
+    { H_NEW_ENCODER, "blitCommandEncoderWithDescriptor:" },
   };
 
   /* Use a local hook_protocol-style loop for metal2 listeners */
@@ -2728,6 +3176,8 @@ metal2_init (void)
   g_cv_entries2   = g_hash_table_new (NULL, NULL);
   g_fn_const_array2 = g_hash_table_new (NULL, NULL);
   g_enc_slots     = g_hash_table_new (NULL, NULL);
+  g_enc_cb2       = g_hash_table_new (NULL, NULL);
+  g_cb_pending2   = g_hash_table_new (NULL, NULL);
   g_retired_pipes2 = g_ptr_array_new ();
   memset ((void *) g_unhooked_counts, 0, sizeof (g_unhooked_counts));
   g_cbrecs2       = g_ptr_array_new ();
@@ -2867,6 +3317,16 @@ metal2_symbolize_cs (CSEntry2 * ce)
 }
 
 static gint
+seq_entry2_cmp (gconstpointer a, gconstpointer b)
+{
+  const SeqEntry2 * x = *(SeqEntry2 * const *) a;
+  const SeqEntry2 * y = *(SeqEntry2 * const *) b;
+  if (x->cb_seq != y->cb_seq)
+    return x->cb_seq < y->cb_seq ? -1 : 1;
+  return x->order < y->order ? -1 : x->order > y->order ? 1 : 0;
+}
+
+static gint
 cbrec2_cmp (gconstpointer a, gconstpointer b)
 {
   const CbRec2 * x = *(CbRec2 * const *) a;
@@ -2973,7 +3433,17 @@ metal2_dump (void)
         (unsigned long long) g_unhooked_counts[4],
         (unsigned long long) g_unhooked_counts[5]);
   }
-  fprintf (jf, "  \"assumes_one_active_encoder_per_cb\": true,\n");
+  /* command-buffer membership: "encoder" when every dispatch's encoder was
+   * traced to the command buffer that created it */
+  {
+    guint64 owned = g_v2_owned_disp, unowned = g_v2_unowned_disp;
+    fprintf (jf, "  \"cb_membership\": \"%s\",\n",
+        unowned == 0 ? "encoder" : owned == 0 ? "next_commit" : "mixed");
+    fprintf (jf, "  \"dispatches_without_encoder_owner\": %llu,\n",
+        (unsigned long long) unowned);
+    fprintf (jf, "  \"assumes_one_active_encoder_per_cb\": %s,\n",
+        unowned > 0 ? "true" : "false");
+  }
   fprintf (jf, "  \"kernels\": [\n");
 
   for (guint pi = 0; pi < pipes->len; pi++) {
@@ -3072,12 +3542,14 @@ metal2_dump (void)
         first = FALSE;
         const char * kind_str = se->key.kind == 0 ? "threadgroups" :
                                 se->key.kind == 1 ? "threads" : "indirect";
-        fprintf (jf, "{\"kind\":\"%s\","
-            "\"grid\":[%zu,%zu,%zu],"
-            "\"group\":[%zu,%zu,%zu],"
+        fprintf (jf, "{\"kind\":\"%s\",", kind_str);
+        if (se->key.kind == 2)   /* per-launch grids are in sequence[] */
+          fprintf (jf, "\"grid\":null,");
+        else
+          fprintf (jf, "\"grid\":[%zu,%zu,%zu],",
+              se->key.grid[0], se->key.grid[1], se->key.grid[2]);
+        fprintf (jf, "\"group\":[%zu,%zu,%zu],"
             "\"count\":%llu}",
-            kind_str,
-            se->key.grid[0], se->key.grid[1], se->key.grid[2],
             se->key.tg[0],   se->key.tg[1],   se->key.tg[2],
             (unsigned long long) se->count);
       }
@@ -3168,7 +3640,8 @@ metal2_dump (void)
         metal2_symbolize_cs (ce);
         if (!first) fprintf (jf, ", ");
         first = FALSE;
-        fprintf (jf, "{\"frames\":[");
+        fprintf (jf, "{\"id\":\"%016llx\",\"frames\":[",
+            (unsigned long long) ce->id);
         gboolean ff = TRUE;
         for (guint fi = 0; fi < ce->ra.len && fi < 8; fi++) {
           if (ce->frames[fi][0] == '\0') continue;
@@ -3190,15 +3663,37 @@ metal2_dump (void)
     CbRec2 * cr = g_ptr_array_index (g_cbrecs2, ci);
     if (ci > 0) fprintf (jf, ",\n");
     fprintf (jf, "    {\"seq\":%llu,\"gpu_start_s\":%.9f,"
-        "\"gpu_end_s\":%.9f,\"launches\":%llu}",
+        "\"gpu_end_s\":%.9f,\"launches\":%llu",
         (unsigned long long) cr->seq,
         cr->t0, cr->t1,
         (unsigned long long) cr->launches);
+    if (cr->unowned > 0)
+      fprintf (jf, ",\"launches_by_next_commit_rule\":%llu",
+          (unsigned long long) cr->unowned);
+    fprintf (jf, "}");
   }
   fprintf (jf, "\n  ]");
 
+  /* sequence: entries of committed command buffers, in GPU submission order
+   * (command buffer, then encode order); entries of command buffers that
+   * were never committed are dropped and counted */
+  GPtrArray * seq_out = g_ptr_array_new ();
+  guint seq_dropped = 0;
+  g_mutex_lock (&g_lock);
+  if (g_v2_seq_entries != NULL)
+    for (guint si = 0; si < g_v2_seq_entries->len; si++) {
+      SeqEntry2 * sq = g_ptr_array_index (g_v2_seq_entries, si);
+      if (sq->committed)
+        g_ptr_array_add (seq_out, sq);
+      else
+        seq_dropped++;
+    }
+  g_mutex_unlock (&g_lock);
+  g_ptr_array_sort (seq_out, seq_entry2_cmp);
+
   /* sequence metadata */
   if (g_v2_seq_rounds > 0) {
+    fprintf (jf, ",\n  \"sequence_uncommitted_dropped\": %u", seq_dropped);
     gboolean seq_capped = (g_v2_seq_done >= g_v2_seq_rounds) &&
         ((guint) g_cbrecs2->len > g_v2_seq_done);
     fprintf (jf, ",\n  \"sequence_rounds_cap\": %u", g_v2_seq_rounds);
@@ -3207,10 +3702,10 @@ metal2_dump (void)
   }
 
   /* sequence (graph mode) */
-  if (g_v2_seq_entries != NULL && g_v2_seq_entries->len > 0) {
+  if (seq_out->len > 0) {
     fprintf (jf, ",\n  \"sequence\": [\n");
-    for (guint si = 0; si < g_v2_seq_entries->len; si++) {
-      SeqEntry2 * sq = g_ptr_array_index (g_v2_seq_entries, si);
+    for (guint si = 0; si < seq_out->len; si++) {
+      SeqEntry2 * sq = g_ptr_array_index (seq_out, si);
       if (si > 0) fprintf (jf, ",\n");
       if (sq->kind == 1) {
         /* blit copy entry */
@@ -3240,11 +3735,31 @@ metal2_dump (void)
           json_write_str (jf, sq->pipeline_id[0] ? sq->pipeline_id : "");
           fprintf (jf, ",\"pipeline\":");
           json_write_str (jf, sq->pipeline);
-          fprintf (jf, ",\"dispatch_kind\":\"%s\","
-              "\"grid\":[%u,%u,%u],\"group\":[%u,%u,%u]",
-              dkind_str,
-              sq->grid[0], sq->grid[1], sq->grid[2],
+          fprintf (jf, ",\"dispatch_kind\":\"%s\"", dkind_str);
+          if (sq->dispatch_kind != 2 || sq->ind_grid_known)
+            fprintf (jf, ",\"grid\":[%u,%u,%u]",
+                sq->grid[0], sq->grid[1], sq->grid[2]);
+          else
+            fprintf (jf, ",\"grid\":null");
+          fprintf (jf, ",\"group\":[%u,%u,%u]",
               sq->group[0], sq->group[1], sq->group[2]);
+          if (sq->dispatch_kind == 2) {
+            static const char * const storage_str[] = { "shared", "managed",
+                "private", "memoryless", "unknown" };
+            fprintf (jf, ",\"indirect_buffer\":{\"id\":\"0x%llx\","
+                "\"gpu_address\":\"0x%llx\",\"offset\":%llu",
+                (unsigned long long) sq->ind_buf_id,
+                (unsigned long long) sq->ind_gpu,
+                (unsigned long long) sq->ind_off);
+            if (sq->ind_storage != 255)
+              fprintf (jf, ",\"storage\":\"%s\"", storage_str[MIN (sq->ind_storage, 4)]);
+            fprintf (jf, "},\"grid_source\":\"%s\"",
+                sq->ind_grid_known ? "indirect_buffer_after_completion" :
+                "unavailable");
+          }
+          if (sq->has_call_site)
+            fprintf (jf, ",\"call_site\":\"%016llx\"",
+                (unsigned long long) sq->call_site);
           fprintf (jf, ",\"buffers\":[");
           {
             gboolean first = TRUE;
@@ -3290,6 +3805,7 @@ metal2_dump (void)
 
   fprintf (jf, "\n}\n");
   fclose (jf);
+  g_ptr_array_free (seq_out, TRUE);
 
   fprintf (g_out, "metal2 JSON written: %s\n", g_v2_json_path);
 
@@ -3822,6 +4338,13 @@ census_module (const char * modname, const char * dump_path)
   gum_module_enumerate_sections (m, find_text, &r);
   csh cs;
   cs_open (CS_ARCH_ARM64, CS_MODE_ARM, &cs);
+  /* FPROF_CLASSIFY_DUMP=<file>: append classify()'s result for every
+   * distinct decoded word, as a regression corpus for classifier changes */
+  const char * cdump = getenv ("FPROF_CLASSIFY_DUMP");
+  FILE * cf = cdump != NULL ? fopen (cdump, "a") : NULL;
+  GHashTable * seen = cf != NULL ? g_hash_table_new (NULL, NULL) : NULL;
+  if (cf != NULL)
+    cs_option (cs, CS_OPT_DETAIL, CS_OPT_ON);
   GHashTable * hist = g_hash_table_new_full (g_str_hash, g_str_equal, g_free,
       g_free);
   GHashTable * bad = g_hash_table_new (NULL, NULL);
@@ -3842,6 +4365,24 @@ census_module (const char * modname, const char * dump_path)
         g_hash_table_insert (hist, g_strdup (insn->mnemonic), c);
       }
       (*c)++;
+      guint32 w = *(guint32 *) GSIZE_TO_POINTER (r.a + off);
+      if (cf != NULL && !g_hash_table_contains (seen, GUINT_TO_POINTER (w)))
+      {
+        g_hash_table_add (seen, GUINT_TO_POINTER (w));
+        Block one;
+        guint16 mnb[1];
+        memset (&one, 0, sizeof (one));
+        one.mn = mnb;
+        classify (insn, &one);
+        int cl = 0;
+        for (int k = 0; k < C_N; k++)
+          if (one.n_cls[k])
+            cl = k;
+        fprintf (cf, "%08x %s %s dp=%u sp=%u hp=%u ld=%u st=%u fp=%u sve=%u "
+            "fmopa=%u\n", w, insn->mnemonic, cls_names[cl], one.flops_dp,
+            one.flops_sp, one.flops_hp, one.ld, one.st, one.n_fp_arith,
+            one.n_smeop, one.n_fmopa);
+      }
     }
     else
     {
@@ -3882,6 +4423,11 @@ census_module (const char * modname, const char * dump_path)
   }
   g_hash_table_unref (hist);
   g_hash_table_unref (bad);
+  if (cf != NULL)
+  {
+    fclose (cf);
+    g_hash_table_unref (seen);
+  }
   g_object_unref (m);
 }
 
@@ -3920,9 +4466,39 @@ disasm_range (const char * name, GumAddress start, GumAddress end,
       if (one.n_cls[k])
         c = k;
     fprintf (g_out, "0x%llx  %-10s %-40s class=%s flops_dp=%u flops_sp=%u "
-        "ld=%u st=%u%s\n", (unsigned long long) insn[i].address,
+        "flops_hp=%u ld=%u st=%u%s\n", (unsigned long long) insn[i].address,
         insn[i].mnemonic, insn[i].op_str, cls_names[c], one.flops_dp,
-        one.flops_sp, one.ld, one.st, one.n_smeop ? " [sve/sme]" : "");
+        one.flops_sp, one.flops_hp, one.ld, one.st,
+        one.n_smeop ? " [sve/sme]" : "");
+    if (getenv ("FPROF_DISASM_DETAIL") != NULL)
+    {
+      /* Capstone's structured operands, for checking classify against them */
+      const cs_arm64 * d = &insn[i].detail->arm64;
+      fprintf (g_out, "    detail id=%u ops=%u writeback=%d post_index=%d\n",
+          insn[i].id, d->op_count, d->writeback, d->post_index);
+      for (int k = 0; k < d->op_count; k++)
+      {
+        const cs_arm64_op * op = &d->operands[k];
+        fprintf (g_out, "      op%d type=%d vas=%d vidx=%d access=%u", k, op->type,
+            op->vas, op->vector_index, op->access);
+        if (op->type == ARM64_OP_REG)
+          fprintf (g_out, " reg=%s(%d)", cs_reg_name (cs, op->reg), op->reg);
+        else if (op->type == ARM64_OP_MEM)
+          fprintf (g_out, " mem base=%s index=%s disp=%d",
+              op->mem.base ? cs_reg_name (cs, op->mem.base) : "-",
+              op->mem.index ? cs_reg_name (cs, op->mem.index) : "-", op->mem.disp);
+        else if (op->type == ARM64_OP_SME_INDEX)
+          fprintf (g_out, " sme reg=%s base=%s disp=%d",
+              op->sme_index.reg ? cs_reg_name (cs, op->sme_index.reg) : "-",
+              op->sme_index.base ? cs_reg_name (cs, op->sme_index.base) : "-",
+              op->sme_index.disp);
+        else if (op->type == ARM64_OP_IMM || op->type == ARM64_OP_CIMM)
+          fprintf (g_out, " imm=%lld", (long long) op->imm);
+        else if (op->type == ARM64_OP_SYS)
+          fprintf (g_out, " sys=%d", (int) op->sys);
+        fprintf (g_out, "\n");
+      }
+    }
   }
   if (n * 4 < end - start)
     fprintf (g_out, "# decode stopped at 0x%llx (undecodable or padding)\n",
@@ -4119,6 +4695,13 @@ fprof_init (void)
   g_blr = g_hash_table_new (NULL, NULL);
   g_mods = g_ptr_array_new ();
 
+  {
+    /* dc zva block size: DCZID_EL0.BS (bits 3:0) is log2 of the block in
+     * 4-byte words; DZP (bit 4) set means dc zva is prohibited */
+    guint64 dczid;
+    __asm__ volatile ("mrs %0, dczid_el0" : "=r" (dczid));
+    g_dczva_bytes = (dczid & 16) ? 0 : 4u << (dczid & 15);
+  }
   size_t sz = sizeof (g_svl_bytes);
   guint svl = 0;
   if (sysctlbyname ("hw.optional.arm.sme_max_svl_b", &svl, &sz, NULL, 0) == 0
@@ -4195,12 +4778,24 @@ fprof_init (void)
     const char * fl = getenv ("FPROF_FUNCS");
     if (fl != NULL)
       for_main_symbols (fl, disasm_range, NULL);
-    const char * cm = getenv ("FPROF_CENSUS");   /* module name */
+    const char * cm = getenv ("FPROF_CENSUS");   /* module name[,name...] */
     if (cm != NULL)
     {
       dlopen ("/System/Library/Frameworks/Accelerate.framework/Accelerate",
           RTLD_NOW);
-      census_module (cm, getenv ("FPROF_CENSUS_DUMP"));
+      const char * extra = getenv ("FPROF_CENSUS_LOAD");  /* path[,path...] */
+      if (extra != NULL)
+      {
+        char ** paths = g_strsplit (extra, ",", -1);
+        for (char ** pp = paths; *pp != NULL; pp++)
+          if (dlopen (*pp, RTLD_NOW) == NULL)
+            fprintf (g_out, "census: dlopen %s failed: %s\n", *pp, dlerror ());
+        g_strfreev (paths);
+      }
+      char ** mods = g_strsplit (cm, ",", -1);
+      for (char ** mp = mods; *mp != NULL; mp++)
+        census_module (*mp, getenv ("FPROF_CENSUS_DUMP"));
+      g_strfreev (mods);
     }
     const char * at = getenv ("FPROF_DISASM_AT");  /* "0xADDR:LEN[,..]" or
                                                       "symbol+0xOFF:LEN" */

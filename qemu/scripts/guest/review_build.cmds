@@ -1,0 +1,6 @@
+# Build the 2026-11-29 review test programs (HVF, -snapshot; outputs go to the 9p share).
+cd /mnt/host && clang -O2 -g -static -no-pie -Wl,-Ttext-segment=0x70000000 src/memtest.c -o bin/memtest_static && clang -O2 -g -static -no-pie -DLIBC_COPIES=0 -Wl,-Ttext-segment=0x71000000 src/memtest.c -o bin/memtest0_static && echo built memtest
+cd /mnt/host && clang -march=armv9-a+sme2+sme-f64f64 -c src/fptest_kernels.S -o /tmp/fptest_kernels.o && clang -O1 -g -c src/fptest.c -o /tmp/fptest.o && clang -static -no-pie -Wl,-Ttext-segment=0x72000000 /tmp/fptest.o /tmp/fptest_kernels.o -o bin/fptest_static && echo built fptest
+cd /mnt/host && for b in memtest_static memtest0_static fptest_static; do nm -S -n -C --defined-only bin/$b > syms/$b.syms; done && grep -E " (mops_copy|mops_move|mops_set|zva_zero|__memcpy_mops|k_fmopa_w|k_fmla_vgx4|k_faddv_part)$" syms/memtest_static.syms syms/fptest_static.syms
+cd /mnt/host && llvm-objdump -d --no-show-raw-insn bin/fptest_static 2>/dev/null | grep -A6 -E "<k_(fmopa_w_part|fmla_vgx4|fdot_vgx2|sve_fdot)>:" | head -32
+cd /mnt/host && sha256sum src/memtest.c src/fptest.c src/fptest_kernels.S bin/memtest_static bin/memtest0_static bin/fptest_static

@@ -12,14 +12,23 @@ import subprocess
 from .qemu_support.vm import boot
 from ..trace import SCHEMA
 
+# DC ZVA block size, 4 << DCZID_EL0.BS. QEMU's -cpu max sets BS=4
+# (qemu/src/target/arm/cpu64.c:763) and the guest read DCZID_EL0=0x4
+# (qemu/logs/2026-11-29-q1-memtest.log). The register API does not expose DCZID_EL0.
+DCZVA_BYTES = 64
 PLUGIN_OPTIONS = {
     "regs=on": "Read streaming vector length and predicate registers for SME FLOPs.",
-    "mem=on": "Count bytes accessed by translated loads and stores.",
+    "mem=on": "Count bytes accessed by translated loads and stores, and bytes written by "
+              "FEAT_MOPS and DC ZVA helpers (from the size register and the block size).",
     "flops=on": "Enable scalar, vector and register-dependent FLOP counting.",
+    f"zva_bytes={DCZVA_BYTES}": "DC ZVA block size: 4 << DCZID_EL0.BS for QEMU -cpu max.",
     "syms": "Load the fixed ELF symbol address ranges for attribution.",
     "out": "Write the plugin's per-function counters and mnemonic mix on exit.",
 }
 COUNTER_NAMES = {"insns": "instructions", "ld_bytes": "bytes_read", "st_bytes": "bytes_written"}
+# Mnemonics whose bytes a plugin without helper accounting (no helper_mem= in
+# the report header) did not see: FEAT_MOPS CPY*/SET* and DC (ZVA).
+HELPER_MNEMONIC = re.compile(r"^(cpyf?[pme]\w*|setg?[pme]\w*|dc)$")
 
 
 def digest(path):
@@ -28,6 +37,7 @@ def digest(path):
 
 
 def parse_report(path):
+    """Return (regions, mixes, streaming VL bits, header fields) of a dbtprof report."""
     regions = defaultdict(dict)
     mixes = defaultdict(Counter)
     region = None
@@ -35,6 +45,7 @@ def parse_report(path):
     header = re.search(r"streaming VL seen=(\d+) bits", lines[0] if lines else "")
     if not header:
         raise ValueError(f"Missing QEMU plugin header in {path}")
+    fields = dict(re.findall(r"(helper_mem|zva_bytes|mops_key)=(\S+)", lines[0]))
     for line in lines:
         if line.startswith("REGION "):
             region = Path(line.split(" lo=", 1)[0][7:]).name
@@ -47,7 +58,46 @@ def parse_report(path):
             symbols, name, pair = line[4:].split(" | ", 2)
             mnemonic, count = pair.rsplit("=", 1)
             mixes[Path(symbols).name, name][mnemonic] += int(count)
-    return regions, mixes, int(header[1])
+    return regions, mixes, int(header[1]), fields
+
+
+def function_counters(values, mix, header):
+    """Counters for one function, with bytes or FLOPs set to None (unavailable) where
+    the plugin could not count them, and the reasons. Never report those as 0."""
+    counters, unavailable = dict(values), {}
+    if values.get("helper_unsized"):
+        unavailable["bytes"] = (f'{values["helper_unsized"]:,} executions of FEAT_MOPS or DC ZVA '
+                                "with no known size (registers or zva_bytes unavailable)")
+    elif "helper_mem" not in header and any(HELPER_MNEMONIC.match(m) for m in mix):
+        unavailable["bytes"] = ("FEAT_MOPS or DC instructions ran, and this plugin build does not "
+                                "count the bytes their helpers write")
+    if values.get("fp_uncounted_insns"):
+        unavailable["flops"] = (f'{values["fp_uncounted_insns"]:,} executions of FP arithmetic '
+                                "without a FLOP rule (FP8, SME2p2 MOP4/TMOPA or SVE2.1 forms)")
+    if "bytes" in unavailable:
+        counters["bytes_read"] = counters["bytes_written"] = None
+    if "flops" in unavailable:
+        for key in counters:
+            if key == "flops" or key.startswith(("flops_", "sve_sme_runtime_")):
+                counters[key] = None
+    return counters, unavailable
+
+
+def function_slices(functions, mixes, header):
+    """cpu_function slices from parsed FUNC counters and MIX lines of one region."""
+    slices = []
+    for i, (name, values) in enumerate(functions.items()):
+        mix = dict(mixes.get(name, {}))
+        counters, unavailable = function_counters(values, mix, header)
+        args = dict(calls=values["calls"], mnemonic_mix=mix, mnemonic_mix_source="counted")
+        if unavailable:
+            args["unavailable"] = unavailable
+        slices.append(dict(id=i, track="cpu:guest", kind="cpu_function", name=name,
+                           start_ns=None, dur_ns=None, time_source="none", counters=counters,
+                           counter_source={key: "counted" for key, value in counters.items()
+                                           if value is not None},
+                           args=args))
+    return slices
 
 
 def collect(*, spec, root, run_dir, mode):
@@ -102,7 +152,7 @@ def collect(*, spec, root, run_dir, mode):
         "mkdir -p /tmp/w",
     ]
     plugin_report = raw / "counts.log"
-    options = [str(artifacts["plugin"]), "regs=on", "mem=on", "flops=on"]
+    options = [str(artifacts["plugin"]), "regs=on", "mem=on", "flops=on", f"zva_bytes={DCZVA_BYTES}"]
     for name, syms in binaries:
         shutil.copy2(artifacts[name], share / name)
         shutil.copyfile(syms, raw / syms.name)
@@ -119,17 +169,11 @@ def collect(*, spec, root, run_dir, mode):
         if digest(artifacts["image"]) != hashes["image"]:
             raise ValueError(f"Base image SHA-256 changed: {artifacts['image']}")
 
-    regions, mixes, seen_svl = parse_report(plugin_report)
+    regions, mixes, seen_svl, header = parse_report(plugin_report)
     functions = regions.get(symbols.name)
     if not functions:
         raise ValueError(f"No collected functions for {symbols.name}. See {plugin_report}")
-    slices = []
-    for i, (name, counters) in enumerate(functions.items()):
-        mix = dict(mixes[symbols.name, name])
-        slices.append(dict(id=i, track="cpu:guest", kind="cpu_function", name=name,
-                           start_ns=None, dur_ns=None, time_source="none", counters=dict(counters),
-                           counter_source=dict.fromkeys(counters, "counted"),
-                           args=dict(calls=counters["calls"], mnemonic_mix=mix, mnemonic_mix_source="counted")))
+    slices = function_slices(functions, {name: mixes[symbols.name, name] for name in functions}, header)
     output = [(share / (name + ".stdout")).read_text() for name, _ in binaries]
     guest_wall_ns = int(Decimal((share / (config["guest_binary"] + ".time")).read_text().strip()) * 10**9)
     run = dict(workload=spec["name"], tool="qemu", manifest="manifest.json",
@@ -142,7 +186,13 @@ def collect(*, spec, root, run_dir, mode):
                     identity=dict(baseline=[native.stdout.decode()], profiled=output),
                     note="Function totals are counted by QEMU TCG. The guest ran offline with a snapshot of the base image.",
                     qemu=dict(plugin_options=PLUGIN_OPTIONS, plugin_source=str(root / "qemu/scripts/plugin/dbtprof.c"),
-                              gemm_shape=config.get("gemm_shape")))
+                              gemm_shape=config.get("gemm_shape"),
+                              memory_helpers=dict(
+                                  header=header, dc_zva_bytes=DCZVA_BYTES,
+                                  note=("FEAT_MOPS CPY*/SET* and DC ZVA bytes are counted from the size register "
+                                        "and the DC ZVA block size, because QEMU's helpers write host memory "
+                                        "without memory callbacks."),
+                                  evidence=str(root / "qemu/notes/2026-11-29-review-fixes.md"))))
     if "hoisted_function" in config:
         name = config["hoisted_function"]
         default = regions[Path(config["default_symbols"]).name][name]

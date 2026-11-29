@@ -2,9 +2,11 @@
 /* dbtprof: evaluation client for DynamoRIO on macOS arm64 (dbtp project).
  *
  * Uses only stock DynamoRIO APIs (drmgr, drreg, drx, drwrap, drsyms):
- *  - one inline 64-bit execution counter per basic block (drx_insert_counter_update)
- *  - static per-block analysis: opcode histogram, FP FLOPs (SIMD lanes, FMA = 2),
- *    bytes loaded / stored from memory operand sizes, SME / undecoded encodings
+ *  - one inline 64-bit execution counter per basic block, updated with an atomic STADD
+ *    so that threads sharing a block do not lose increments
+ *  - static per-block analysis: opcode histogram, FP FLOPs and bytes loaded / stored
+ *    (dbtprof_analysis.h, rules from framework/docs/flop-policy.md), SME / undecoded
+ *    encodings
  *  - function-entry counting with drwrap at module offsets or dlsym() names
  *  - optional Objective-C dispatch capture: drwrap pre-hook on objc_msgSend,
  *    recording Metal compute dispatch selectors and their MTLSize arguments
@@ -20,7 +22,7 @@
  *   -sme_native                 return DR_EMIT_GO_NATIVE for blocks that enter
  *                               SME streaming mode (experimental DR feature)
  *   -metal <prefix>             aggregate Metal launches and timings
- *   -count <path>               instruction profile JSON using atomic block counters
+ *   -count <path>               instruction profile JSON (dbtp.blocks/1)
  *   -nocount                    no per-block counters (wrap/objc only)
  */
 #include "dr_api.h"
@@ -30,6 +32,7 @@
 #include "drwrap.h"
 #include "drsyms.h"
 #include "metal_capture.h"
+#include "dbtprof_analysis.h"
 #include <dlfcn.h>
 #include <mach-o/loader.h>
 #include <signal.h>
@@ -141,52 +144,23 @@ static void
 out(const char *fmt, ...)
 {
     char buf[2048];
-    va_list ap;
+    va_list ap, again;
     va_start(ap, fmt);
+    va_copy(again, ap);
     int n = vsnprintf(buf, sizeof(buf), fmt, ap);
     va_end(ap);
-    if (n > 0)
-        dr_write_file(outf, buf, n < (int)sizeof(buf) ? n : (int)sizeof(buf) - 1);
+    if (n >= (int)sizeof(buf)) {
+        /* Long symbol names: never cut a row. */
+        char *big = dr_global_alloc(n + 1);
+        vsnprintf(big, n + 1, fmt, again);
+        dr_write_file(outf, big, n);
+        dr_global_free(big, n + 1);
+    } else if (n > 0)
+        dr_write_file(outf, buf, n);
+    va_end(again);
 }
 
 /* ---------- static analysis of one application instruction ---------- */
-
-static bool
-is_fma(int opc)
-{
-    return opc == OP_fmadd || opc == OP_fmsub || opc == OP_fnmadd || opc == OP_fnmsub ||
-        opc == OP_fmla || opc == OP_fmls || opc == OP_frecps || opc == OP_frsqrts;
-}
-
-static bool
-is_fp_arith(int opc)
-{
-    return is_fma(opc) || opc == OP_fadd || opc == OP_fsub || opc == OP_fmul ||
-        opc == OP_fdiv || opc == OP_fsqrt || opc == OP_fnmul || opc == OP_fabd ||
-        opc == OP_fmulx || opc == OP_faddp;
-}
-
-/* Returns lanes and element bytes for an FP arithmetic instruction. Vector forms
- * carry the element size as the last immediate source (0=b,1=h,2=s,3=d).
- */
-static void
-fp_shape(instr_t *in, uint *lanes, uint *esize)
-{
-    opnd_t dst = instr_get_dst(in, 0);
-    uint dbytes = opnd_is_reg(dst) ? opnd_size_in_bytes(reg_get_size(opnd_get_reg(dst))) : 8;
-    int last = instr_num_srcs(in) - 1;
-    if (last >= 0 && opnd_is_immed_int(instr_get_src(in, last)) &&
-        instr_get_opcode(in) != OP_fmadd && instr_get_opcode(in) != OP_fmsub &&
-        instr_get_opcode(in) != OP_fnmadd && instr_get_opcode(in) != OP_fnmsub) {
-        int code = (int)opnd_get_immed_int(instr_get_src(in, last));
-        uint eb = code >= 0 && code <= 3 ? (1u << code) : dbytes;
-        *esize = eb;
-        *lanes = dbytes / eb > 0 ? dbytes / eb : 1;
-    } else {
-        *esize = dbytes;
-        *lanes = 1;
-    }
-}
 
 static uint
 raw_word(instr_t *in)
@@ -230,38 +204,16 @@ analyze_instr(bbrec_t *r, instr_t *in)
         if (w == 0xd503467f || w == 0xd503427f || w == 0xd503457f || w == 0xd503447f)
             r->sme_instrs++; /* smstop / smstart za / smstop za */
     }
-    if (is_fp_arith(opc) && instr_num_dsts(in) > 0) {
-        uint lanes, esize;
-        fp_shape(in, &lanes, &esize);
-        uint f = lanes * (is_fma(opc) ? 2 : 1);
-        if (esize == 8)
-            r->flops64 += f;
-        else if (esize == 4)
-            r->flops32 += f;
-        else if (esize == 2)
-            r->flops16 += f;
-        r->fp_arith_instrs++;
-    }
-    if (opc == OP_prfm || opc == OP_prfum)
-        return;
-    if (instr_reads_memory(in)) {
-        for (int s = 0; s < instr_num_srcs(in); s++) {
-            opnd_t o = instr_get_src(in, s);
-            if (opnd_is_memory_reference(o)) {
-                r->ld_bytes += opnd_size_in_bytes(opnd_get_size(o));
-                r->loads++;
-            }
-        }
-    }
-    if (instr_writes_memory(in)) {
-        for (int d = 0; d < instr_num_dsts(in); d++) {
-            opnd_t o = instr_get_dst(in, d);
-            if (opnd_is_memory_reference(o)) {
-                r->st_bytes += opnd_size_in_bytes(opnd_get_size(o));
-                r->stores++;
-            }
-        }
-    }
+    dbtp_cost_t cost;
+    dbtp_analyze(in, opc == OP_xx ? raw_word(in) : 0, &cost);
+    r->flops64 += cost.flops64;
+    r->flops32 += cost.flops32;
+    r->flops16 += cost.flops16;
+    r->fp_arith_instrs += cost.fp_arith;
+    r->ld_bytes += cost.ld_bytes;
+    r->st_bytes += cost.st_bytes;
+    r->loads += cost.loads;
+    r->stores += cost.stores;
 }
 
 /* Stable header prefix and text record from Apple's dyld_cache_format.h.
@@ -515,7 +467,12 @@ event_analysis(void *drcontext, void *tag, instrlist_t *bb, bool for_trace,
     bbrec_t tmp;
     memset(&tmp, 0, sizeof(tmp));
     instr_t *first = instrlist_first_app(bb);
-    if (first == NULL || translating || (count_path != NULL && for_trace)) {
+    /* On a translating call DR re-creates the block to map a code-cache pc back to the
+     * application: "All modifications to bb that were performed on the creation callback
+     * must be repeated on the translating callback" (dr_events.h). So instrument it again
+     * (the record lookup below finds the existing counter) and skip only global side
+     * effects. */
+    if (first == NULL || (count_path != NULL && for_trace)) {
         *user_data = NULL;
         return DR_EMIT_DEFAULT;
     }
@@ -560,8 +517,10 @@ event_analysis(void *drcontext, void *tag, instrlist_t *bb, bool for_trace,
     dr_mutex_unlock(lock);
     *user_data = r;
     if (opt_sme_native && tmp.enters_streaming) {
-        go_native_blocks++;
-        out("gonative,%p,tid=%d\n", tmp.start, (int)dr_get_thread_id(drcontext));
+        if (!translating) {
+            go_native_blocks++;
+            out("gonative,%p,tid=%d\n", tmp.start, (int)dr_get_thread_id(drcontext));
+        }
         return DR_EMIT_GO_NATIVE;
     }
     return DR_EMIT_DEFAULT;
@@ -574,12 +533,10 @@ event_insert(void *drcontext, void *tag, instrlist_t *bb, instr_t *inst, bool fo
     bbrec_t *r = (bbrec_t *)user_data;
     if (r == NULL || opt_nocount || !drmgr_is_first_instr(drcontext, inst))
         return DR_EMIT_DEFAULT;
-    if (count_path != NULL) {
-        insert_atomic_count(drcontext, bb, inst, &r->count);
-    } else {
-        drx_insert_counter_update(drcontext, bb, inst, SPILL_SLOT_MAX + 1,
-                                  SPILL_SLOT_MAX + 1, &r->count, 1, DRX_COUNTER_64BIT);
-    }
+    /* Always atomic. drx_insert_counter_update is a plain load/add/store on AArch64
+     * (DRX_COUNTER_LOCK is not implemented there), which lost 87% of the increments of a
+     * block shared by 8 threads (logs/2026-11-29-d1-mt-before.log). */
+    insert_atomic_count(drcontext, bb, inst, &r->count);
     return DR_EMIT_DEFAULT;
 }
 
@@ -658,7 +615,7 @@ objc_pre(void *wrapcxt, void **user_data)
         dr_mutex_unlock(lock);
     }
     if (idx >= 0)
-        sels[idx].calls++;
+        dr_atomic_add64_return_sum((volatile int64 *)&sels[idx].calls, 1);
     if (kind <= 0)
         return;
     uint tid = (uint)dr_get_thread_id(drwrap_get_drcontext(wrapcxt));
@@ -893,6 +850,28 @@ dump_count(void)
 
 /* ---------- exit: dump everything ---------- */
 
+/* Percent-encode the characters that would break a CSV field. */
+static const char *
+csv_field(const char *name, char **buf, size_t *size)
+{
+    size_t need = 3 * strlen(name) + 1;
+    if (need > *size) {
+        if (*buf != NULL)
+            dr_global_free(*buf, *size);
+        *size = need;
+        *buf = dr_global_alloc(need);
+    }
+    char *out = *buf;
+    for (const char *c = name; *c; c++) {
+        if (*c == ',' || *c == '%' || *c == '\n' || *c == '\r')
+            out += dr_snprintf(out, 4, "%%%02X", (unsigned char)*c);
+        else
+            *out++ = *c;
+    }
+    *out = 0;
+    return *buf;
+}
+
 static void
 dump(bool native)
 {
@@ -921,12 +900,16 @@ dump(bool native)
             d->tg[1], d->tg[2], d->encoder, d->pso, d->retaddr, d->tid);
     }
     /* Blocks: start,module,offset,symbol,symoff,count,ninstr,flops64,flops32,flops16,
-     * fp_instrs,ld_bytes,st_bytes,loads,stores,sme,xx,streaming,opcodes */
+     * fp_instrs,ld_bytes,st_bytes,loads,stores,sme,xx,streaming,opcodes.
+     * The function entry is offset - symoff; symbol is the whole drsyms name with '%', ','
+     * and line breaks percent-encoded. */
+    size_t name_buf_size = 0, sym_buf_size = 0;
+    char *name_buf = NULL, *sym_buf = NULL; /* allocated on first use, never when native */
     for (int h = 0; h < (1 << HASH_BITS); h++) {
         for (bbrec_t *r = table[h]; r != NULL; r = r->next) {
             const char *modpath = "?";
             uint64 offs = 0;
-            char sym[256] = "?";
+            const char *sym = "?";
             uint64 symoff = 0;
             module_data_t *m = native ? NULL : dr_lookup_module(r->start);
             if (m == NULL) {
@@ -940,15 +923,28 @@ dump(bool native)
                 modpath = m->full_path ? m->full_path : "?";
                 offs = r->start - m->start;
                 drsym_info_t si;
-                char nbuf[256];
+                if (name_buf == NULL) {
+                    name_buf_size = 1024;
+                    name_buf = dr_global_alloc(name_buf_size);
+                }
                 memset(&si, 0, sizeof(si));
                 si.struct_size = sizeof(si);
-                si.name = nbuf;
-                si.name_size = sizeof(nbuf);
+                si.name = name_buf;
+                si.name_size = name_buf_size;
                 drsym_error_t se =
                     drsym_lookup_address(modpath, offs, &si, DRSYM_DEFAULT_FLAGS);
+                if ((se == DRSYM_SUCCESS || se == DRSYM_ERROR_LINE_NOT_AVAILABLE) &&
+                    si.name_available_size >= name_buf_size) {
+                    /* The name was cut: look it up again with room for all of it. */
+                    dr_global_free(name_buf, name_buf_size);
+                    name_buf_size = si.name_available_size + 1;
+                    name_buf = dr_global_alloc(name_buf_size);
+                    si.name = name_buf;
+                    si.name_size = name_buf_size;
+                    se = drsym_lookup_address(modpath, offs, &si, DRSYM_DEFAULT_FLAGS);
+                }
                 if (se == DRSYM_SUCCESS || se == DRSYM_ERROR_LINE_NOT_AVAILABLE) {
-                    snprintf(sym, sizeof(sym), "%s", nbuf);
+                    sym = csv_field(name_buf, &sym_buf, &sym_buf_size);
                     symoff = offs - si.start_offs;
                 } else {
                     static char last_fail[512];
@@ -976,6 +972,10 @@ dump(bool native)
                 dr_free_module_data(m);
         }
     }
+    if (name_buf != NULL)
+        dr_global_free(name_buf, name_buf_size);
+    if (sym_buf != NULL)
+        dr_global_free(sym_buf, sym_buf_size);
     dr_close_file(outf);
 }
 
@@ -1058,6 +1058,17 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
     if (!drmgr_init() || drreg_init(&ops) != DRREG_SUCCESS || !drx_init() ||
         !drwrap_init() || drsym_init(0) != DRSYM_SUCCESS)
         DR_ASSERT(false);
+    dbtp_analysis_init();
+    if (!opt_nocount) {
+        /* insert_atomic_count emits STADD. */
+        int lse = 0;
+        size_t lse_size = sizeof(lse);
+        if (sysctlbyname("hw.optional.arm.FEAT_LSE", &lse, &lse_size, NULL, 0) != 0 ||
+            lse != 1) {
+            dr_fprintf(STDERR, "dbtprof: block counters require AArch64 LSE\n");
+            dr_abort();
+        }
+    }
     if (count_path != NULL) {
         if (opt_nocount || opt_sme_native || opt_objc || metal_prefix != NULL ||
             strcmp(out_path, count_path) == 0) {
@@ -1070,13 +1081,6 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
             !dr_get_integer_option("enable_traces", &traces) || traces != 0) {
             dr_fprintf(STDERR, "dbtprof: -count requires -disable_traces "
                                "-max_elide_jmp 0 -max_elide_call 0\n");
-            dr_abort();
-        }
-        int lse = 0;
-        size_t lse_size = sizeof(lse);
-        if (sysctlbyname("hw.optional.arm.FEAT_LSE", &lse, &lse_size, NULL, 0) != 0 ||
-            lse != 1) {
-            dr_fprintf(STDERR, "dbtprof: -count requires AArch64 LSE\n");
             dr_abort();
         }
         count_file = dr_open_file(count_path, DR_FILE_WRITE_OVERWRITE);
@@ -1092,7 +1096,9 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
     drmgr_register_module_load_event(event_module_load);
     drmgr_register_thread_init_event(event_thread_init);
     drmgr_register_thread_exit_event(event_thread_exit);
-    out("start,pid=%d,objc=%d,sme_native=%d,nocount=%d,wraps=%d\n",
-        (int)dr_get_process_id(), opt_objc, opt_sme_native, opt_nocount, num_wraps);
+    out("start,pid=%d,objc=%d,sme_native=%d,nocount=%d,wraps=%d,counter=atomic,"
+        "zva_bytes=%u\n",
+        (int)dr_get_process_id(), opt_objc, opt_sme_native, opt_nocount, num_wraps,
+        dbtp_zva_bytes);
     resolve_dlsym_wraps();
 }

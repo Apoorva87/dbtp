@@ -6,6 +6,8 @@ command = ["bin/w2_neon"]
 identity = { stdout = true }
 source_roots = ["workloads/src"]
 
+expected_notes = { "fib.calls" = "The program prints the source-level count (21,891). In this binary clang turned one of the two recursive calls into a loop, so it makes 10,946 calls (workloads/README.md)." }
+
 [qemu]
 guest_binary = "w2_neon_weak_static"
 symbols = "qemu/build/share/syms/w2_neon_weak_static.syms"

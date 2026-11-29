@@ -91,7 +91,7 @@ def measured_work(pack, name, grid, phase):
     model = load_model(pack)
     if model.cost is None:
         return {}, {}
-    estimate = model.cost(name, grid, {"function": name, "phase": phase})
+    estimate = model.cost(name, grid, {"function": name, "phase": None if phase in (None, "unknown") else phase})
     if estimate is None:
         return {}, {}
     flops, read, written, basis = estimate
