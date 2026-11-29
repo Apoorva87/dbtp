@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+name = "count_profile"
+description = "AArch64 instruction count fixture with hand-counted loops"
+cwd = "."
+command = ["framework/build/count-fixture/count_profile"]
+timeout = 12
+identity = { stdout = true }
+source_roots = ["framework/tests/fixtures"]

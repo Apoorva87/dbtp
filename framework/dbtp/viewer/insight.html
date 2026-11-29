@@ -1,0 +1,550 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metal kernel evidence · dbtp</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page:#eef3f6; --card:#fff; --well:#f3f7fa; --ink:#132936; --muted:#425d6b;
+  --border:#ccdae3; --accent:#0a5d7c; --blue:#207999; --amber:#9e4f18; --slate:#65748c;
+}
+@media (prefers-color-scheme:dark) {
+  :root {
+    --page:#101a22; --card:#16252f; --well:#1b313d; --ink:#e5f2fa; --muted:#aec3cf;
+    --border:#345363; --accent:#8fd6ef; --blue:#62b3d0; --amber:#e39a59; --slate:#9aa9c4;
+  }
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--page); color:var(--ink); font:14px/1.45 system-ui,sans-serif }
+main { max-width:1400px; margin:auto; padding:28px 28px 48px }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:clamp(2rem,4.5vw,3rem); line-height:1.12; letter-spacing:-.045em }
+h2 { font-size:1.15rem; letter-spacing:-.018em }
+h3 { font-size:1rem }
+a { color:var(--accent); text-underline-offset:.16em }
+button,select,input { font:inherit; color:inherit; accent-color:var(--accent) }
+button,select { border:1px solid var(--border); background:var(--card); border-radius:7px; padding:5px 10px }
+button, select, summary { cursor:pointer }
+button:disabled { cursor:auto; color:var(--muted); opacity:.6 }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
+header,.heading,.controls,.pager { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 14px }
+header p,.muted { color:var(--muted) }
+header p { margin-top:5px }
+header label, .controls label { display:flex; gap:6px; align-items:center }
+.summary { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:17px }
+.panel { min-width:0; padding:15px 16px; border:1px solid var(--border); background:var(--card); border-radius:12px }
+.metric { font-size:2.25rem; font-weight:750; letter-spacing:-.055em; margin-right:8px }
+.number { font-variant-numeric:tabular-nums }
+.segments { display:flex; overflow:hidden; height:12px; margin:6px 0 8px; gap:2px; border-radius:4px }
+.matched { background:var(--blue) }
+.mismatch { background:var(--amber) }
+.unavailable { background:var(--slate) }
+.legend { display:flex; flex-wrap:wrap; gap:4px 12px; margin-bottom:5px }
+.legend span::before { content:""; display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px }
+.legend .mark-matched::before { background:var(--blue) }
+.legend .mark-mismatch::before { background:var(--amber) }
+.legend .mark-unavailable::before { background:var(--slate) }
+.track { position:relative; height:26px; margin-top:7px; background:var(--well); border-radius:4px }
+.track button { position:absolute; top:0; bottom:0; min-width:8px; border:1px solid transparent; border-radius:4px;
+  color:var(--card); background:var(--blue); font-weight:700; padding:0 }
+.track button[aria-pressed=true] { border:2px solid var(--ink); z-index:1 }
+.axis { display:flex; justify-content:space-between; font-size:.78rem; margin:3px 0 5px }
+#interval { font-size:.88rem }
+.flags { display:flex; gap:8px 24px; flex-wrap:wrap; padding:9px 12px; margin-top:10px; border:1px solid var(--border);
+  background:var(--well); border-radius:8px }
+.workspace { display:grid; grid-template-columns:minmax(0,1.24fr) minmax(0,1fr); gap:12px; margin-top:15px; align-items:start }
+.controls { justify-content:flex-start; margin:10px 0 }
+.table { overflow:auto }
+table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums }
+th,td { padding:6px 8px; border-bottom:1px solid var(--border) }
+th { color:var(--muted); font-size:.82rem; white-space:nowrap }
+td { font-size:.88rem }
+th:first-child,td:first-child { padding-left:4px }
+td:last-child { white-space:nowrap }
+.sort { font-weight:650; font-size:inherit }
+.sort,.link-button { color:var(--accent); border:0; background:transparent; padding:0; text-align:left }
+.link-button:hover,.sort:hover { text-decoration:underline }
+.is-selected { background:var(--well) }
+.is-selected .link-button { font-weight:750 }
+.status { font-size:.78rem; white-space:nowrap }
+.status-matched { color:var(--accent) }
+.status-mismatch { color:var(--amber) }
+.status-unavailable { color:var(--muted) }
+.pager { justify-content:flex-end; font-size:.8rem; margin-top:8px }
+#name { overflow-wrap:anywhere; font:11px/1.4 ui-monospace,monospace; color:var(--muted); margin:5px 0 }
+#selection-lede { margin-top:7px }
+#selection-lede strong { font-size:1.13rem }
+#selection-filter { margin-top:7px; padding:5px 8px; border-left:2px solid var(--amber);
+  background:var(--well); color:var(--amber); font-size:.83rem; font-weight:650 }
+dl { margin:8px 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:3px 9px }
+dt { color:var(--muted); font-size:.84rem }
+dd { margin:0; font-size:.84rem; overflow-wrap:anywhere }
+#links { display:flex; flex-wrap:wrap; gap:4px 15px; margin:8px 0; font-size:.82rem }
+#reason,#scope { font-size:.83rem }
+#replay-evidence { margin-top:12px; border:1px solid var(--border); border-radius:8px; padding:9px 11px;
+  background:var(--well); overflow-wrap:anywhere }
+#replay-scope-label { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:6px }
+#replay-context { font-size:.85rem }
+#receipt-links { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.82rem; margin-top:5px }
+#diagnostic-runs { padding-left:20px; font-size:.82rem }
+#diagnostic-runs li { margin:5px 0 }
+details { border-top:1px solid var(--border); margin-top:9px; padding-top:7px }
+summary { color:var(--accent); font-weight:650 }
+#deps { margin:6px 0; padding:0; list-style:none }
+#deps li { margin:3px 0; font-size:.83rem }
+#interval-log .table { max-height:300px }
+footer { color:var(--muted); margin-top:17px; font-size:.79rem; overflow-wrap:anywhere }
+[hidden] { display:none !important }
+@media (max-width:850px) {
+  main { padding:17px 14px 32px }
+  .workspace,.summary { grid-template-columns:minmax(0,1fr) }
+  .metric { font-size:2rem }
+  .desktop { display:none }
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div>
+    <h1>Metal kernel evidence</h1>
+    <p id="capture-label"></p>
+  </div>
+  <label>Command buffer <select id="step"></select></label>
+</header>
+<section class="summary" aria-label="Capture and replay coverage">
+  <article class="panel">
+    <h2 id="coverage-heading">Replay coverage for this capture</h2>
+    <p class="number"><strong class="metric" id="match-percent"></strong><span id="total-launches"></span></p>
+    <div id="segments" class="segments" aria-hidden="true"></div>
+    <div id="legend" class="legend"></div>
+    <p id="complete" class="muted"></p>
+  </article>
+  <article class="panel">
+    <h2 id="interval-heading">Measured GPU interval coverage</h2>
+    <p class="number"><strong class="metric" id="duty"></strong><span id="window"></span></p>
+    <div id="track" class="track" role="group" aria-label="Command buffers near selection"></div>
+    <div class="axis muted"><span id="axis-start"></span><span id="axis-end"></span></div>
+    <p id="interval" class="number" aria-live="polite"></p>
+    <details id="interval-log">
+      <summary>All measured intervals</summary>
+      <div class="table"><table aria-label="Measured GPU intervals">
+        <thead><tr><th scope="col">Buffer</th><th scope="col">Start (ms)</th><th scope="col">End (ms)</th><th scope="col">Duration (ms)</th></tr></thead>
+        <tbody id="interval-rows"></tbody>
+      </table></div>
+    </details>
+  </article>
+</section>
+<section class="flags" aria-label="Projection and dependency coverage">
+  <span id="prediction"></span>
+  <span id="critical"></span>
+  <span id="ready"></span>
+</section>
+<section class="workspace" aria-label="Launch evidence and details">
+  <article class="panel">
+    <div class="heading"><h2 id="launch-title"></h2><span id="scope" class="muted" aria-live="polite"></span></div>
+    <section id="replay-evidence" aria-label="Supplemental replay evidence" hidden>
+      <label id="replay-scope-label">Replay scope <select id="replay-scope">
+        <option value="historical">Historical command buffer</option>
+        <option value="diagnostic">Diagnostic phase</option>
+      </select></label>
+      <p id="replay-context"></p>
+      <details>
+        <summary>Replay provenance and raw receipts</summary>
+        <p id="archived-matches" class="muted"></p>
+        <p class="muted">Each supplemental sample divides an isolated GPU batch interval by 36 dispatches. The estimate is the median of three block medians, with seven timed batches per block. Corrected fixtures passed synthetic GPU checks. Captured-output equality and binary pipeline identity remain unverified.</p>
+        <p id="receipt-links"></p>
+        <ul id="diagnostic-runs" hidden></ul>
+      </details>
+    </section>
+    <div class="controls">
+      <label>Replay join <select id="status">
+        <option value="all">All</option><option value="matched">Matched</option>
+        <option value="mismatch">Different shape</option><option value="unavailable">Missing evidence</option>
+      </select></label>
+      <label>Role <select id="role"></select></label>
+    </div>
+    <div class="table"><table aria-label="Launches in selected command buffer">
+      <thead><tr>
+        <th scope="col" id="launch-order"><button class="sort" id="order" type="button">Launch</button></th>
+        <th scope="col">Kernel role</th><th scope="col" class="desktop">Replay join</th>
+        <th scope="col" id="replay-order"><button class="sort" id="duration" type="button">Replay (µs)</button></th>
+      </tr></thead>
+      <tbody id="launch-list"></tbody>
+    </table></div>
+    <div class="pager">
+      <button id="previous" type="button">Previous</button><span id="pagination" aria-live="polite"></span>
+      <button id="next" type="button">Next</button>
+    </div>
+  </article>
+  <article class="panel" aria-labelledby="selected-role">
+    <h2 id="selected-role" tabindex="-1"></h2>
+    <p id="selection-filter" role="status" hidden></p>
+    <p class="muted" id="name"></p>
+    <p id="selection-lede"></p>
+    <p class="muted" id="reason"></p>
+    <dl id="metrics"></dl>
+    <p id="links"></p>
+    <details open>
+      <summary id="dependency-heading">Dependency evidence</summary>
+      <p id="graph" class="muted"></p>
+      <ul id="deps"></ul>
+      <p class="muted">Levels group launches by dependency depth. Edge spans are address bounds.</p>
+    </details>
+  </article>
+</section>
+<footer id="provenance"></footer>
+</main>
+<script type="application/json" id="evidence">@DATA@</script>
+<script>
+"use strict";
+const data = JSON.parse(document.getElementById("evidence").textContent);
+const $ = (id) => document.getElementById(id);
+const nf = new Intl.NumberFormat("en");
+const number = (value) => value == null ? "Unavailable" : nf.format(value);
+const ms = (ns) => (ns / 1e6).toFixed(3);
+const micro = (ns) => (ns / 1e3).toFixed(3);
+const percent = (n) => (100 * n).toFixed(2) + "%";
+const labels = {matched:"Matched", mismatch:"Different shape", unavailable:"Missing evidence"};
+const fields = {
+  ordered_sequence:"ordered launch sequence", runtime_dimensions:"runtime dimensions",
+  inline_bytes:"inline control bytes", device_control_bytes:"device control snapshot",
+  rows:"row count", grid:"grid", group:"threadgroup", function_constants:"specialization",
+  dispatch_kind:"dispatch mode", function:"function", shader_sha256:"shader hash"
+};
+const stepAt = new Map(data.steps.map((step, i) => [step.id,i]));
+const pageSize = 10;
+let stepIndex = 0, selected = 0, page = 0, sort = "order", ascending = true, shown = [];
+let replayScope = "historical";
+
+function element(tag, text, parent) {
+  const output = document.createElement(tag);
+  if (text != null) output.textContent = text;
+  if (parent) parent.append(output);
+  return output;
+}
+
+function action(text, parent, handler, style = "") {
+  const button = element("button", text, parent);
+  button.type = "button";
+  button.className = style;
+  button.addEventListener("click", handler);
+  return button;
+}
+
+function row(launch) {
+  const step = data.steps[stepIndex];
+  const [pipeline, signature, candidate, duration, join] = step.launches[launch];
+  const recipe = data.replay[candidate];
+  const supplement = step.id === data.supplement?.step ? data.supplement.rows[launch] : null;
+  const estimate = supplement?.[replayScope] ?? null;
+  const baseEvidence = data.joins[join];
+  return {launch, pipeline:data.pipelines[pipeline], signature:data.signatures[signature], recipe,
+          duration:estimate ?? duration, estimate, supplement, baseEvidence,
+          evidence:estimate == null ? baseEvidence : {status:"matched", missing:[], different:[]},
+          role:recipe?.role || data.pipelines[pipeline].short};
+}
+
+function remember() {
+  const params = new URLSearchParams({cb:data.steps[stepIndex].id, launch:selected});
+  if (replayScope === "diagnostic") params.set("scope","diagnostic");
+  history.replaceState(null,"","#" + params.toString());
+}
+
+function statusSummary() {
+  const n = data.steps.reduce((total, step) => total + step.launches.length, 0);
+  if (data.supplement) $("coverage-heading").textContent = "Archived replay coverage for this capture";
+  $("capture-label").textContent = data.references.device + " · instrumented capture";
+  $("match-percent").textContent = percent(data.coverage.matched / n);
+  $("total-launches").textContent = number(data.coverage.matched) + " of " + number(n) + " launches";
+  for (const [tag, label] of Object.entries(labels)) {
+    const count = data.coverage[tag] || 0;
+    const segment = element("span",null,$("segments"));
+    segment.className = tag;
+    segment.style.flex = String(count);
+    element("span",number(count) + " " + label.toLowerCase(),$("legend")).className = "mark-" + tag;
+  }
+  const complete = data.steps.filter((step) => step.budget.baseline_ns != null).length;
+  $("complete").textContent = complete + " of " + data.steps.length + " buffers with a complete replay budget";
+  $("duty").textContent = data.duty.duty == null ? "Unavailable" : percent(data.duty.duty);
+  if (data.duty.duty != null) {
+    $("window").textContent = (data.duty.busy_union_ns / 1e9).toFixed(6) + " s busy over " +
+      (data.duty.window_ns / 1e9).toFixed(6) + " s observed";
+  }
+  const baseline = data.baseline_ns == null ? "Unavailable" : ms(data.baseline_ns) + " ms";
+  $("provenance").textContent = "Archived replay collection " + baseline + " · evidence SHA-256 " + data.sha256;
+  if (data.supplement) {
+    $("replay-scope").options[0].textContent = "Historical CB" + data.supplement.step;
+    $("archived-matches").textContent = "Both scopes retain " + number(data.supplement.archived_count) + " archived shape matches.";
+    for (const receipt of data.supplement.receipts)
+      element("a",receipt.label,$("receipt-links")).href = receipt.path;
+    for (const run of data.supplement.diagnostics) {
+      const detail = "Run " + run.run_id + " · CB " + run.command_buffer + " · " +
+        run.control_snapshots + " verified snapshots · " + ms(run.target_gpu_elapsed_s * 1e9) + " ms GPU interval";
+      element("a",detail,element("li",null,$("diagnostic-runs"))).href = run.path;
+    }
+    $("provenance").append(" · Supplement join SHA-256 " + data.supplement.join_sha256);
+  }
+}
+
+function renderReplayScope() {
+  const step = data.steps[stepIndex];
+  const supplement = step.id === data.supplement?.step ? data.supplement : null;
+  const diagnostic = replayScope === "diagnostic";
+  const available = supplement ? supplement.counts[replayScope] : step.launches.length - step.budget.missing_duration_count;
+  $("replay-evidence").hidden = !supplement;
+  $("replay-scope").value = replayScope;
+  $("launch-title").textContent = diagnostic ? "Diagnostic phase launches" : "Command buffer " + step.id + " launches";
+  $("scope").textContent = number(available) + " of " + number(step.launches.length) + " durations available" +
+    (supplement ? " · " + number(step.launches.length - available) + " unavailable" : "");
+  $("replay-context").textContent = !supplement ? "" : diagnostic
+    ? "Three diagnostic copies of the CB" + step.id + " phase verified the GDN control bytes. " +
+      number(step.launches.length - available) + " unscheduled layouts have no replay estimate."
+    : "Historical CB" + step.id + " gains " + number(available - supplement.archived_count) +
+      " attention-family estimates. " + number(step.launches.length - available) + " GDN launches lack captured device control bytes.";
+  $("diagnostic-runs").hidden = !diagnostic;
+  $("interval-heading").textContent = diagnostic ? "Historical GPU interval coverage" : "Measured GPU interval coverage";
+  $("dependency-heading").textContent = diagnostic ? "Historical CB" + step.id + " dependencies" : "Dependency evidence";
+}
+
+function endpoints(step) {
+  if (!step.interval) return null;
+  const [start,end] = step.interval;
+  return [ms(start),ms(end),ms(end-start)];
+}
+
+function renderTrack() {
+  const step = data.steps[stepIndex];
+  const visible = data.steps.slice(Math.max(0,stepIndex-2),stepIndex+3).filter((entry) => entry.interval);
+  const track = $("track");
+  track.replaceChildren();
+  const ep = endpoints(step);
+  $("interval").textContent = ep
+    ? "CB " + step.id + " · " + ep[0] + "–" + ep[1] + " ms · " + ep[2] + " ms elapsed"
+    : "CB " + step.id + " · GPU interval unavailable";
+  $("axis-start").textContent = "";
+  $("axis-end").textContent = "";
+  if (!visible.length) return;
+  const start = Math.min(...visible.map((entry) => entry.interval[0]));
+  const end = Math.max(...visible.map((entry) => entry.interval[1]));
+  $("axis-start").textContent = ms(start) + " ms";
+  $("axis-end").textContent = ms(end) + " ms";
+  for (const item of visible) {
+    const bar = action(item.id,track,() => {
+      selectStep(stepAt.get(item.id));
+      track.querySelector("[aria-pressed=true]")?.focus();
+    });
+    const [from,to] = item.interval;
+    bar.style.left = percent((from-start)/(end-start));
+    bar.style.width = percent((to-from)/(end-start));
+    const [a,b,elapsed] = endpoints(item);
+    bar.setAttribute("aria-label","Command buffer " + item.id + ", start " + a +
+                     " ms, end " + b + " ms, duration " + elapsed + " ms");
+    bar.setAttribute("aria-pressed",String(item.id === step.id));
+  }
+}
+
+function renderLaunchList() {
+  const step = data.steps[stepIndex];
+  const status = $("status").value, role = $("role").value;
+  shown = step.launches.map((_, i) => row(i)).filter((k) =>
+    (status === "all" || k.evidence.status === status) && (!role || role === k.role));
+  const outside = !shown.some((item) => item.launch === selected);
+  const selectionFilter = $("selection-filter");
+  selectionFilter.hidden = !outside;
+  selectionFilter.textContent = outside ? "Selected launch is outside the active filters." : "";
+  const direction = ascending ? 1 : -1;
+  shown.sort((a,b) => {
+    if (sort === "order") return direction * (a.launch-b.launch);
+    if (a.duration == null || b.duration == null) return (a.duration == null) - (b.duration == null);
+    return direction * (a.duration-b.duration);
+  });
+  $("launch-order").setAttribute("aria-sort",sort === "order" ? (ascending ? "ascending" : "descending") : "none");
+  $("replay-order").setAttribute("aria-sort",sort === "duration" ? (ascending ? "ascending" : "descending") : "none");
+  $("launch-list").replaceChildren();
+  page = Math.min(page,Math.max(0,Math.ceil(shown.length / pageSize)-1));
+  const offset = page * pageSize;
+  for (const item of shown.slice(offset,offset + pageSize)) {
+    const tr = element("tr",null,$("launch-list"));
+    if (item.launch === selected) tr.className = "is-selected";
+    element("td",item.launch,tr);
+    const title = element("td",null,tr);
+    const button = action(item.role,title,() => chooseLaunch(item.launch,true),"link-button");
+    button.setAttribute("aria-pressed",String(item.launch === selected));
+    const status = element("td",labels[item.evidence.status],tr);
+    status.className = "desktop status status-" + item.evidence.status;
+    element("td",item.duration == null ? "Unavailable" : micro(item.duration),tr);
+  }
+  $("pagination").textContent = shown.length ? (offset+1) + "–" +
+    Math.min(offset+pageSize,shown.length) + " of " + shown.length : "No matching launches";
+  $("previous").disabled = page === 0;
+  $("next").disabled = offset + pageSize >= shown.length;
+}
+
+function describeDimensions(parent, label, dimensions) {
+  const text = Object.entries(dimensions ?? {}).map(([key,value]) => key.replaceAll("_"," ") + " " + value).join(" · ");
+  element("dt",label,parent);
+  element("dd",text || "Unavailable",parent);
+}
+
+function renderInspector(focus) {
+  const step = data.steps[stepIndex], item = row(selected);
+  const graph = data.graphs[step.graph];
+  $("selected-role").textContent = item.role + " · launch " + selected;
+  $("name").textContent = item.pipeline.name;
+  $("selection-lede").replaceChildren();
+  element("strong",item.duration == null ? "Launch duration unavailable" : micro(item.duration) + " µs",$("selection-lede"));
+  if (item.duration != null) $("selection-lede").append(item.estimate == null
+    ? " · shape-matched replay estimate" : " · synthetic replay estimate");
+  const differences = item.evidence.different.map((x) => fields[x] || x);
+  const missing = item.evidence.missing.map((x) => fields[x] || x);
+  $("reason").textContent = [
+    differences.length ? "Different " + differences.join(", ") : "",
+    missing.length ? "Missing " + missing.join(", ") : ""
+  ].filter(Boolean).join(" · ");
+  if (item.supplement?.diagnostic_holdback === "unscheduled_recipe" && replayScope === "diagnostic")
+    $("reason").textContent = "Replay recipe unscheduled for this layout.";
+  if (item.estimate != null)
+    $("reason").textContent = replayScope === "diagnostic"
+      ? "Joined to the verified diagnostic copies of the CB" + step.id + " phase."
+      : "Joined to historical CB" + step.id + " by shader, geometry, controls and binding layout.";
+  const metrics = $("metrics");
+  metrics.replaceChildren();
+  describeDimensions(metrics,"Captured dimensions",item.signature?.runtime_dimensions);
+  if (item.evidence.status !== "matched" && item.recipe) {
+    describeDimensions(metrics,"Archived recipe dimensions",item.recipe.signature.runtime_dimensions);
+  }
+  if (item.estimate != null) {
+    const spread = item.supplement.spread;
+    for (const [label, value] of [
+      ["Block median range",micro(spread.min_block_median_ns) + "–" + micro(spread.max_block_median_ns) + " µs"],
+      ["All samples per dispatch",micro(spread.min_sample_ns) + "–" + micro(spread.max_sample_ns) + " µs"],
+      ["Replay recipe",spread.key],
+    ]) {
+      element("dt",label,metrics);
+      element("dd",value,metrics);
+    }
+  }
+  const footprint = item.baseEvidence.status === "matched" ? item.recipe?.footprint : null;
+  const rate = footprint ? item.recipe.budget.footprint_gbs : null;
+  const byteTotal = footprint ? footprint.bytes_read + footprint.bytes_written : 0;
+  for (const [name,value] of [
+    ["Grid / threadgroup",item.signature ? item.signature.grid?.join(" × ") + " / " + item.signature.group?.join(" × ") : "Unavailable"],
+    ["Modeled read payload",footprint ? number(footprint.bytes_read) + " B" : "Unavailable"],
+    ["Modeled write payload",footprint ? number(footprint.bytes_written) + " B" : "Unavailable"],
+    ["Modeled logical FLOPs",number(footprint?.flops)],
+    ["Modeled FLOP per payload B",byteTotal > 0 ? (footprint.flops / byteTotal).toFixed(3) : "Unavailable"],
+    ["Modeled payload rate",rate == null ? "Unavailable" : rate.toFixed(1) + " GB/s"],
+    ["DRAM traffic","Unavailable"],
+  ]) {
+    element("dt",name,metrics);
+    element("dd",value,metrics);
+  }
+  const warnings = item.recipe?.budget.above_reference ?? [];
+  if (item.estimate == null && warnings.includes("copy")) {
+    const source = item.baseEvidence.status === "matched" ? "Replay" : "Separate archived recipe";
+    $("reason").append(($("reason").textContent ? " · " : "") + source + " exceeds the copy reference in modeled payload rate");
+  }
+  const links = $("links");
+  links.replaceChildren();
+  if (item.pipeline.links) {
+    const target = item.pipeline.links;
+    element("a","Shader source · L" + target.line,links).href = target.html;
+    element("a","Open in VS Code",links).href = target.editor;
+  } else links.textContent = "Verified local source unavailable";
+  const depth = graph.depth[selected];
+  $("graph").textContent = "Exact-edge level " + number(depth);
+  const neighbors = graph.edges.filter((edge) => edge[0] === selected || edge[1] === selected);
+  const deps = $("deps");
+  deps.replaceChildren();
+  for (const [before,after,evidence] of neighbors) {
+    const other = before === selected ? after : before;
+    const line = element("li",before === selected ? "To " : "From ",deps);
+    action(row(other).role + " · launch " + other,line,() => {
+      $("status").value = "all";
+      $("role").value = "";
+      chooseLaunch(other,true);
+    },"link-button");
+    line.append(" · " + evidence);
+  }
+  if (!neighbors.length) element("li","No incident dependencies in this evidence.",deps);
+  remember();
+  if (focus) $("selected-role").focus();
+}
+
+function chooseLaunch(value, focus = false) {
+  selected = value;
+  renderLaunchList();
+  const offset = shown.findIndex((item) => item.launch === selected);
+  if (offset >= 0) page = Math.floor(offset/pageSize);
+  renderLaunchList();
+  renderInspector(focus);
+}
+
+function selectStep(index, launch = 0, scope = "historical") {
+  stepIndex = index;
+  const step = data.steps[stepIndex], graph = data.graphs[step.graph];
+  $("step").value = String(step.id);
+  $("status").value = "all";
+  $("role").replaceChildren(element("option","All"));
+  $("role").firstChild.value = "";
+  const roles = new Set(step.launches.map((_,idx) => row(idx).role));
+  for (const role of [...roles].sort()) element("option",role,$("role")).value = role;
+  replayScope = scope === "diagnostic" && step.id === data.supplement?.step ? "diagnostic" : "historical";
+  renderReplayScope();
+  $("prediction").textContent = "Hardware projection · " +
+    (step.budget.recommendations_available ? "Requires a target configuration" : "Unavailable");
+  $("critical").textContent = "Weighted critical path · " +
+    (graph.span_lower_bound_ns == null ? "Unavailable" : ms(graph.span_lower_bound_ns) + " ms lower bound");
+  $("ready").textContent = "Runnable concurrency · " + number(graph.ready_concurrency);
+  renderTrack();
+  const firstTimed = step.launches.findIndex((entry) => entry[3] != null);
+  const fallback = Math.max(0, firstTimed);
+  chooseLaunch(step.launches[launch] ? launch : fallback);
+}
+
+function restore() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  selectStep(stepAt.get(Number(params.get("cb"))) ?? 0,params.has("launch") ? Number(params.get("launch")) : -1,
+             params.get("scope"));
+}
+
+for (const step of data.steps) {
+  element("option","CB " + step.id,$("step")).value = String(step.id);
+}
+$("step").onchange = () => selectStep(stepAt.get(Number($("step").value)));
+$("replay-scope").onchange = () => {
+  if (data.steps[stepIndex].id !== data.supplement?.step) return;
+  replayScope = $("replay-scope").value;
+  renderReplayScope();
+  chooseLaunch(selected);
+};
+for (const id of ["status","role"]) $(id).onchange = () => { page = 0; renderLaunchList(); };
+$("previous").onclick = () => { page--; renderLaunchList(); };
+$("next").onclick = () => { page++; renderLaunchList(); };
+for (const id of ["order","duration"]) $(id).onclick = () => {
+  ascending = sort === id ? !ascending : id === "order";
+  sort = id;
+  page = 0;
+  renderLaunchList();
+};
+$("interval-log").addEventListener("toggle",() => {
+  if (!$("interval-log").open || $("interval-rows").rows.length) return;
+  for (const step of data.steps) {
+    const tr = element("tr",null,$("interval-rows"));
+    action("CB " + step.id,element("td",null,tr),() => {
+      selectStep(stepAt.get(step.id));
+      $("step").focus();
+    },"link-button");
+    for (const value of endpoints(step) ?? ["Unavailable","Unavailable","Unavailable"]) element("td",value,tr);
+  }
+});
+window.addEventListener("hashchange",restore);
+statusSummary();
+restore();
+</script>
+</body>
+</html>

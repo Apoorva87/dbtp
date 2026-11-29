@@ -163,7 +163,7 @@ function detail(r){
     const rate=r.metrics[key];
     if(rate) metric(label,rate[0].toPrecision(3)+' '+key,rate[1]);
   }
-  if(rateMode && r.metrics['GB/s']?.[0]>peaks['GB/s']){
+  if(bandwidthFlag(r)){
     line('Above combined copy peak · '+r.metrics['GB/s'][0].toFixed(1)+' GB/s modeled read + write. Check the traffic model and cache effects.');
   }
   if(duration>0 && !orderOnly(r)){
@@ -639,6 +639,9 @@ function draw(){
   ui('summary').textContent=rows.length.toLocaleString()+' slices in capture'+
     (query?' · '+visible.filter(r=>r.name.toLowerCase().includes(query)).length.toLocaleString()+' timed matches in view':'');
 }
+const flaggedRateNote='modeled rate exceeds measured peak: cache-resident or over-counted; excluded from ranking';
+const bandwidthFlag=r=>rateMode && peaks['GB/s']>0 && r.metrics['GB/s']?.[0]>peaks['GB/s'];
+
 function drawRates(visible,width,pixel,window){
   const section=ui('rates');
   const kernels=visible.filter(r=>r.kind==='gpu_kernel');
@@ -674,6 +677,7 @@ function drawRates(visible,width,pixel,window){
       key.style.setProperty('--rate-color',averageColor);
     }
     append(section,'p','Modeled work ÷ back-to-back replayed time · Median reference uses regular-capture GPU time');
+    if(kernels.some(bandwidthFlag)) append(legend,'span','▲ Above combined copy reference');
   }
   const crosshairs=[];
   for(const [key,label,unit,peak] of [
@@ -694,9 +698,13 @@ function drawRates(visible,width,pixel,window){
       averages.push([buffer,work/buffer.dur_ns,modeled.length,expected]);
       if(medianMs) medians.push([buffer,work/medianRoundNs]);
     }
-    const sample=points.map(r=>[r,r.counters[key]/(r.args.replay_ns??r.dur_ns)]);
+    const sample=points.map(r=>{
+      const raw=r.counters[key]/(r.args.replay_ns??r.dur_ns);
+      const flagged=key!=='flops' && bandwidthFlag(r);
+      return [r,flagged?Math.min(raw,peak):raw,raw,flagged];
+    });
     const dataMax=[...sample,...averages,...medians].reduce((max,[,value])=>Math.max(max,value),0);
-    const nearPeak=peak>0 && peak<=2*dataMax;
+    const nearPeak=peak>0 && (peak<=2*dataMax || sample.some(([, , ,flagged])=>flagged));
     const high=Math.max(dataMax*1.15,nearPeak?peak:0,Number.EPSILON);
     const hasBounds=points.some(r=>r.counter_source[key]==='bound');
     append(section,'h3',label+(hasBounds?' upper bound':'')+' · '+unit);
@@ -746,6 +754,18 @@ function drawRates(visible,width,pixel,window){
       node('text',{x:plotLeft,y:12,'font-size':11,fill:'var(--ink2)'},chart)
         .textContent=peakText+above;
     }
+    for(const [r,value,raw,flagged] of sample){
+      if(!flagged) continue;
+      const x1=Math.max(plotLeft,pixel(r.start_ns));
+      const x2=Math.min(width-plotRight,pixel(r.start_ns+r.dur_ns));
+      if(x2<=x1) continue;
+      const x=(x1+x2)/2, tip=y(value)-2;
+      const marker=node('path',{d:`M${x},${tip-6} l-4,7 h8 z`,fill:'var(--ink)',
+        tabindex:0,role:'img','data-peak-flag':''},chart);
+      const detail=`${flaggedRateNote}. ${raw.toFixed(1)} GB/s ${label.toLowerCase()}, ${r.metrics['GB/s'][0].toFixed(1)} GB/s combined.`;
+      marker.setAttribute('aria-label',detail);
+      node('title',{},marker).textContent=detail;
+    }
     if(rateMode){
       let previousY=-2;
       for(const [i,end] of endpoints.sort((a,b)=>a.y-b.y).entries()){
@@ -773,10 +793,10 @@ function drawRates(visible,width,pixel,window){
     }
     node('text',{x:(plotLeft+width-plotRight)/2,y:34,'text-anchor':'middle','font-size':11,
       fill:'var(--ink2)'},axis).textContent='Time ('+unit+')';
-    const overPeak=selectedKernels.filter(r=>r.metrics['GB/s']?.[0]>peaks['GB/s']);
+    const overPeak=selectedKernels.filter(bandwidthFlag);
     inspection.replaceChildren();
     append(inspection,'summary',overPeak.length+' launches above '+peaks['GB/s']+' GB/s combined copy peak');
-    append(inspection,'p','Modeled read + write ÷ back-to-back replay time. Values above the reference warrant checking the traffic model and cache effects.');
+    append(inspection,'p','▲ '+flaggedRateNote+'. Bandwidth strips clip values at the copy reference. The inspector shows the original estimate.');
     const items=append(inspection,'ul');
     for(const r of overPeak){
       const item=append(items,'li');

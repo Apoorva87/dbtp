@@ -1,0 +1,351 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dbtp · Instruction profile</title>
+<style>
+:root{color-scheme:light dark;--page:#f4f7fb;--panel:#fff;--ink:#142942;--muted:#4b6076;--line:#d4deec;--accent:#155b9d;--select:#e8f2ff;--integer:#257de0;--fp:#f47230;--load:#00b894;--store:#f2a600;--branch:#ee7fac;--other:#748295}
+@media(prefers-color-scheme:dark){:root{--page:#111924;--panel:#172333;--ink:#e8f1ff;--muted:#afbed2;--line:#344459;--accent:#9bccff;--select:#243b52;--integer:#338ced;--fp:#e76624;--load:#00a888;--store:#d28e05;--branch:#e24d8b;--other:#748295}}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui;background:var(--page);color:var(--ink)}a{color:var(--accent)}main{max-width:1450px;margin:auto;padding:22px 34px}header{display:flex;align-items:end;justify-content:space-between;gap:12px}h1{margin:0;font-size:36px;line-height:1.1;letter-spacing:-.045em}h2{font-size:19px;margin:0 0 6px;letter-spacing:-.025em}p{color:var(--muted);margin:.35rem 0 .65rem}small{display:block;color:var(--muted)}code{font:12px ui-monospace,monospace}button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:.25rem .52rem}button{cursor:pointer}button:disabled{cursor:default;opacity:.55}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin:12px 0}.tile,.panel{border:1px solid var(--line);background:var(--panel);border-radius:9px}.tile{padding:9px 12px}.tile strong{display:block;font-size:24px;line-height:1.2;letter-spacing:-.035em}.tile small{font-size:11px}.panel{padding:13px 15px;margin:10px 0}.split,.between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.table{overflow:auto}table{width:100%;border-collapse:collapse;font-size:12px;text-align:left}th,td{border-bottom:1px solid var(--line);padding:6px 7px;white-space:nowrap;font-variant-numeric:tabular-nums}th{color:var(--muted);vertical-align:bottom}td:last-child,th:last-child{padding-right:4px}thead button{border:0;padding:0;color:var(--accent);background:none;text-align:left}thead button:hover{text-decoration:underline}tbody tr:last-child td{border-bottom:0}tr.selected{background:var(--select)}#block-body tr{cursor:pointer}.cell-action{background:none;border:0;color:var(--accent);padding:0;text-align:left;font-weight:650}tr:hover .cell-action{text-decoration:underline}.table td:first-child button{max-width:270px;overflow:hidden;text-overflow:ellipsis}
+.legend{display:flex;flex-wrap:wrap;gap:10px;color:var(--muted);font-size:11px;margin:.35rem 0}.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:4px}.mix{display:flex;width:100%;min-width:80px;height:8px;border-radius:2px;gap:1px}.mix span{min-width:0}.mix-values{font-size:10px;min-width:152px;color:var(--muted);font-variant-numeric:tabular-nums}.mix-values span+span::before{content:" · "}.integer{background:var(--integer)}.fp{background:var(--fp)}.load{background:var(--load)}.store{background:var(--store)}.branch{background:var(--branch)}.other{background:var(--other)}
+#plot{max-height:230px;overflow:auto;padding:2px;display:grid;gap:4px;margin-bottom:5px}.rankbar{display:grid;grid-template-columns:minmax(125px,21%) 1fr 94px;align-items:center;gap:9px;width:100%;text-align:left;padding:2px 6px;border-color:transparent}.rankbar:hover,.rankbar.active{background:var(--select)}.rankbar label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-weight:650}.track{position:relative;height:13px;border-radius:2px;background:var(--page)}.track:after{content:"";position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed var(--muted)}.share{position:absolute;left:0;height:100%;background:var(--integer);border-radius:2px}.point{position:absolute;top:2px;height:9px;width:9px;transform:translateX(-50%);border-radius:50%;background:var(--ink);z-index:1}.axis{margin:4px 6px 8px;color:var(--muted);font-size:11px}.axis span+span{float:right}
+#detail{scroll-margin-top:8px}#source a{margin-right:10px}#hover{pointer-events:none;position:fixed;z-index:4;padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:var(--panel);color:var(--ink);box-shadow:0 3px 15px #0003;max-width:295px;font-size:12px}summary{cursor:pointer}.pager{display:flex;gap:8px;align-items:center;margin:5px 0}
+@media(max-width:850px){main{padding:16px}#tiles{grid-template-columns:repeat(3,minmax(0,1fr))}header{align-items:start;flex-direction:column}.rankbar{grid-template-columns:minmax(0,30%) 1fr 84px}}
+@media(max-width:450px){#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}main{padding:12px}h1{font-size:30px}}
+.axis{display:flex;justify-content:space-between;gap:4px 12px;flex-wrap:wrap}
+.rankbar{grid-template-columns:minmax(0,21%) 1fr max-content}
+.rankbar>span:last-child{min-width:96px;white-space:nowrap;text-align:right}
+@media(max-width:850px){.rankbar{grid-template-columns:minmax(0,30%) 1fr max-content}}
+.mix-values{display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:0 7px}
+.mix-values span+span::before{content:none}
+thead th{white-space:normal}
+</style>
+<main>
+<header><div><h1>Instruction profile</h1><p id="identity"></p></div>
+<label>Module scope <select id="scope"><option value="app">Application</option><option value="cache">Shared cache</option><option value="tool">Profiler code</option><option value="workload">All workload code</option></select></label></header>
+<div id="tiles"></div>
+<p class="byte-note">Architectural load/store bytes, not DRAM traffic.</p>
+<section class="panel" aria-labelledby="hot">
+<div class="between"><h2 id="hot">Hot blocks</h2><strong id="cut" aria-live="polite"></strong></div>
+<div id="plot" aria-label="Ranked instruction shares"></div>
+<div class="axis">Blocks ranked by executed instructions <span>Bar = share · Dot = cumulative · Dash = 50%</span></div>
+<div id="block-legend" class="legend"></div>
+<div class="table"><table aria-label="All blocks ranked by executed instructions">
+<thead id="block-head"></thead><tbody id="block-body"></tbody></table></div>
+<div class="pager"><button id="previous" type="button">Previous</button><span id="page"></span><button id="next" type="button">Next</button></div>
+</section>
+<section class="panel" id="detail" aria-labelledby="detail-title">
+<h2 id="detail-title" tabindex="-1">Disassembly</h2><p id="source"></p>
+<div class="table"><table aria-label="Selected block disassembly"><thead>
+<tr><th>Offset</th><th>Encoding</th><th>Instruction</th><th>Class</th><th>Executed</th><th>Architectural read B/exec</th><th>Architectural write B/exec</th><th>FLOP/exec</th></tr>
+</thead><tbody id="assembly"></tbody></table></div>
+</section>
+<section class="panel" aria-labelledby="mix">
+<h2 id="mix">Instruction mix by function</h2>
+<p>Unresolved functions are grouped by image.</p>
+<div id="function-legend" class="legend"></div>
+<div class="table"><table aria-label="Instruction mix by function"><thead id="function-head"></thead><tbody id="function-body"></tbody></table></div>
+</section>
+<details class="panel"><summary id="coverage-title">Coverage</summary><p id="coverage"></p><ul id="skipped"></ul><p id="provenance"></p><a href="../counts.json">Count data</a></details>
+</main>
+<div id="hover" role="tooltip" hidden></div>
+<script type="application/json" id="data">@DATA@</script>
+<script>
+'use strict';
+const data = JSON.parse(document.getElementById('data').textContent);
+const ui = id => document.getElementById(id);
+const groups = [['integer','Integer','Int'],['fp','Floating point','FP'],['load','Load','Ld'],
+                ['store','Store','St'],['branch','Branch','Br'],['other','Other','Other']];
+const nf = new Intl.NumberFormat('en');
+const num = n => n == null ? '—' : nf.format(n);
+const pct = n => (100 * n).toFixed(1) + '%';
+const hex = n => '+0x' + n.toString(16);
+const sum = (items, property) => items.reduce((acc, item) => acc + property(item), 0);
+const scopeLabels = {app:'Application',cache:'Shared cache',tool:'Profiler code',workload:'All workload code'};
+const byteKeys = ['bytes_read','bytes_written'];
+const value = (record,key) => record.totals[key] || 0;
+const unknown = (record,key) => record.unquantified_instructions[key] || 0;
+const upper = (record,key) => record.additional_upper_bounds[key] || 0;
+const ratio = (a,b) => b ? (a / b).toPrecision(3) : '—';
+function element(tag, text, parent) {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (parent) parent.append(el);
+  return el;
+}
+function boundValue(record, key) {
+  const bound = upper(record,key);
+  return num(value(record,key)) + (bound ? ' + ≤' + num(bound) : '') +
+    (unknown(record,key) ? ' + unknown' : '');
+}
+function perInstruction(record) {
+  const result = byteKeys.map(k => ratio(value(record,k),record.instructions) +
+    (upper(record,k) ? ' + ≤' + ratio(upper(record,k),record.instructions) : '') +
+    (unknown(record,k) ? ' + unknown' : ''));
+  return result.join(' / ');
+}
+function intensity(record) {
+  const bytes = sum(byteKeys,key => value(record,key));
+  if (!bytes || unknown(record,'flops') || byteKeys.some(k => unknown(record,k))) return '—';
+  const extra = sum(byteKeys,key => upper(record,key));
+  const flops = value(record,'flops'), flopBound = upper(record,'flops');
+  return extra || flopBound ? ratio(flops,bytes + extra) + '–' + ratio(flops + flopBound,bytes) : ratio(flops,bytes);
+}
+function hover(el,text) {
+  el.setAttribute('aria-label',text);
+  const card = ui('hover');
+  function show() {
+    card.textContent = text;
+    card.hidden = false;
+    const box = el.getBoundingClientRect();
+    card.style.left = Math.max(4, Math.min(box.left, innerWidth - card.offsetWidth - 5)) + 'px';
+    const bottom = box.bottom + card.offsetHeight + 8;
+    card.style.top = (bottom < innerHeight ? box.bottom + 5 : Math.max(0,box.top-card.offsetHeight-5)) + 'px';
+  }
+  el.addEventListener('pointerenter',show);
+  el.addEventListener('focus',show);
+  el.addEventListener('pointerleave',()=>card.hidden=true);
+  el.addEventListener('blur',()=>card.hidden=true);
+}
+function legend(parent) {
+  for (const [id,label,abbr] of groups) {
+    const key = element('span',null,parent);
+    element('i',null,key).className = id;
+    key.append(label + (label !== abbr ? ' (' + abbr + ')' : ''));
+  }
+}
+function mix(row,cell) {
+  const bar = element('div',null,cell);
+  bar.className='mix';
+  const values = element('div',null,cell);
+  values.className='mix-values';
+  for (const [id,label,abbr] of groups) {
+    const n = row.groups[id];
+    const piece = n && element('span',null,bar);
+    if (piece) {
+      piece.className=id;
+      piece.style.flexGrow=n;
+      hover(piece,label+' · '+num(n)+' instructions · '+pct(n/row.instructions));
+    }
+    element('span',abbr+' '+num(n),values);
+  }
+}
+function totals(items) {
+  const out = {totals:{},additional_upper_bounds:{},unquantified_instructions:{},flops_by_precision:{},groups:{},instructions:0};
+  for (const record of items) {
+    out.instructions += record.instructions;
+    for (const group of ['totals','additional_upper_bounds','unquantified_instructions','flops_by_precision','groups']) {
+      for (const [key,n] of Object.entries(record[group])) out[group][key] = (out[group][key] || 0) + n;
+    }
+  }
+  return out;
+}
+function renderTiles(items) {
+  const record = totals(items);
+  const lanes = value(record,'lane_ops');
+  const precision = Object.entries(record.flops_by_precision).map(([k,n])=>k.toUpperCase()+' '+num(n)).join(' · ');
+  const entries = [
+    ['Dynamic instructions',num(record.instructions),''],
+    ['Integer instructions',num(record.groups.integer || 0),lanes ? num(lanes)+' integer SIMD lane operations' : ''],
+    ['FLOPs',boundValue(record,'flops'),precision],
+    ['Load instructions',num(value(record,'loads')),boundValue(record,'bytes_read')+' architectural B read'],
+    ['Store attempts',num(value(record,'stores')),boundValue(record,'bytes_written')+' architectural B written'],
+    ['FLOP / byte',intensity(record),'architectural load/store bytes'],
+  ];
+  ui('tiles').replaceChildren();
+  for (const [label,n,note] of entries) {
+    const tile = element('div',null,ui('tiles'));
+    tile.className='tile';
+    element('span',label,tile);
+    element('strong',n,tile);
+    if (note) element('small',note,tile);
+  }
+}
+const commonColumns = [
+  ['Executed', r=>r.instructions],
+  ['Mix',null],
+  ['Architectural read B',r=>value(r,'bytes_read'),r=>boundValue(r,'bytes_read')],
+  ['Architectural write B',r=>value(r,'bytes_written'),r=>boundValue(r,'bytes_written')],
+  ['Architectural read / write B per insn',r=>r.instructions ? sum(byteKeys,k=>value(r,k))/r.instructions : 0,perInstruction],
+  ['FLOPs',r=>value(r,'flops'),r=>boundValue(r,'flops')],
+  ['FLOP/B',r=>Number.parseFloat(intensity(r)) || 0,intensity],
+];
+const blockColumns = [
+  ['Rank',r=>r.rank],['Function / location',r=>r.name],['Executions',r=>r.executions],
+  ['Insns / exec',r=>r.rows.length],['Share',r=>r.share,r=>pct(r.share)],
+  ['Cumulative',r=>r.cumulative,r=>pct(r.cumulative)],...commonColumns,
+];
+const functionColumns = [['Function / image',r=>r.name],...commonColumns];
+const sort = {block:[0,1],function:[1,-1]};
+const pageSize = 8;
+let items = [], selection, page = 0;
+function head(kind,columns) {
+  const box = ui(kind+'-head');
+  box.replaceChildren();
+  const row=element('tr',null,box);
+  columns.forEach(([label,key],i)=>{
+    const th=element('th',null,row);
+    th.scope='col';
+    if (!key) { th.textContent=label; return; }
+    const [current,direction]=sort[kind];
+    if (i===current) th.setAttribute('aria-sort',direction>0?'ascending':'descending');
+    const button=element('button',label+(i===current?(direction>0?' ↑':' ↓'):''),th);
+    button.type='button';
+    button.onclick=()=>{
+      sort[kind]=[i,i===current?-direction:(i===0||i===1&&kind==='block'?1:-1)];
+      if(kind==='block') {page=0; renderBlocks();}
+      else renderFunctions();
+      ui(kind+'-head').querySelectorAll('th')[i].querySelector('button').focus();
+    };
+  });
+}
+function sorted(records,columns,kind) {
+  const [index,direction]=sort[kind];
+  const key=columns[index][1];
+  return records.slice().sort((a,b)=>{
+    const x=key(a), y=key(b);
+    return direction*(typeof x==='string'?x.localeCompare(y):x-y);
+  });
+}
+function rowCells(columns,row,tr,block) {
+  for (const [label,key,format] of columns) {
+    const td=element('td',null,tr);
+    if (label==='Mix') {mix(row,td); continue;}
+    if (label.startsWith('Function')) {
+      if (block) {
+        const button=element('button',row.name,td);
+        button.type='button';
+        button.className='cell-action';
+        button.onclick=event=>{event.stopPropagation(); openBlock(row,true);};
+      } else element('strong',row.name,td);
+      const address=row.offset==null?'':' '+hex(row.offset);
+      element('small',data.modules[row.module].name+address,td);
+    } else {
+      const v=key(row);
+      td.textContent=format?format(row):typeof v==='number'?num(v):v;
+    }
+  }
+}
+function inScope(record) {
+  const kind=data.modules[record.module].type, scope=ui('scope').value;
+  return scope==='workload'?kind!=='tool':kind===scope;
+}
+function renderFunctions() {
+  head('function',functionColumns);
+  const body=ui('function-body');
+  body.replaceChildren();
+  for (const row of sorted(data.functions.filter(inScope),functionColumns,'function')) {
+    rowCells(functionColumns,row,element('tr',null,body),false);
+  }
+}
+function renderBlocks() {
+  head('block',blockColumns);
+  const body=ui('block-body');
+  body.replaceChildren();
+  for (const item of sorted(items,blockColumns,'block').slice(page*pageSize,(page+1)*pageSize)) {
+    const tr=element('tr',null,body);
+    tr.dataset.block=item.id;
+    tr.classList.toggle('selected',item.id===selection);
+    tr.onclick=()=>openBlock(item,true);
+    rowCells(blockColumns,item,tr,true);
+  }
+  ui('previous').disabled=page===0;
+  ui('next').disabled=(page+1)*pageSize>=items.length;
+  ui('page').textContent=items.length?num(page*pageSize+1)+'–'+num(Math.min((page+1)*pageSize,items.length))+' of '+num(items.length):'No blocks in this scope';
+}
+function renderPlot() {
+  const plot=ui('plot');
+  plot.replaceChildren();
+  const first=items.findIndex(r=>r.cumulative>=.5);
+  ui('cut').textContent=first<0?'No captured work':num(first+1)+' of '+num(items.length)+' blocks reach 50%';
+  for (const item of items.slice(0,first+1)) {
+    const button=element('button',null,plot);
+    button.type='button';
+    button.className='rankbar';
+    button.dataset.block=item.id;
+    button.onclick=()=>openBlock(item,true);
+    element('label',item.rank+'. '+item.name,button);
+    const track=element('span',null,button);
+    track.className='track';
+    const bar=element('span',null,track);
+    bar.className='share';
+    bar.style.width=pct(item.share);
+    const point=element('span',null,track);
+    point.className='point';
+    point.style.left=pct(item.cumulative);
+    element('span',pct(item.share)+' / '+pct(item.cumulative),button);
+    hover(button,item.name+' · '+num(item.instructions)+' executed · '+pct(item.share)+' share · '+pct(item.cumulative)+' cumulative');
+  }
+}
+function openBlock(item,focus) {
+  selection=item?.id;
+  const params=new URLSearchParams({scope:ui('scope').value});
+  if(selection) params.set('block',selection);
+  history.replaceState(null,'','#'+params.toString());
+  document.querySelectorAll('[data-block]').forEach(el=>{
+    el.classList.toggle(el.tagName==='TR'?'selected':'active',el.dataset.block===selection);
+    if(el.tagName==='BUTTON') el.setAttribute('aria-pressed',String(el.dataset.block===selection));
+  });
+  const source=ui('source'), body=ui('assembly'), title=ui('detail-title');
+  source.replaceChildren();
+  body.replaceChildren();
+  title.textContent=item?'Disassembly · '+item.name:'Disassembly';
+  if(!item) {source.textContent='No block selected'; return;}
+  if (item.source) {
+    const web=element('a',item.source.text,source);
+    web.href=item.source.html;
+    const editor=element('a','Open in VS Code',source);
+    editor.href=item.source.editor;
+  } else source.textContent='Source location unavailable';
+  for (const [offset,encoding,classification,count,read,write,flops,bound,asm] of item.rows) {
+    const tr=element('tr',null,body);
+    const scalable = bound && (classification === 'load' || classification === 'sve_sme');
+    const counted = (n, isBound) => (isBound && n ? '≤' : '') + num(n);
+    for (const text of [hex(offset),encoding,asm,classification.replaceAll('_',' '),num(count),
+                         counted(read,scalable),counted(write,bound),counted(flops,scalable)]) {
+      element('td',text,tr);
+    }
+  }
+  if(focus) title.focus();
+}
+function render(wanted) {
+  let cumulative=0;
+  items=data.blocks.filter(inScope);
+  const total=sum(items,r=>r.instructions);
+  items=items.map((r,i)=>({...r,rank:i+1,share:r.instructions/total,cumulative:(cumulative+=r.instructions)/total}));
+  page=0;
+  renderTiles(items);
+  renderPlot();
+  renderBlocks();
+  renderFunctions();
+  openBlock(items.find(r=>r.id===wanted)||items[0],false);
+}
+function restore() {
+  const params=new URLSearchParams(location.hash.slice(1));
+  const scope=params.get('scope');
+  ui('scope').value=Object.hasOwn(scopeLabels,scope)?scope:'app';
+  render(params.get('block'));
+}
+ui('scope').onchange=()=>render();
+ui('previous').onclick=()=>{page--; renderBlocks();};
+ui('next').onclick=()=>{page++; renderBlocks();};
+window.addEventListener('hashchange',restore);
+for(const id of ['block-legend','function-legend']) legend(ui(id));
+const run=data.run, cover=data.coverage;
+ui('identity').textContent=run.workload+' · '+(run.tool==='dynamorio'?'DynamoRIO':run.tool)+' count run · '+run.id;
+const missed=cover.skipped_instruction_executions||{};
+const excluded=cover.excluded_modules;
+ui('coverage-title').textContent='Coverage · '+(excluded.some(name=>!(name in missed))?'Skipped count incomplete':
+  num(sum(Object.values(missed),value=>value))+' skipped instructions');
+ui('coverage').textContent=num(cover.threads.length)+' threads from '+cover.start.replaceAll('_',' ')+' · Signals '+
+  (cover.signals??'unknown')+' · Faults '+(cover.faults??'unknown')+
+  '. Profiler code is outside workload totals. Module scope changes the denominator for every share.';
+for(const name of excluded) element('li',name+' · '+(missed[name]==null?'unknown':num(missed[name]))+' skipped',ui('skipped'));
+ui('provenance').textContent=data.classifier.version+' · '+data.classifier.llvm_version+
+  ' · '+num(data.cross_check.metrics_checked)+' comparable collector metrics.';
+restore();
+</script>
+</html>

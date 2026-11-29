@@ -70,3 +70,26 @@ MLX metallib. See the [run guide](docs/run-guide.html),
 [design](docs/design.html) and [visualization guide](docs/visualization.html)
 for commands and interpretation. See [third-party licenses](THIRD_PARTY.md)
 for upstream terms.
+
+
+## Reviewed reports
+
+See [profiling evidence](https://apoorva87.github.io/dbtp/reports/) for the
+w1 and w2 exact-count and sampled CPU views, the application-module
+Frida/DynamoRIO agreement, and the historical and diagnostic GPU replay.
+The evidence page records coverage and the remaining whole-step prediction gaps.
+
+For CPU instruction counts, build the same workload binaries used in ordinary
+CPU mode and use the count collector for your backend.
+
+```sh
+sh bootstrap/build.sh dynamorio
+framework/bin/dbtp run w1_scalar --tool dynamorio --mode count
+sh bootstrap/build.sh frida
+framework/bin/dbtp run w2_neon --tool frida --mode count
+```
+
+Frida count mode focuses on w1 and w2 and follows the initial thread of the
+main executable from entry to its exit handler. The archived agreement used
+the Frida client build fingerprint in the evidence receipts. For fields and
+coverage semantics, see [AArch64 count runs](framework/dbtp/counts-schema.md).

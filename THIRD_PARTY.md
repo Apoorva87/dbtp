@@ -69,3 +69,10 @@ Release-specific license metadata comes from the packages on PyPI.
 | [typer](https://pypi.org/project/typer/0.29.3/) | 0.29.3 | MIT |
 | [typing-extensions](https://pypi.org/project/typing-extensions/4.16.0/) | 4.16.0 | PSF-2.0 |
 | [typing-inspection](https://pypi.org/project/typing-inspection/0.4.5/) | 0.4.5 | MIT |
+
+
+The [captured Metal shader views](docs/reports/gpu/) display shader source
+from the TensorFold revision above. The pages carry the
+[Apache 2.0 license](docs/reports/gpu/tensorfold-license.txt),
+[upstream notice](docs/reports/gpu/third-party.txt) and
+[MIT notice for earlier code](docs/reports/gpu/tensorfold-mit.txt).

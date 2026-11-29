@@ -56,6 +56,12 @@ def main():
     parser = argparse.ArgumentParser(prog="dbtp")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("list")
+    insight = sub.add_parser("insight-view", help="Render interactive Metal capture and replay evidence")
+    insight.add_argument("kernels", type=Path, help="Accepted dbtp.kernels/1 JSON")
+    insight.add_argument("output", type=Path, help="Directory for the offline report")
+    insight.add_argument("--shaders", type=Path, help="Captured shader directory, verified by hash")
+    insight.add_argument("--replay-supplement", nargs=2, type=Path, metavar=("REPLAY_DIR", "CAPTURE_DIR"),
+                         help="Verified replay and diagnostic capture bundles for the supplemental phase")
     serve_parser = sub.add_parser("serve")
     serve_parser.add_argument("directory", type=Path)
     serve_parser.add_argument("--port", type=int, default=0,
@@ -77,15 +83,23 @@ def main():
     run = sub.add_parser("run")
     run.add_argument("workload")
     run.add_argument("--tool", choices=TOOLS, required=True)
-    run.add_argument("--mode")
+    run.add_argument("--mode", help="cpu, metal, or count (AArch64 instruction counts)")
     for name in ("analyze", "report", "check", "compare"):
         p = sub.add_parser(name)
         p.add_argument("run", type=Path)
+        if name == "check":
+            p.add_argument("--timing", type=Path, help="Verify a separate native timing record against a count run")
+            p.add_argument("--repeat", type=Path, help="Compare a second count run over the workload modules")
         if name == "compare":
             p.add_argument("other", type=Path, nargs="+")
             p.add_argument("--output", type=Path)
     args = parser.parse_args()
     try:
+        if args.action == "insight-view":
+            from .insight_view import render_insight
+
+            print(render_insight(args.kernels, args.output, args.shaders, args.replay_supplement))
+            return
         if args.action == "serve":
             from .serve import serve
             if not 0 <= args.port <= 65535:
@@ -111,6 +125,47 @@ def main():
                 path = Path(__file__).parent / "backends" / f"{tool}.py"
                 print(f"{tool:18} {'backend present' if path.exists() else 'backend pending'}")
             return
+        if args.action == "run" and args.mode == "count":
+            from .count_run import collect_count
+            from .counts import check as check_counts
+            from .run import ROOT
+
+            spec = specs().get(args.workload)
+            if spec is None:
+                raise ValueError(f"Unknown workload: {args.workload}")
+            path, profile = collect_count(spec, args.tool, ROOT)
+            print(path / "counts.json")
+            check_counts(profile)
+            return
+        if args.action in ("check", "analyze", "report", "compare") and (args.run / "counts.json").is_file():
+            from .counts import check as check_counts, join_timing, repeatability
+
+            profile = check_counts(json.loads((args.run / "counts.json").read_text()))
+            if args.action == "analyze":
+                print(json.dumps(profile["summary"], sort_keys=True))
+                return
+            if args.action == "report":
+                from .count_report import report_counts
+                from .run import ROOT
+
+                spec = specs().get(profile["run"]["workload"], {})
+                print(report_counts(args.run, profile, spec, ROOT))
+                return
+            if args.action != "check":
+                raise ValueError("Use dbtp check --repeat for count-run comparisons")
+            if args.timing:
+                print(json.dumps(join_timing(profile, json.loads(args.timing.read_text())), sort_keys=True))
+            if args.repeat:
+                other = check_counts(json.loads((args.repeat / "counts.json").read_text()))
+                functions = repeatability(profile, other)
+                print(json.dumps(functions, sort_keys=True))
+                varying = sum(f["status"] == "varies" for f in functions)
+                if varying:
+                    raise ValueError(f"Counts vary in {varying} workload function groups")
+            print(f"Count schema and closure passed for {profile['summary']['instructions']:,} dynamic instructions")
+            return
+        if args.action == "check" and (args.timing or args.repeat):
+            raise ValueError("--timing and --repeat require a count run")
         if args.action == "run":
             path, trace, manifest = collect(args.workload, args.tool, args.mode)
             write(path / "trace.json", trace)

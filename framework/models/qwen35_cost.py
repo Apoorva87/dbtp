@@ -32,7 +32,7 @@ def kernel_key(name):
 def inline(fmt, *values):
     return {'hex': struct.pack('<'+fmt, *values).hex()}
 
-def binding_list(key, grid, phase):
+def binding_list(key, grid, phase, *, gdn_dims=None):
     x,y,z = grid
     # The one-row decode shape and 29-token fill come from the HTTP and lane receipts.
     past = 52 if phase == 'decode' else 0
@@ -70,9 +70,16 @@ def binding_list(key, grid, phase):
         buffers=[conv*z*2,conv*3*2,conv*4*2,{'hex':windows.hex(),'device':True},z*32,z*32,64,32,z*4096,z*4096,z*4096,z*64,z*32,z*conv*6]
         return z,buffers,(8*conv*z,conv*2*(z+7)+80*z+96,3*z*4096+96*z+z*conv*6,'Convolution multiply-add work only. Read estimate includes unique convolution and gating inputs. Gating FLOPs are excluded.')
     if key=='gdn_chain':
-        rows=29 if phase=='prefill' else 1
-        state=16*128*128*4
-        return rows,[rows*4096]*3+[rows*64,rows*32,state,inline('2i',rows,int(phase=='decode')),rows*4096,state*rows],(7*16*128*128*rows,state+rows*(3*4096+96),state+rows*4096+(state*rows if phase=='decode' else 0),'Logical state and tensor footprint. Startup rows and the exact record flag are unavailable in hook v1.')
+        rows, save_all = gdn_dims if gdn_dims is not None else (
+            29 if phase == "prefill" else 1, phase == "decode")
+        state = 16 * 128 * 128 * 4
+        state_output = state * (rows if save_all else 1)
+        output = rows * 4096
+        buffers = [output] * 3 + [rows * 64, rows * 32, state,
+                                  inline('2i', rows, int(save_all)), output, state_output]
+        return rows, buffers, (7 * 16 * 128 * 128 * rows, state + 3 * output + rows * 96,
+                               state_output + output, 'Logical recurrent state and tensor footprint. '
+                               'Phase supplies the rows and save-all flag when constants are unavailable.')
     if key=='gdn_post':
         n=4096*z
         return z,[n,n,256,inline('f',1e-6),n],(7*2048*z,2*n+256,n,'Approximate logical arithmetic and tensor footprint, excluding transcendental operations.')

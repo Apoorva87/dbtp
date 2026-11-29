@@ -8,6 +8,7 @@ case "${1:-}" in
     python3.11 bootstrap/fetch.py frida
     sh frida/scripts/build-fprof.sh
     sh frida/scripts/build-fprof-v2.sh
+    sh framework/frida-count/build.sh
     ;;
   dynamorio)
     python3.11 bootstrap/fetch.py dynamorio
@@ -15,6 +16,9 @@ case "${1:-}" in
     cmake -S dynamorio/scripts/clients -B dynamorio/build/dbtprof -G Ninja \
       "-DDynamoRIO_DIR=$ROOT/dynamorio/build/release/cmake"
     cmake --build dynamorio/build/dbtprof
+    cmake -S dynamorio/scripts/clients -B dynamorio/build/dbtprof-count -G Ninja \
+      "-DDynamoRIO_DIR=$ROOT/dynamorio/build/release/cmake"
+    cmake --build dynamorio/build/dbtprof-count
     ;;
   qemu)
     python3.11 bootstrap/fetch.py qemu

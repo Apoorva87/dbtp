@@ -20,6 +20,7 @@
  *   -sme_native                 return DR_EMIT_GO_NATIVE for blocks that enter
  *                               SME streaming mode (experimental DR feature)
  *   -metal <prefix>             aggregate Metal launches and timings
+ *   -count <path>               instruction profile JSON using atomic block counters
  *   -nocount                    no per-block counters (wrap/objc only)
  */
 #include "dr_api.h"
@@ -30,6 +31,10 @@
 #include "drsyms.h"
 #include "metal_capture.h"
 #include <dlfcn.h>
+#include <mach-o/loader.h>
+#include <signal.h>
+#include <sys/sysctl.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +42,27 @@
 #define MAX_WRAPS 64
 #define MAX_OPS 48
 #define HASH_BITS 16
+
+typedef struct {
+    uint64 offset;
+    uint encoding;
+} count_instr_t;
+
+typedef struct count_module {
+    app_pc base;
+    char *path;
+    uint id;
+    char uuid[37];
+    bool shared_cache;
+    bool included;
+    uint64 skipped_instructions;
+    struct count_module *next;
+} count_module_t;
+
+typedef struct count_thread {
+    thread_id_t id;
+    struct count_thread *next;
+} count_thread_t;
 
 typedef struct _bbrec_t {
     app_pc start;
@@ -52,6 +78,8 @@ typedef struct _bbrec_t {
     uint loads, stores;
     uint sme_instrs, xx_instrs;
     bool enters_streaming;
+    count_module_t *module;
+    count_instr_t *instructions;
     struct _bbrec_t *next;
 } bbrec_t;
 
@@ -66,6 +94,15 @@ typedef struct {
 } wrap_t;
 
 static file_t outf = INVALID_FILE;
+static file_t count_file = INVALID_FILE;
+static const char *count_path;
+static count_module_t *count_modules;
+static count_thread_t *count_threads;
+static uint count_module_id;
+static bool signal_registered;
+static const char *client_path;
+static uint64 unmapped_instructions;
+static volatile int64 count_signals, count_faults;
 static char out_path[512];
 static const char *metal_prefix;
 static bool metal_started;
@@ -227,6 +264,248 @@ analyze_instr(bbrec_t *r, instr_t *in)
     }
 }
 
+/* Stable header prefix and text record from Apple's dyld_cache_format.h.
+ * https://github.com/apple-oss-distributions/dyld/blob/main/include/mach-o/dyld_cache_format.h
+ */
+typedef struct {
+    char magic[16];
+    uint mapping_offset, mapping_count, images_offset_old, images_count_old;
+    uint64 dyld_base, signature_offset, signature_size, slide_offset, slide_size;
+    uint64 local_symbols_offset, local_symbols_size;
+    byte uuid[16];
+    uint64 cache_type;
+    uint branch_pools_offset, branch_pools_count;
+    uint64 accelerator_address, accelerator_size, image_text_offset, image_text_count;
+} cache_header_t;
+
+typedef struct {
+    byte uuid[16];
+    uint64 address;
+    uint size, path_offset;
+} cache_text_t;
+
+static app_pc cache_base;
+static uint64 cache_preferred_base, cache_first_mapping_size;
+static cache_text_t *cache_text;
+static size_t cache_text_count;
+static char cache_uuid[37], os_build[64];
+
+static void
+format_uuid(char result[37], const byte uuid[16])
+{
+    static const char digits[] = "0123456789abcdef";
+    unsigned pos = 0;
+    for (unsigned i = 0; i < 16; i++) {
+        if (i == 4 || i == 6 || i == 8 || i == 10)
+            result[pos++] = '-';
+        result[pos++] = digits[uuid[i] >> 4];
+        result[pos++] = digits[uuid[i] & 15];
+    }
+    result[pos] = 0;
+}
+
+extern int __shared_region_check_np(uint64 *base);
+
+static void
+init_cache_index(void)
+{
+    uint64 address = 0;
+    size_t os_build_size = sizeof(os_build);
+    cache_header_t header;
+    struct {
+        uint64 address, size, offset;
+    } mapping;
+    /* The runtime cache may be slid. Ask the kernel for this process's mapping. */
+    if (__shared_region_check_np(&address) != 0 || address == 0)
+        return;
+    app_pc base = (app_pc)(ptr_uint_t)address;
+    if (!dr_safe_read(base, sizeof(header), &header, NULL) ||
+        memcmp(header.magic, "dyld_v1  arm64", 14) != 0 ||
+        header.mapping_offset < sizeof(header) || header.mapping_offset > 4096 ||
+        header.mapping_count == 0 ||
+        !dr_safe_read(base + header.mapping_offset, sizeof(mapping), &mapping, NULL) ||
+        mapping.offset != 0 || header.image_text_offset > mapping.size ||
+        header.image_text_count == 0 || header.image_text_count > 65536 ||
+        header.image_text_count > (mapping.size - header.image_text_offset) / sizeof(cache_text_t) ||
+        sysctlbyname("kern.osversion", os_build, &os_build_size, NULL, 0) != 0)
+        return;
+
+    size_t bytes = header.image_text_count * sizeof(cache_text_t);
+    cache_text_t *text = dr_global_alloc(bytes);
+    if (!dr_safe_read(base + header.image_text_offset, bytes, text, NULL)) {
+        dr_global_free(text, bytes);
+        return;
+    }
+    for (size_t i = 0; i < header.image_text_count; i++) {
+        if (text[i].address < mapping.address || text[i].size == 0 ||
+            text[i].address + text[i].size < text[i].address ||
+            (i > 0 && text[i - 1].address + text[i - 1].size > text[i].address)) {
+            dr_global_free(text, bytes);
+            return;
+        }
+    }
+    cache_base = base;
+    cache_preferred_base = mapping.address;
+    cache_first_mapping_size = mapping.size;
+    cache_text = text;
+    cache_text_count = header.image_text_count;
+    format_uuid(cache_uuid, header.uuid);
+}
+
+static const cache_text_t *
+cache_image(app_pc pc)
+{
+    if (cache_text_count == 0 || (ptr_uint_t)pc < (ptr_uint_t)cache_base)
+        return NULL;
+    uint64 address = (ptr_uint_t)pc - (ptr_uint_t)cache_base + cache_preferred_base;
+    size_t lo = 0, hi = cache_text_count;
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        const cache_text_t *image = &cache_text[mid];
+        if (address < image->address)
+            hi = mid;
+        else if (address - image->address >= image->size)
+            lo = mid + 1;
+        else
+            return image;
+    }
+    return NULL;
+}
+
+/* The caller holds lock. */
+static count_module_t *
+intern_count_module(app_pc base, const char *path, const char *uuid, bool shared)
+{
+    for (count_module_t *entry = count_modules; entry != NULL; entry = entry->next) {
+        if (entry->base == base && strcmp(entry->path, path) == 0 &&
+            strcmp(entry->uuid, uuid) == 0)
+            return entry;
+    }
+    count_module_t *entry = dr_global_alloc(sizeof(*entry));
+    memset(entry, 0, sizeof(*entry));
+    entry->base = base;
+    entry->path = dr_global_alloc(strlen(path) + 1);
+    memcpy(entry->path, path, strlen(path) + 1);
+    memcpy(entry->uuid, uuid, strlen(uuid) + 1);
+    entry->shared_cache = shared;
+    entry->id = count_module_id++;
+    entry->next = count_modules;
+    count_modules = entry;
+    return entry;
+}
+
+static count_module_t *
+count_cache_module(const cache_text_t *image)
+{
+    char path[4096], uuid[37];
+    if (image->path_offset >= cache_first_mapping_size)
+        return NULL;
+    size_t limit = cache_first_mapping_size - image->path_offset;
+    if (limit > sizeof(path))
+        limit = sizeof(path);
+    if (!dr_safe_read(cache_base + image->path_offset, limit, path, NULL) ||
+        path[0] != '/' || memchr(path, 0, limit) == NULL)
+        return NULL;
+    format_uuid(uuid, image->uuid);
+    return intern_count_module(cache_base + (image->address - cache_preferred_base),
+                               path, uuid, true);
+}
+
+/* The caller holds lock. Identify the image while it is still mapped. */
+static count_module_t *
+count_module(app_pc base, const char *path)
+{
+    struct mach_header_64 header;
+    char uuid[37] = "";
+    bool shared = false;
+    if (dr_safe_read(base, sizeof(header), &header, NULL) &&
+        header.magic == MH_MAGIC_64) {
+        shared = (header.flags & MH_DYLIB_IN_CACHE) != 0;
+        app_pc command = base + sizeof(header);
+        uint remaining = header.sizeofcmds;
+        for (uint i = 0; i < header.ncmds && remaining >= sizeof(struct load_command);
+             i++) {
+            struct load_command lc;
+            if (!dr_safe_read(command, sizeof(lc), &lc, NULL) ||
+                lc.cmdsize < sizeof(lc) || lc.cmdsize > remaining)
+                break;
+            if (lc.cmd == LC_UUID && lc.cmdsize >= sizeof(struct uuid_command)) {
+                struct uuid_command uc;
+                if (dr_safe_read(command, sizeof(uc), &uc, NULL)) {
+                    format_uuid(uuid, uc.uuid);
+                }
+                break;
+            }
+            command += lc.cmdsize;
+            remaining -= lc.cmdsize;
+        }
+    }
+    return intern_count_module(base, path, uuid, shared);
+}
+
+static void
+capture_instructions(bbrec_t *record, instr_t *first, const module_data_t *m,
+                     const cache_text_t *image)
+{
+    size_t bytes = record->ninstr * sizeof(count_instr_t);
+    record->instructions = dr_global_alloc(bytes);
+    memset(record->instructions, 0, bytes);
+    uint i = 0;
+    for (instr_t *in = first; in != NULL; in = instr_get_next_app(in)) {
+        app_pc pc = instr_get_app_pc(in);
+        count_instr_t *instruction = &record->instructions[i++];
+        bool in_image = pc != NULL &&
+            (image != NULL ? cache_image(pc) == image : dr_module_contains_addr(m, pc));
+        if (!in_image ||
+            !dr_safe_read(pc, sizeof(instruction->encoding), &instruction->encoding, NULL)) {
+            dr_global_free(record->instructions, bytes);
+            record->instructions = NULL;
+            return;
+        }
+        instruction->offset = pc - record->module->base;
+    }
+}
+
+static void
+insert_atomic_count(void *dc, instrlist_t *bb, instr_t *inst, uint64 *count)
+{
+    reg_id_t address, increment;
+    if (drreg_reserve_register(dc, bb, inst, NULL, &address) != DRREG_SUCCESS ||
+        drreg_reserve_register(dc, bb, inst, NULL, &increment) != DRREG_SUCCESS)
+        dr_abort();
+    instrlist_insert_mov_immed_ptrsz(dc, (ptr_int_t)count, opnd_create_reg(address),
+                                    bb, inst, NULL, NULL);
+    instrlist_insert_mov_immed_ptrsz(dc, 1, opnd_create_reg(increment), bb, inst,
+                                    NULL, NULL);
+    /* LDADD and the move instructions preserve NZCV. */
+    /* Darwin DynamoRIO does not populate FEATURE_LSE for its encoder.
+     * The startup check verifies host LSE support before we emit STADD Xs,[Xn]
+     * (LDADD with XZR as the destination). */
+    uint word = 0xf820001f | ((increment - DR_REG_X0) << 16) |
+        ((address - DR_REG_X0) << 5);
+    instr_t *atomic = instr_create(dc);
+    instr_set_opcode(atomic, OP_xx);
+    instr_allocate_raw_bits(dc, atomic, sizeof(word));
+    memcpy(instr_get_raw_bits(atomic), &word, sizeof(word));
+    instr_set_raw_bits_valid(atomic, true);
+    instrlist_meta_preinsert(bb, inst, atomic);
+    if (drreg_unreserve_register(dc, bb, inst, increment) != DRREG_SUCCESS ||
+        drreg_unreserve_register(dc, bb, inst, address) != DRREG_SUCCESS)
+        dr_abort();
+}
+
+static dr_signal_action_t
+event_count_signal(void *dc, dr_siginfo_t *info)
+{
+    if (!info->blocked) {
+        dr_atomic_add64_return_sum(&count_signals, 1);
+        if (info->raw_mcontext_valid && (info->sig == SIGBUS || info->sig == SIGSEGV ||
+                                        info->sig == SIGILL || info->sig == SIGFPE))
+            dr_atomic_add64_return_sum(&count_faults, 1);
+    }
+    return DR_SIGNAL_DELIVER;
+}
+
 /* ---------- block events ---------- */
 
 static dr_emit_flags_t
@@ -236,22 +515,37 @@ event_analysis(void *drcontext, void *tag, instrlist_t *bb, bool for_trace,
     bbrec_t tmp;
     memset(&tmp, 0, sizeof(tmp));
     instr_t *first = instrlist_first_app(bb);
-    if (first == NULL) {
+    if (first == NULL || translating || (count_path != NULL && for_trace)) {
         *user_data = NULL;
         return DR_EMIT_DEFAULT;
     }
     tmp.start = instr_get_app_pc(first);
     for (instr_t *in = first; in != NULL; in = instr_get_next_app(in))
         analyze_instr(&tmp, in);
-    if (translating) {
-        *user_data = NULL;
-        return DR_EMIT_DEFAULT;
-    }
+    const cache_text_t *image = count_path == NULL ? NULL : cache_image(tmp.start);
+    module_data_t *module = count_path == NULL || image != NULL || tmp.start == NULL ?
+        NULL : dr_lookup_module(tmp.start);
     dr_mutex_lock(lock);
+    if (count_path != NULL) {
+        if (image != NULL)
+            tmp.module = count_cache_module(image);
+        else if (module != NULL && module->full_path != NULL)
+            tmp.module = count_module(module->start, module->full_path);
+        if (tmp.module != NULL)
+            capture_instructions(&tmp, first, module, image);
+        if (module != NULL)
+            dr_free_module_data(module);
+    }
     uint h = (uint)(((ptr_uint_t)tmp.start >> 2) & ((1 << HASH_BITS) - 1));
     bbrec_t *r;
     for (r = table[h]; r != NULL; r = r->next) {
-        if (r->start == tmp.start && r->ninstr == tmp.ninstr)
+        if (r->start == tmp.start && r->ninstr == tmp.ninstr &&
+            (count_path == NULL ||
+             (r->module == tmp.module &&
+              ((r->instructions == NULL && tmp.instructions == NULL) ||
+               (r->instructions != NULL && tmp.instructions != NULL &&
+                memcmp(r->instructions, tmp.instructions,
+                       tmp.ninstr * sizeof(count_instr_t)) == 0)))))
             break;
     }
     if (r == NULL) {
@@ -260,6 +554,8 @@ event_analysis(void *drcontext, void *tag, instrlist_t *bb, bool for_trace,
         r->next = table[h];
         table[h] = r;
         num_recs++;
+    } else if (tmp.instructions != NULL) {
+        dr_global_free(tmp.instructions, tmp.ninstr * sizeof(count_instr_t));
     }
     dr_mutex_unlock(lock);
     *user_data = r;
@@ -278,8 +574,12 @@ event_insert(void *drcontext, void *tag, instrlist_t *bb, instr_t *inst, bool fo
     bbrec_t *r = (bbrec_t *)user_data;
     if (r == NULL || opt_nocount || !drmgr_is_first_instr(drcontext, inst))
         return DR_EMIT_DEFAULT;
-    drx_insert_counter_update(drcontext, bb, inst, SPILL_SLOT_MAX + 1, SPILL_SLOT_MAX + 1,
-                              &r->count, 1, DRX_COUNTER_64BIT);
+    if (count_path != NULL) {
+        insert_atomic_count(drcontext, bb, inst, &r->count);
+    } else {
+        drx_insert_counter_update(drcontext, bb, inst, SPILL_SLOT_MAX + 1,
+                                  SPILL_SLOT_MAX + 1, &r->count, 1, DRX_COUNTER_64BIT);
+    }
     return DR_EMIT_DEFAULT;
 }
 
@@ -455,6 +755,12 @@ static void
 event_thread_init(void *drcontext)
 {
     dr_mutex_lock(lock);
+    if (count_path != NULL) {
+        count_thread_t *thread = dr_global_alloc(sizeof(*thread));
+        thread->id = dr_get_thread_id(drcontext);
+        thread->next = count_threads;
+        count_threads = thread;
+    }
     threads_seen++;
     threads_live++;
     if (threads_live > threads_live_max)
@@ -468,6 +774,121 @@ event_thread_exit(void *drcontext)
     dr_mutex_lock(lock);
     threads_live--;
     dr_mutex_unlock(lock);
+}
+
+static void
+json_string(const char *value)
+{
+    dr_fprintf(count_file, "\"");
+    for (const unsigned char *c = (const unsigned char *)value; *c; c++) {
+        if (*c == '"' || *c == '\\')
+            dr_fprintf(count_file, "\\%c", *c);
+        else if (*c < 0x20)
+            dr_fprintf(count_file, "\\u%04x", *c);
+        else
+            dr_fprintf(count_file, "%c", *c);
+    }
+    dr_fprintf(count_file, "\"");
+}
+
+static void
+dump_count(void)
+{
+    for (int h = 0; h < (1 << HASH_BITS); h++) {
+        for (bbrec_t *r = table[h]; r != NULL; r = r->next) {
+            if (r->instructions != NULL && r->count != 0)
+                r->module->included = true;
+            else if (r->module != NULL)
+                r->module->skipped_instructions += r->count * r->ninstr;
+            else
+                unmapped_instructions += r->count * r->ninstr;
+        }
+    }
+    dr_fprintf(count_file, "{\"schema\":\"dbtp.blocks/1\",\"modules\":[");
+    const char *sep = "";
+    for (count_module_t *m = count_modules; m != NULL; m = m->next) {
+        if (!m->included)
+            continue;
+        dr_fprintf(count_file, "%s{\"id\":\"m%u\",\"path\":", sep, m->id);
+        json_string(m->path);
+        if (m->uuid[0] != '\0')
+            dr_fprintf(count_file, ",\"uuid\":\"%s\"", m->uuid);
+        else
+            dr_fprintf(count_file, ",\"uuid\":null");
+        if (m->shared_cache && cache_uuid[0] != '\0') {
+            dr_fprintf(count_file, ",\"cache_uuid\":\"%s\",\"os_build\":", cache_uuid);
+            json_string(os_build);
+        }
+        const char *name = strrchr(m->path, '/');
+        name = name == NULL ? m->path : name + 1;
+        if (strcmp(m->path, client_path) == 0 || strcmp(name, "libdrpreload.dylib") == 0)
+            dr_fprintf(count_file, ",\"role\":\"tool\"");
+        dr_fprintf(count_file, "}");
+        sep = ",";
+    }
+    dr_fprintf(count_file, "],\"coverage\":{\"threads\":[");
+    sep = "";
+    for (count_thread_t *t = count_threads; t != NULL; t = t->next) {
+        dr_fprintf(count_file, "%s%llu", sep, (unsigned long long)t->id);
+        sep = ",";
+    }
+    dr_fprintf(count_file, "],\"excluded_modules\":[");
+    sep = "";
+    if (unmapped_instructions != 0) {
+        json_string("<unmapped application code>");
+        sep = ",";
+    }
+    for (count_module_t *m = count_modules; m != NULL; m = m->next) {
+        if (m->skipped_instructions != 0) {
+            dr_fprintf(count_file, "%s", sep);
+            json_string(m->path);
+            sep = ",";
+        }
+    }
+    dr_fprintf(count_file, "],\"skipped_instruction_executions\":{");
+    sep = "";
+    if (unmapped_instructions != 0) {
+        json_string("<unmapped application code>");
+        dr_fprintf(count_file, ":%llu", (unsigned long long)unmapped_instructions);
+        sep = ",";
+    }
+    for (count_module_t *m = count_modules; m != NULL; m = m->next) {
+        if (m->skipped_instructions != 0) {
+            dr_fprintf(count_file, "%s", sep);
+            json_string(m->path);
+            dr_fprintf(count_file, ":%llu", (unsigned long long)m->skipped_instructions);
+            sep = ",";
+        }
+    }
+    dr_fprintf(count_file, "},\"start\":\"process_start\"");
+    if (signal_registered)
+        dr_fprintf(count_file, ",\"signals\":%lld,\"faults\":%lld",
+                   (long long)count_signals, (long long)count_faults);
+    else
+        dr_fprintf(count_file, ",\"signals\":null,\"faults\":null");
+    dr_fprintf(count_file, "},\"blocks\":[\n");
+    sep = "";
+    for (int h = 0; h < (1 << HASH_BITS); h++) {
+        for (bbrec_t *r = table[h]; r != NULL; r = r->next) {
+            if (r->count == 0 || r->instructions == NULL)
+                continue;
+            dr_fprintf(count_file,
+                       "%s{\"module\":\"m%u\",\"offset\":%llu,\"size\":%u,"
+                       "\"executions\":%llu,\"metrics\":{\"bytes_read\":%u,"
+                       "\"bytes_written\":%u,\"flops\":%u},\"instructions\":[",
+                       sep, r->module->id, (unsigned long long)r->instructions[0].offset,
+                       r->ninstr * 4, (unsigned long long)r->count, r->ld_bytes,
+                       r->st_bytes, r->flops64 + r->flops32 + r->flops16);
+            for (uint i = 0; i < r->ninstr; i++)
+                dr_fprintf(count_file, "%s{\"offset\":%llu,\"encoding\":\"%08x\"}",
+                           i == 0 ? "" : ",", (unsigned long long)r->instructions[i].offset,
+                           r->instructions[i].encoding);
+            dr_fprintf(count_file, "]}");
+            sep = ",\n";
+        }
+    }
+    dr_fprintf(count_file, "\n]}\n");
+    dr_close_file(count_file);
 }
 
 /* ---------- exit: dump everything ---------- */
@@ -573,6 +994,8 @@ static void
 event_exit(void)
 {
     metal_capture_finish();
+    if (count_path != NULL)
+        dump_count();
     dump(false);
     drwrap_exit();
     drsym_exit();
@@ -606,6 +1029,8 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-out") == 0 && i + 1 < argc)
             snprintf(out_path, sizeof(out_path), "%s", argv[++i]);
+        else if (strcmp(argv[i], "-count") == 0 && i + 1 < argc)
+            count_path = argv[++i];
         else if (strcmp(argv[i], "-wrap") == 0 && i + 1 < argc)
             parse_wrap(argv[++i]);
         else if (strcmp(argv[i], "-wrapsym") == 0 && i + 1 < argc) {
@@ -633,6 +1058,34 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
     if (!drmgr_init() || drreg_init(&ops) != DRREG_SUCCESS || !drx_init() ||
         !drwrap_init() || drsym_init(0) != DRSYM_SUCCESS)
         DR_ASSERT(false);
+    if (count_path != NULL) {
+        if (opt_nocount || opt_sme_native || opt_objc || metal_prefix != NULL ||
+            strcmp(out_path, count_path) == 0) {
+            dr_fprintf(STDERR, "dbtprof: -count requires CPU profiling and a separate output path\n");
+            dr_abort();
+        }
+        uint64 elide_jmp, elide_call, traces;
+        if (!dr_get_integer_option("max_elide_jmp", &elide_jmp) || elide_jmp != 0 ||
+            !dr_get_integer_option("max_elide_call", &elide_call) || elide_call != 0 ||
+            !dr_get_integer_option("enable_traces", &traces) || traces != 0) {
+            dr_fprintf(STDERR, "dbtprof: -count requires -disable_traces "
+                               "-max_elide_jmp 0 -max_elide_call 0\n");
+            dr_abort();
+        }
+        int lse = 0;
+        size_t lse_size = sizeof(lse);
+        if (sysctlbyname("hw.optional.arm.FEAT_LSE", &lse, &lse_size, NULL, 0) != 0 ||
+            lse != 1) {
+            dr_fprintf(STDERR, "dbtprof: -count requires AArch64 LSE\n");
+            dr_abort();
+        }
+        count_file = dr_open_file(count_path, DR_FILE_WRITE_OVERWRITE);
+        if (count_file == INVALID_FILE)
+            dr_abort();
+        client_path = dr_get_client_path(id);
+        init_cache_index();
+        signal_registered = drmgr_register_signal_event(event_count_signal);
+    }
     drmgr_register_exit_event(event_exit);
     if (metal_prefix == NULL || !opt_nocount || opt_sme_native)
         drmgr_register_bb_instrumentation_event(event_analysis, event_insert, NULL);
