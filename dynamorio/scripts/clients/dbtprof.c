@@ -24,6 +24,9 @@
  *   -metal <prefix>             aggregate Metal launches and timings
  *   -count <path>               instruction profile JSON (dbtp.blocks/1)
  *   -nocount                    no per-block counters (wrap/objc only)
+ *   -callpaths <path>           per-thread call trees and call events (dbtp.callpaths/1,
+ *                               framework/dbtp/callpaths-schema.md)
+ *   -call_events <n>            events kept per thread with -callpaths (default 2,000,000)
  */
 #include "dr_api.h"
 #include "drmgr.h"
@@ -117,6 +120,8 @@ static int num_wraps;
 static bool opt_objc, opt_sme_native, opt_nocount;
 static int threads_seen, threads_live_max, threads_live;
 static uint64 go_native_blocks;
+static const char *callpaths_path;
+static uint64 call_events_limit = 2000000;
 
 /* Objective-C capture. */
 #define MAX_SELS 4096
@@ -418,9 +423,813 @@ capture_instructions(bbrec_t *record, instr_t *first, const module_data_t *m,
     }
 }
 
-static void
-insert_atomic_count(void *dc, instrlist_t *bb, instr_t *inst, uint64 *count)
+/* ---------- call paths (-callpaths, schema dbtp.callpaths/1) ----------
+ *
+ * One call stack per thread in a drmgr TLS field.
+ *  - Block counts: each block adds its instructions, FLOPs and bytes to four running
+ *    per-thread totals, inline (load, add, store; no atomics: the totals are private to
+ *    the thread). A call-path event first moves the totals gathered since the previous
+ *    event to the node on top of the stack, so node counts are exclusive and the nodes of
+ *    a thread add up to its running instruction total.
+ *  - Calls (BL, BLR, BLRAA...) push (callee, return address); RET pops entries until one
+ *    whose return address equals the return target; no match leaves the stack alone and
+ *    counts an unmatched return. A direct B, or an indirect BR, to a function entry is a
+ *    tail call and replaces the top frame. These run in clean calls at the branch.
+ *  - Function entry: in a module DynamoRIO reports and drsyms can read, an address that
+ *    starts a symbol (the per-function counts use the same drsyms names); elsewhere (the
+ *    dyld shared cache, which has no symbols here) a branch into a different image.
+ *  Call trees are never capped; each thread's event list keeps call_events_limit entries.
+ */
+#define CP_ROOT_PARENT 0xffffffffu
+
+typedef struct {
+    uint parent; /* CP_ROOT_PARENT for the thread root */
+    app_pc target;
+    uint64 calls, instructions, flops, bytes_read, bytes_written;
+} cp_node_t;
+
+typedef struct {
+    app_pc retaddr;
+    uint node;
+} cp_frame_t;
+
+typedef struct {
+    app_pc target, image;
+    bool used, entry;
+} cp_jump_t;
+
+typedef struct cp_thread {
+    /* Running totals, updated inline at the start of every block. */
+    uint64 icount, flops, bytes_read, bytes_written;
+    /* The totals when they were last moved to a node. */
+    uint64 seen_icount, seen_flops, seen_read, seen_written;
+    cp_node_t *nodes;
+    uint num_nodes, cap_nodes;
+    uint *child; /* open addressing over (parent, target): node index + 1, 0 = empty */
+    uint cap_child;
+    cp_frame_t *stack;
+    uint depth, cap_stack;
+    byte *ev_kind;
+    uint *ev_node;
+    uint64 *ev_icount;
+    uint64 num_events, cap_events, events_total;
+    bool capped;
+    uint64 unmatched_returns, jumps_checked, tail_calls;
+    cp_jump_t *jumps;
+    uint num_jumps, cap_jumps;
+    bool start_pending; /* the thread's start function has no frame yet */
+    app_pc start_retaddr;
+    thread_id_t id;
+    uint index;
+    struct cp_thread *next;
+} cp_thread_t;
+
+static int cp_tls = -1;
+static cp_thread_t *cp_threads, **cp_threads_tail = &cp_threads;
+static uint cp_thread_count;
+static volatile int cp_sites[4]; /* instrumented calls, returns, direct tail calls, BR */
+
+static size_t
+cp_pages(size_t bytes)
 {
+    size_t page = dr_page_size();
+    return (bytes + page - 1) / page * page;
+}
+
+static void *
+cp_resize(void *old, size_t old_bytes, size_t new_bytes)
+{
+    void *p = dr_raw_mem_alloc(cp_pages(new_bytes),
+                               DR_MEMPROT_READ | DR_MEMPROT_WRITE, NULL);
+    if (p == NULL) {
+        dr_fprintf(STDERR, "dbtprof: out of memory for call paths\n");
+        dr_abort();
+    }
+    if (old != NULL) {
+        memcpy(p, old, old_bytes);
+        dr_raw_mem_free(old, cp_pages(old_bytes));
+    }
+    return p;
+}
+
+static uint
+cp_hash(uint64 a, uint64 b)
+{
+    uint64 h = (a * 0x9e3779b97f4a7c15ULL) ^ (b + 0x632be59bd9b4e019ULL + (a << 6));
+    h ^= h >> 29;
+    h *= 0xbf58476d1ce4e5b9ULL;
+    return (uint)(h ^ (h >> 32));
+}
+
+static void
+cp_rehash(cp_thread_t *t, uint cap)
+{
+    uint *old = t->child;
+    uint old_cap = t->cap_child;
+    t->child = cp_resize(NULL, 0, cap * sizeof(uint)); /* raw memory is zeroed */
+    t->cap_child = cap;
+    for (uint i = 1; i < t->num_nodes; i++) {
+        uint h = cp_hash(t->nodes[i].parent, (ptr_uint_t)t->nodes[i].target) & (cap - 1);
+        while (t->child[h] != 0)
+            h = (h + 1) & (cap - 1);
+        t->child[h] = i + 1;
+    }
+    if (old != NULL)
+        dr_raw_mem_free(old, cp_pages(old_cap * sizeof(uint)));
+}
+
+/* The node for target called from parent, created on first use. */
+static uint
+cp_child(cp_thread_t *t, uint parent, app_pc target)
+{
+    if ((t->num_nodes + 1) * 2 > t->cap_child)
+        cp_rehash(t, t->cap_child * 2);
+    uint h = cp_hash(parent, (ptr_uint_t)target) & (t->cap_child - 1);
+    for (uint slot; (slot = t->child[h]) != 0; h = (h + 1) & (t->cap_child - 1)) {
+        cp_node_t *n = &t->nodes[slot - 1];
+        if (n->parent == parent && n->target == target)
+            return slot - 1;
+    }
+    if (t->num_nodes == t->cap_nodes) {
+        t->nodes = cp_resize(t->nodes, t->cap_nodes * sizeof(cp_node_t),
+                             2 * t->cap_nodes * sizeof(cp_node_t));
+        t->cap_nodes *= 2;
+    }
+    uint id = t->num_nodes++;
+    memset(&t->nodes[id], 0, sizeof(cp_node_t));
+    t->nodes[id].parent = parent;
+    t->nodes[id].target = target;
+    t->child[h] = id + 1;
+    return id;
+}
+
+static uint
+cp_top(cp_thread_t *t)
+{
+    return t->depth == 0 ? 0 : t->stack[t->depth - 1].node;
+}
+
+/* Move the totals gathered since the last event to the node on top of the stack. */
+static void
+cp_flush(cp_thread_t *t)
+{
+    cp_node_t *n = &t->nodes[cp_top(t)];
+    n->instructions += t->icount - t->seen_icount;
+    n->flops += t->flops - t->seen_flops;
+    n->bytes_read += t->bytes_read - t->seen_read;
+    n->bytes_written += t->bytes_written - t->seen_written;
+    t->seen_icount = t->icount;
+    t->seen_flops = t->flops;
+    t->seen_read = t->bytes_read;
+    t->seen_written = t->bytes_written;
+}
+
+static void
+cp_event_at(cp_thread_t *t, byte kind, uint node, uint64 icount)
+{
+    t->events_total++;
+    if (t->num_events >= call_events_limit) {
+        t->capped = true;
+        return;
+    }
+    if (t->num_events == t->cap_events) {
+        uint64 cap = t->cap_events == 0 ? 4096 : 2 * t->cap_events;
+        if (cap > call_events_limit)
+            cap = call_events_limit;
+        t->ev_kind = cp_resize(t->ev_kind, t->cap_events, cap);
+        t->ev_node = cp_resize(t->ev_node, t->cap_events * sizeof(uint), cap * sizeof(uint));
+        t->ev_icount = cp_resize(t->ev_icount, t->cap_events * sizeof(uint64),
+                                 cap * sizeof(uint64));
+        t->cap_events = cap;
+    }
+    t->ev_kind[t->num_events] = kind;
+    t->ev_node[t->num_events] = node;
+    t->ev_icount[t->num_events] = icount;
+    t->num_events++;
+}
+
+static void
+cp_event(cp_thread_t *t, byte kind, uint node)
+{
+    cp_event_at(t, kind, node, t->icount);
+}
+
+static cp_thread_t *
+cp_self(void)
+{
+    return (cp_thread_t *)drmgr_get_tls_field(dr_get_current_drcontext(), cp_tls);
+}
+
+/* Remove a pointer-authentication code from a code address (XPACI, as metal_capture.c). */
+static app_pc
+cp_strip(app_pc address)
+{
+    register reg_t x0 __asm__("x0") = (reg_t)address;
+    __asm__(".inst 0xdac143e0" : "+r"(x0)); /* xpaci x0 */
+    return (app_pc)x0;
+}
+
+/* A key for the image holding pc: the dyld shared cache image or the module start. */
+static app_pc
+cp_image(app_pc pc)
+{
+    const cache_text_t *image = cache_image(pc);
+    if (image != NULL)
+        return cache_base + (image->address - cache_preferred_base);
+    module_data_t *m = dr_lookup_module(pc);
+    if (m == NULL)
+        return NULL;
+    app_pc start = m->start;
+    dr_free_module_data(m);
+    return start;
+}
+
+static bool
+cp_is_entry(app_pc target, app_pc branch_image)
+{
+    if (cache_image(target) == NULL) {
+        module_data_t *m = dr_lookup_module(target);
+        if (m != NULL) {
+            bool known = false, entry = false;
+            if (m->full_path != NULL) {
+                char name[16];
+                drsym_info_t si;
+                memset(&si, 0, sizeof(si));
+                si.struct_size = sizeof(si);
+                si.name = name;
+                si.name_size = sizeof(name);
+                size_t offs = target - m->start;
+                drsym_error_t se =
+                    drsym_lookup_address(m->full_path, offs, &si, DRSYM_DEFAULT_FLAGS);
+                if (se == DRSYM_SUCCESS || se == DRSYM_ERROR_LINE_NOT_AVAILABLE) {
+                    known = true;
+                    entry = si.start_offs == offs;
+                }
+            }
+            dr_free_module_data(m);
+            if (known)
+                return entry;
+        }
+    }
+    return cp_image(target) != branch_image;
+}
+
+/* cp_is_entry for a BR target, remembered per thread. */
+static bool
+cp_jump_is_entry(cp_thread_t *t, app_pc target, app_pc image)
+{
+    if ((t->num_jumps + 1) * 2 > t->cap_jumps) {
+        cp_jump_t *old = t->jumps;
+        uint old_cap = t->cap_jumps;
+        t->cap_jumps = old_cap == 0 ? 256 : 2 * old_cap;
+        t->jumps = cp_resize(NULL, 0, t->cap_jumps * sizeof(cp_jump_t));
+        for (uint i = 0; i < old_cap; i++) {
+            if (!old[i].used)
+                continue;
+            uint h = cp_hash((ptr_uint_t)old[i].target, (ptr_uint_t)old[i].image) &
+                (t->cap_jumps - 1);
+            while (t->jumps[h].used)
+                h = (h + 1) & (t->cap_jumps - 1);
+            t->jumps[h] = old[i];
+        }
+        if (old != NULL)
+            dr_raw_mem_free(old, cp_pages(old_cap * sizeof(cp_jump_t)));
+    }
+    uint h = cp_hash((ptr_uint_t)target, (ptr_uint_t)image) & (t->cap_jumps - 1);
+    for (; t->jumps[h].used; h = (h + 1) & (t->cap_jumps - 1)) {
+        if (t->jumps[h].target == target && t->jumps[h].image == image)
+            return t->jumps[h].entry;
+    }
+    cp_jump_t *j = &t->jumps[h];
+    j->used = true;
+    j->target = target;
+    j->image = image;
+    j->entry = cp_is_entry(target, image);
+    t->num_jumps++;
+    return j->entry;
+}
+
+/* The start of the drsyms symbol holding pc, in a module DR reports; else NULL. */
+static app_pc
+cp_function_entry(app_pc pc)
+{
+    app_pc entry = NULL;
+    if (cache_image(pc) != NULL)
+        return NULL;
+    module_data_t *m = dr_lookup_module(pc);
+    if (m == NULL)
+        return NULL;
+    if (m->full_path != NULL) {
+        char name[16];
+        drsym_info_t si;
+        memset(&si, 0, sizeof(si));
+        si.struct_size = sizeof(si);
+        si.name = name;
+        si.name_size = sizeof(name);
+        drsym_error_t se =
+            drsym_lookup_address(m->full_path, pc - m->start, &si, DRSYM_DEFAULT_FLAGS);
+        if (se == DRSYM_SUCCESS || se == DRSYM_ERROR_LINE_NOT_AVAILABLE)
+            entry = m->start + si.start_offs;
+    }
+    dr_free_module_data(m);
+    return entry;
+}
+
+/* First event of a thread that DR started inside its start function (cp_thread_init):
+ * until now no call or return ran, so the code so far belongs to the function holding
+ * this branch. Open its frame from the thread's first instruction. */
+static void
+cp_begin(cp_thread_t *t, app_pc branch)
+{
+    if (!t->start_pending)
+        return;
+    t->start_pending = false;
+    app_pc entry = cp_function_entry(branch);
+    if (entry == NULL)
+        return; /* no symbols (dyld shared cache): the thread root keeps the counts */
+    uint node = cp_child(t, 0, entry);
+    t->nodes[node].calls++;
+    t->stack[0].retaddr = t->start_retaddr;
+    t->stack[0].node = node;
+    t->depth = 1;
+    cp_event_at(t, 0, node, 0);
+}
+
+/* Clean call before BL/BLR: push (callee, return address). */
+static void
+cp_on_call(app_pc target, app_pc retaddr)
+{
+    cp_thread_t *t = cp_self();
+    cp_begin(t, retaddr - 4);
+    cp_flush(t);
+    uint node = cp_child(t, cp_top(t), cp_strip(target));
+    t->nodes[node].calls++;
+    if (t->depth == t->cap_stack) {
+        t->stack = cp_resize(t->stack, t->cap_stack * sizeof(cp_frame_t),
+                             2 * t->cap_stack * sizeof(cp_frame_t));
+        t->cap_stack *= 2;
+    }
+    t->stack[t->depth].retaddr = retaddr;
+    t->stack[t->depth].node = node;
+    t->depth++;
+    cp_event(t, 0, node);
+}
+
+/* Clean call before RET: pop back to the frame that returns to target. */
+static void
+cp_on_return(app_pc target, app_pc branch)
+{
+    cp_thread_t *t = cp_self();
+    cp_begin(t, branch);
+    cp_flush(t);
+    target = cp_strip(target);
+    uint match = t->depth;
+    while (match > 0 && t->stack[match - 1].retaddr != target)
+        match--;
+    if (match == 0) {
+        t->unmatched_returns++;
+        return;
+    }
+    while (t->depth >= match) {
+        t->depth--;
+        cp_event(t, 1, t->stack[t->depth].node);
+    }
+}
+
+/* A tail call: the callee replaces the top frame and keeps its return address. */
+static void
+cp_replace(cp_thread_t *t, app_pc target)
+{
+    if (t->depth == 0)
+        return; /* nothing to replace: the thread root keeps the counts */
+    cp_frame_t *top = &t->stack[t->depth - 1];
+    cp_event(t, 1, top->node);
+    uint node = cp_child(t, t->nodes[top->node].parent, target);
+    t->nodes[node].calls++;
+    top->node = node;
+    t->tail_calls++;
+    cp_event(t, 0, node);
+}
+
+/* Clean call before a direct B whose target starts a function. */
+static void
+cp_on_tail(app_pc target, app_pc branch)
+{
+    cp_thread_t *t = cp_self();
+    cp_begin(t, branch);
+    cp_flush(t);
+    cp_replace(t, target);
+}
+
+/* Clean call before an indirect BR: a tail call when the target starts a function. */
+static void
+cp_on_jump(app_pc target, app_pc image, app_pc branch)
+{
+    cp_thread_t *t = cp_self();
+    cp_begin(t, branch);
+    t->jumps_checked++;
+    target = cp_strip(target);
+    if (!cp_jump_is_entry(t, target, image))
+        return;
+    cp_flush(t);
+    cp_replace(t, target);
+}
+
+/* Add amount to the 64-bit field at base+offset: ldr, add (12-bit immediates), str. */
+static void
+cp_insert_add(void *dc, instrlist_t *bb, instr_t *where, reg_id_t base, reg_id_t value,
+              int offset, uint64 amount)
+{
+    if (amount == 0)
+        return;
+    if (amount >= (1u << 24)) {
+        dr_fprintf(STDERR, "dbtprof: block total %llu does not fit two add immediates\n",
+                   (unsigned long long)amount);
+        dr_abort();
+    }
+    opnd_t field = OPND_CREATE_MEMPTR(base, offset);
+    instrlist_meta_preinsert(bb, where,
+                             XINST_CREATE_load(dc, opnd_create_reg(value), field));
+    if ((amount & 0xfff) != 0)
+        instrlist_meta_preinsert(bb, where,
+                                 XINST_CREATE_add(dc, opnd_create_reg(value),
+                                                  OPND_CREATE_INT((int)(amount & 0xfff))));
+    if ((amount >> 12) != 0)
+        instrlist_meta_preinsert(
+            bb, where,
+            INSTR_CREATE_add_shift(dc, opnd_create_reg(value), opnd_create_reg(value),
+                                   OPND_CREATE_INT((int)(amount >> 12)), OPND_CREATE_LSL(),
+                                   OPND_CREATE_INT(12)));
+    instrlist_meta_preinsert(bb, where,
+                             XINST_CREATE_store(dc, field, opnd_create_reg(value)));
+}
+
+/* A clean call to callee(target, extra[, extra2]) (nargs 2 or 3), where target is the
+ * application value of the branch target register. */
+static void
+cp_insert_target_call(void *dc, instrlist_t *bb, instr_t *inst, void *callee,
+                      uint nargs, opnd_t extra, opnd_t extra2)
+{
+    opnd_t target = instr_get_target(inst);
+    if (!opnd_is_reg(target) || reg_get_size(opnd_get_reg(target)) != OPSZ_PTR) {
+        dr_fprintf(STDERR, "dbtprof: unexpected branch target operand at %p\n",
+                   instr_get_app_pc(inst));
+        dr_abort();
+    }
+    reg_id_t swap = DR_REG_NULL;
+    drreg_status_t res = drreg_restore_app_values(dc, bb, inst, target, &swap);
+    if (res != DRREG_SUCCESS && res != DRREG_ERROR_NO_APP_VALUE)
+        dr_abort();
+    if (swap != DR_REG_NULL)
+        opnd_replace_reg(&target, dr_get_stolen_reg(), swap);
+    if (nargs == 2)
+        dr_insert_clean_call_ex(dc, bb, inst, callee, 0, 2, target, extra);
+    else
+        dr_insert_clean_call_ex(dc, bb, inst, callee, 0, 3, target, extra, extra2);
+    if (swap != DR_REG_NULL && drreg_unreserve_register(dc, bb, inst, swap) != DRREG_SUCCESS)
+        dr_abort();
+}
+
+/* At the block's last instruction: the call-path event for its branch, if any. */
+static void
+cp_insert_branch(void *dc, instrlist_t *bb, instr_t *inst, bool translating)
+{
+    /* Site counts for the summary line; a translation re-creates a block already counted. */
+    int site = translating ? 0 : 1;
+    app_pc pc = instr_get_app_pc(inst);
+    if (pc == NULL)
+        return;
+    if (instr_is_call(inst)) {
+        opnd_t retaddr = OPND_CREATE_INTPTR(pc + 4);
+        dr_atomic_add32_return_sum(&cp_sites[0], site);
+        if (instr_is_call_direct(inst) && opnd_is_pc(instr_get_target(inst)))
+            dr_insert_clean_call_ex(dc, bb, inst, (void *)cp_on_call, 0, 2,
+                                    OPND_CREATE_INTPTR(opnd_get_pc(instr_get_target(inst))),
+                                    retaddr);
+        else
+            cp_insert_target_call(dc, bb, inst, (void *)cp_on_call, 2, retaddr,
+                                  opnd_create_null());
+    } else if (instr_is_return(inst)) {
+        dr_atomic_add32_return_sum(&cp_sites[1], site);
+        cp_insert_target_call(dc, bb, inst, (void *)cp_on_return, 2,
+                              OPND_CREATE_INTPTR(pc), opnd_create_null());
+    } else if (instr_is_ubr(inst) && opnd_is_pc(instr_get_target(inst))) {
+        app_pc target = opnd_get_pc(instr_get_target(inst));
+        if (cp_is_entry(target, cp_image(pc))) {
+            dr_atomic_add32_return_sum(&cp_sites[2], site);
+            dr_insert_clean_call_ex(dc, bb, inst, (void *)cp_on_tail, 0, 2,
+                                    OPND_CREATE_INTPTR(target), OPND_CREATE_INTPTR(pc));
+        }
+    } else if (instr_is_mbr(inst)) {
+        dr_atomic_add32_return_sum(&cp_sites[3], site);
+        cp_insert_target_call(dc, bb, inst, (void *)cp_on_jump, 3,
+                              OPND_CREATE_INTPTR(cp_image(pc)), OPND_CREATE_INTPTR(pc));
+    }
+}
+
+static void
+cp_thread_init(void *drcontext)
+{
+    cp_thread_t *t = dr_global_alloc(sizeof(*t));
+    memset(t, 0, sizeof(*t));
+    t->id = dr_get_thread_id(drcontext);
+    t->cap_nodes = 1024;
+    t->nodes = cp_resize(NULL, 0, t->cap_nodes * sizeof(cp_node_t));
+    t->num_nodes = 1; /* node 0 is the thread root */
+    t->nodes[0].parent = CP_ROOT_PARENT;
+    cp_rehash(t, 2048);
+    t->cap_stack = 256;
+    t->stack = cp_resize(NULL, 0, t->cap_stack * sizeof(cp_frame_t));
+    /* DynamoRIO starts a thread made by bsdthread_create at the user thread function
+     * (os.c, SYS_bsdthread_create: "we settle for intercepting bsd threads at the user
+     * thread func"), after _pthread_start's native call into it, so no call event opens
+     * that function's frame. The initial LR here is its return address; cp_begin opens
+     * the frame at the thread's first event. The initial thread has no initial context
+     * (instrument.c: "no support for init or initial thread init") and starts at its
+     * root. */
+    dr_mcontext_t mc;
+    memset(&mc, 0, sizeof(mc));
+    mc.size = sizeof(mc);
+    mc.flags = DR_MC_CONTROL | DR_MC_INTEGER;
+    if (dr_get_mcontext(drcontext, &mc)) {
+        t->start_pending = true;
+        t->start_retaddr = cp_strip((app_pc)mc.lr);
+    }
+    drmgr_set_tls_field(drcontext, cp_tls, t);
+    dr_mutex_lock(lock);
+    t->index = cp_thread_count++;
+    *cp_threads_tail = t;
+    cp_threads_tail = &t->next;
+    dr_mutex_unlock(lock);
+}
+
+/* JSON output, buffered: the event lists can hold millions of numbers. */
+static file_t cp_file = INVALID_FILE;
+static char cp_buf[1 << 16];
+static size_t cp_len;
+
+static void
+cp_put(const char *s, size_t n)
+{
+    if (cp_len + n > sizeof(cp_buf)) {
+        dr_write_file(cp_file, cp_buf, cp_len);
+        cp_len = 0;
+    }
+    if (n > sizeof(cp_buf)) {
+        dr_write_file(cp_file, s, n);
+        return;
+    }
+    memcpy(cp_buf + cp_len, s, n);
+    cp_len += n;
+}
+
+static void
+cp_str(const char *s)
+{
+    cp_put(s, strlen(s));
+}
+
+static void
+cp_int(int64 value)
+{
+    char digits[24];
+    int pos = sizeof(digits);
+    bool negative = value < 0;
+    uint64 v = negative ? (uint64)(-(value + 1)) + 1 : (uint64)value;
+    do {
+        digits[--pos] = (char)('0' + v % 10);
+        v /= 10;
+    } while (v != 0);
+    if (negative)
+        digits[--pos] = '-';
+    cp_put(digits + pos, sizeof(digits) - pos);
+}
+
+static void
+cp_json_string(const char *value)
+{
+    cp_put("\"", 1);
+    for (const unsigned char *c = (const unsigned char *)value; *c; c++) {
+        char esc[8];
+        if (*c == '"' || *c == '\\') {
+            esc[0] = '\\';
+            esc[1] = (char)*c;
+            cp_put(esc, 2);
+        } else if (*c < 0x20) {
+            dr_snprintf(esc, sizeof(esc), "\\u%04x", *c);
+            cp_put(esc, 6);
+        } else
+            cp_put((const char *)c, 1);
+    }
+    cp_put("\"", 1);
+}
+
+/* name and module for a frame: drsyms in modules DR reports, else the image path. */
+static void
+cp_frame_label(app_pc pc, char *name, size_t name_size, char *module, size_t module_size)
+{
+    dr_snprintf(name, name_size, "%p", pc);
+    name[name_size - 1] = 0;
+    dr_snprintf(module, module_size, "?");
+    const cache_text_t *image = cache_image(pc);
+    if (image != NULL) {
+        char path[1024];
+        if (image->path_offset < cache_first_mapping_size) {
+            size_t limit = cache_first_mapping_size - image->path_offset;
+            if (limit > sizeof(path))
+                limit = sizeof(path);
+            if (dr_safe_read(cache_base + image->path_offset, limit, path, NULL) &&
+                memchr(path, 0, limit) != NULL) {
+                const char *base = strrchr(path, '/');
+                dr_snprintf(module, module_size, "%s", base == NULL ? path : base + 1);
+            }
+        }
+        module[module_size - 1] = 0;
+        return;
+    }
+    module_data_t *m = dr_lookup_module(pc);
+    if (m == NULL)
+        return;
+    if (m->full_path != NULL) {
+        const char *base = strrchr(m->full_path, '/');
+        dr_snprintf(module, module_size, "%s", base == NULL ? m->full_path : base + 1);
+        module[module_size - 1] = 0;
+        drsym_info_t si;
+        memset(&si, 0, sizeof(si));
+        si.struct_size = sizeof(si);
+        si.name = name;
+        si.name_size = name_size;
+        drsym_error_t se = drsym_lookup_address(m->full_path, pc - m->start, &si,
+                                                DRSYM_DEFAULT_FLAGS);
+        if (se != DRSYM_SUCCESS && se != DRSYM_ERROR_LINE_NOT_AVAILABLE)
+            dr_snprintf(name, name_size, "%p", pc);
+        name[name_size - 1] = 0;
+    }
+    dr_free_module_data(m);
+}
+
+static void
+cp_dump(void)
+{
+    /* Settle every thread: a thread still running at exit has its last totals pending. */
+    uint64 total_nodes = 0, events = 0, unmatched = 0, jumps = 0, tails = 0;
+    for (cp_thread_t *t = cp_threads; t != NULL; t = t->next) {
+        cp_flush(t);
+        total_nodes += t->num_nodes;
+        events += t->events_total;
+        unmatched += t->unmatched_returns;
+        jumps += t->jumps_checked;
+        tails += t->tail_calls;
+    }
+    /* Intern call targets as frames. */
+    uint cap = 16;
+    while (cap < 2 * total_nodes)
+        cap *= 2;
+    app_pc *keys = cp_resize(NULL, 0, cap * sizeof(app_pc));
+    uint *ids = cp_resize(NULL, 0, cap * sizeof(uint));
+    app_pc *frames = cp_resize(NULL, 0, (total_nodes + 1) * sizeof(app_pc));
+    uint num_frames = 0;
+    for (cp_thread_t *t = cp_threads; t != NULL; t = t->next) {
+        for (uint i = 1; i < t->num_nodes; i++) {
+            app_pc pc = t->nodes[i].target;
+            uint h = cp_hash((ptr_uint_t)pc, 0) & (cap - 1);
+            while (keys[h] != NULL && keys[h] != pc)
+                h = (h + 1) & (cap - 1);
+            if (keys[h] == NULL) {
+                keys[h] = pc;
+                ids[h] = num_frames;
+                frames[num_frames++] = pc;
+            }
+        }
+    }
+#define CP_FRAME_OF(pc, out_id)                                    \
+    do {                                                           \
+        uint h_ = cp_hash((ptr_uint_t)(pc), 0) & (cap - 1);        \
+        while (keys[h_] != (pc))                                   \
+            h_ = (h_ + 1) & (cap - 1);                             \
+        out_id = ids[h_];                                          \
+    } while (0)
+
+    cp_str("{\"schema\":\"dbtp.callpaths/1\",\"tool\":\"dynamorio\",\"event_limit\":");
+    cp_int((int64)call_events_limit);
+    cp_str(",\"frames\":[");
+    for (uint f = 0; f < num_frames; f++) {
+        char name[1024], module[512];
+        cp_frame_label(frames[f], name, sizeof(name), module, sizeof(module));
+        cp_str(f == 0 ? "{\"name\":" : ",{\"name\":");
+        cp_json_string(name);
+        cp_str(",\"module\":");
+        cp_json_string(module);
+        cp_str("}");
+    }
+    /* Call target of each frame: the backend names frames from the block at this
+     * address, exactly as it names the per-function counts. */
+    cp_str("],\"frame_pcs\":[");
+    for (uint f = 0; f < num_frames; f++) {
+        if (f > 0)
+            cp_put(",", 1);
+        cp_int((int64)(ptr_uint_t)frames[f]);
+    }
+    cp_str("],\"nodes\":{");
+    static const char *const columns[] = { "parent",       "frame", "calls",
+                                           "instructions", "flops", "bytes_read",
+                                           "bytes_written" };
+    for (int c = 0; c < 7; c++) {
+        cp_str(c == 0 ? "\"" : "],\"");
+        cp_str(columns[c]);
+        cp_str("\":[");
+        uint base = 0;
+        bool first = true;
+        for (cp_thread_t *t = cp_threads; t != NULL; t = t->next) {
+            for (uint i = 0; i < t->num_nodes; i++) {
+                cp_node_t *n = &t->nodes[i];
+                int64 v = 0;
+                switch (c) {
+                case 0: v = i == 0 ? -1 : (int64)(base + n->parent); break;
+                case 1:
+                    if (i == 0)
+                        v = -1;
+                    else {
+                        uint id;
+                        CP_FRAME_OF(n->target, id);
+                        v = id;
+                    }
+                    break;
+                case 2: v = (int64)n->calls; break;
+                case 3: v = (int64)n->instructions; break;
+                case 4: v = (int64)n->flops; break;
+                case 5: v = (int64)n->bytes_read; break;
+                default: v = (int64)n->bytes_written; break;
+                }
+                if (!first)
+                    cp_put(",", 1);
+                first = false;
+                cp_int(v);
+            }
+            base += t->num_nodes;
+        }
+    }
+    cp_str("]},\"threads\":[");
+    uint base = 0;
+    for (cp_thread_t *t = cp_threads; t != NULL; t = t->next) {
+        char label[64];
+        if (t->index == 0)
+            dr_snprintf(label, sizeof(label), "main");
+        else
+            dr_snprintf(label, sizeof(label), "thread %u", t->index);
+        label[sizeof(label) - 1] = 0;
+        cp_str(t->index == 0 ? "{\"id\":" : ",{\"id\":");
+        cp_int((int64)t->id);
+        cp_str(",\"label\":");
+        cp_json_string(label);
+        cp_str(",\"root\":");
+        cp_int(base);
+        cp_str(",\"instructions\":");
+        cp_int((int64)t->icount);
+        cp_str(",\"events\":{\"kind\":[");
+        for (uint64 e = 0; e < t->num_events; e++) {
+            if (e > 0)
+                cp_put(",", 1);
+            cp_put(t->ev_kind[e] ? "1" : "0", 1);
+        }
+        cp_str("],\"node\":[");
+        for (uint64 e = 0; e < t->num_events; e++) {
+            if (e > 0)
+                cp_put(",", 1);
+            cp_int(base + t->ev_node[e]);
+        }
+        cp_str("],\"icount\":[");
+        for (uint64 e = 0; e < t->num_events; e++) {
+            if (e > 0)
+                cp_put(",", 1);
+            cp_int((int64)t->ev_icount[e]);
+        }
+        cp_str("]},\"events_total\":");
+        cp_int((int64)t->events_total);
+        cp_str(t->capped ? ",\"capped\":true" : ",\"capped\":false");
+        cp_str(",\"unmatched_returns\":");
+        cp_int((int64)t->unmatched_returns);
+        cp_str("}");
+        base += t->num_nodes;
+    }
+    cp_str("]}\n");
+    dr_write_file(cp_file, cp_buf, cp_len);
+    cp_len = 0;
+    dr_close_file(cp_file);
+#undef CP_FRAME_OF
+    out("callpaths,threads=%u,nodes=%llu,frames=%u,events=%llu,unmatched_returns=%llu,"
+        "jumps_checked=%llu,tail_calls=%llu,sites_call=%d,sites_return=%d,sites_tail=%d,"
+        "sites_jump=%d\n",
+        cp_thread_count, (unsigned long long)total_nodes, num_frames,
+        (unsigned long long)events, (unsigned long long)unmatched,
+        (unsigned long long)jumps, (unsigned long long)tails, cp_sites[0], cp_sites[1],
+        cp_sites[2], cp_sites[3]);
+}
+
+static void
+insert_atomic_count(void *dc, instrlist_t *bb, instr_t *inst, bbrec_t *r)
+{
+    uint64 *count = &r->count;
     reg_id_t address, increment;
     if (drreg_reserve_register(dc, bb, inst, NULL, &address) != DRREG_SUCCESS ||
         drreg_reserve_register(dc, bb, inst, NULL, &increment) != DRREG_SUCCESS)
@@ -441,6 +1250,18 @@ insert_atomic_count(void *dc, instrlist_t *bb, instr_t *inst, uint64 *count)
     memcpy(instr_get_raw_bits(atomic), &word, sizeof(word));
     instr_set_raw_bits_valid(atomic, true);
     instrlist_meta_preinsert(bb, inst, atomic);
+    if (callpaths_path != NULL) {
+        /* The thread's running totals (cp_thread_t), with the same two registers. */
+        drmgr_insert_read_tls_field(dc, cp_tls, bb, inst, address);
+        cp_insert_add(dc, bb, inst, address, increment, offsetof(cp_thread_t, icount),
+                      r->ninstr);
+        cp_insert_add(dc, bb, inst, address, increment, offsetof(cp_thread_t, flops),
+                      (uint64)r->flops64 + r->flops32 + r->flops16);
+        cp_insert_add(dc, bb, inst, address, increment, offsetof(cp_thread_t, bytes_read),
+                      r->ld_bytes);
+        cp_insert_add(dc, bb, inst, address, increment,
+                      offsetof(cp_thread_t, bytes_written), r->st_bytes);
+    }
     if (drreg_unreserve_register(dc, bb, inst, increment) != DRREG_SUCCESS ||
         drreg_unreserve_register(dc, bb, inst, address) != DRREG_SUCCESS)
         dr_abort();
@@ -531,12 +1352,17 @@ event_insert(void *drcontext, void *tag, instrlist_t *bb, instr_t *inst, bool fo
              bool translating, void *user_data)
 {
     bbrec_t *r = (bbrec_t *)user_data;
-    if (r == NULL || opt_nocount || !drmgr_is_first_instr(drcontext, inst))
+    if (r == NULL || opt_nocount)
         return DR_EMIT_DEFAULT;
     /* Always atomic. drx_insert_counter_update is a plain load/add/store on AArch64
      * (DRX_COUNTER_LOCK is not implemented there), which lost 87% of the increments of a
      * block shared by 8 threads (logs/2026-11-29-d1-mt-before.log). */
-    insert_atomic_count(drcontext, bb, inst, &r->count);
+    if (drmgr_is_first_instr(drcontext, inst))
+        insert_atomic_count(drcontext, bb, inst, r);
+    /* After the counts, so that a block ending in a call or return is counted before
+     * its event (a one-instruction block gets both before the same instruction). */
+    if (callpaths_path != NULL && drmgr_is_last_instr(drcontext, inst))
+        cp_insert_branch(drcontext, bb, inst, translating);
     return DR_EMIT_DEFAULT;
 }
 
@@ -711,6 +1537,8 @@ event_module_load(void *drcontext, const module_data_t *info, bool loaded)
 static void
 event_thread_init(void *drcontext)
 {
+    if (callpaths_path != NULL)
+        cp_thread_init(drcontext);
     dr_mutex_lock(lock);
     if (count_path != NULL) {
         count_thread_t *thread = dr_global_alloc(sizeof(*thread));
@@ -728,6 +1556,12 @@ event_thread_init(void *drcontext)
 static void
 event_thread_exit(void *drcontext)
 {
+    if (callpaths_path != NULL) {
+        /* Keep the thread's call tree for the exit dump; move its last totals now. */
+        cp_thread_t *t = (cp_thread_t *)drmgr_get_tls_field(drcontext, cp_tls);
+        if (t != NULL)
+            cp_flush(t);
+    }
     dr_mutex_lock(lock);
     threads_live--;
     dr_mutex_unlock(lock);
@@ -996,6 +1830,8 @@ event_exit(void)
     metal_capture_finish();
     if (count_path != NULL)
         dump_count();
+    if (callpaths_path != NULL)
+        cp_dump(); /* before dump(), which closes outf */
     dump(false);
     drwrap_exit();
     drsym_exit();
@@ -1048,6 +1884,17 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
             metal_prefix = argv[++i];
         else if (strcmp(argv[i], "-nocount") == 0)
             opt_nocount = true;
+        else if (strcmp(argv[i], "-callpaths") == 0 && i + 1 < argc)
+            callpaths_path = argv[++i];
+        else if (strcmp(argv[i], "-call_events") == 0 && i + 1 < argc) {
+            char *end = NULL;
+            call_events_limit = strtoull(argv[++i], &end, 10);
+            if (end == NULL || *end != 0 || call_events_limit == 0 ||
+                call_events_limit > 0xffffffffu) {
+                dr_fprintf(STDERR, "dbtprof: -call_events needs a count from 1 to 2^32-1\n");
+                dr_abort();
+            }
+        }
     }
     if (out_path[0] == 0)
         snprintf(out_path, sizeof(out_path), "dbtprof.%d.csv", (int)dr_get_process_id());
@@ -1089,6 +1936,25 @@ dr_client_main(client_id_t id, int argc, const char *argv[])
         client_path = dr_get_client_path(id);
         init_cache_index();
         signal_registered = drmgr_register_signal_event(event_count_signal);
+    }
+    if (callpaths_path != NULL) {
+        /* Calls and returns are seen at the branch that ends each block: a block must
+         * not run on into a callee (elision) or be merged into a trace. */
+        uint64 elide_jmp, elide_call, traces;
+        if (opt_nocount || opt_sme_native || metal_prefix != NULL ||
+            !dr_get_integer_option("max_elide_jmp", &elide_jmp) || elide_jmp != 0 ||
+            !dr_get_integer_option("max_elide_call", &elide_call) || elide_call != 0 ||
+            !dr_get_integer_option("enable_traces", &traces) || traces != 0) {
+            dr_fprintf(STDERR, "dbtprof: -callpaths requires CPU profiling with block "
+                               "counters, no traces and no elision\n");
+            dr_abort();
+        }
+        cp_file = dr_open_file(callpaths_path, DR_FILE_WRITE_OVERWRITE);
+        cp_tls = drmgr_register_tls_field();
+        if (cp_file == INVALID_FILE || cp_tls < 0)
+            dr_abort();
+        if (cache_text_count == 0)
+            init_cache_index();
     }
     drmgr_register_exit_event(event_exit);
     if (metal_prefix == NULL || !opt_nocount || opt_sme_native)

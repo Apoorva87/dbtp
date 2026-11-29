@@ -178,6 +178,8 @@ def main():
             trace, manifest = inputs(path)
         if args.action == "check":
             check(trace, manifest)
+            from .callpaths import check_run as check_callpaths
+            check_callpaths(path, trace, manifest)
         elif args.action == "compare":
             from .compare import compare
             workload = trace["run"]["workload"]

@@ -12,6 +12,10 @@
  *             its executions. Per-block static stats x execution count = dynamic
  *             counts: blocks, calls, instruction mix, FLOPs, bytes.
  *             FPROF_JSON=<file> also writes the full report as JSON.
+ *             FPROF_CALLPATHS=<file> also keeps a call stack per thread and
+ *             writes the call tree and the ordered calls and returns as
+ *             dbtp.callpaths/1 JSON (FPROF_CALL_EVENTS=<n> events per
+ *             thread at most, default 2,000,000).
  *   intercept Interceptor-only call counting of FPROF_FUNCS (comma list).
  *   metal     Interceptor hooks on Metal ObjC methods (compute dispatches,
  *             pipeline creation) with CPU backtraces, as a text log.
@@ -46,6 +50,9 @@ typedef unsigned long NSUInteger;
 #include <Block.h>
 #include <CommonCrypto/CommonDigest.h>
 #include <mach-o/dyld.h>
+#include <mach-o/dyld_images.h>
+#include <mach-o/loader.h>
+#include <mach-o/nlist.h>
 #include <crt_externs.h>
 
 extern char * __cxa_demangle (const char * mangled, char * buf, size_t * n,
@@ -72,7 +79,17 @@ typedef struct {
   guint16 * mn;              /* interned mnemonic ids */
   GumAddress bl_target;      /* static BL target, 0 if none */
   GumAddress b_target;       /* static unconditional B target, 0 if none */
+  guint8 term;               /* last instruction: TERM_* (call paths) */
+  volatile gint tail;        /* B to another function's start: 0 unknown, 1 yes, 2 no */
+  guint8 tail_report;        /* the report's own decision (dump time): 1 yes, 2 no */
+  GumAddress term_addr;      /* address of the last instruction */
 } Block;
+
+/* Call paths (FPROF_CALLPATHS): what the block's last instruction does */
+enum { TERM_NONE = 0, TERM_CALL, TERM_RET, TERM_B };
+static gboolean g_cp_on = FALSE;
+static void cp_on_block (Block * b);
+static void cp_on_blr (GumAddress target);
 
 static GMutex g_lock;
 static GPtrArray * g_blocks;
@@ -812,6 +829,8 @@ on_block (GumCpuContext * ctx, gpointer user_data)
   __atomic_fetch_add (&b->exec, 1, __ATOMIC_RELAXED);
   if (g_pyo != NULL)
     py_attribute (b);
+  if (g_cp_on)
+    cp_on_block (b);
 }
 
 static void
@@ -824,6 +843,8 @@ on_blr (GumCpuContext * ctx, gpointer user_data)
   guint64 c = GPOINTER_TO_SIZE (g_hash_table_lookup (g_blr, key));
   g_hash_table_insert (g_blr, key, GSIZE_TO_POINTER (c + 1));
   g_mutex_unlock (&g_lock);
+  if (g_cp_on)
+    cp_on_blr (target);
 }
 
 static void
@@ -849,14 +870,20 @@ transform (GumStalkerIterator * it, GumStalkerOutput * out, gpointer ud)
     if (tmp.n_insn < 1024)
       classify (insn, &tmp);
     const char * m = insn->mnemonic;
+    /* Stalker ends a block at every branch, so the last instruction seen
+     * here decides the block's TERM_* (read by the call-path tracker) */
+    tmp.term = TERM_NONE;
+    tmp.term_addr = insn->address;
     if (strcmp (m, "bl") == 0)
     {
       tmp.bl_target = (GumAddress) insn->detail->arm64.operands[0].imm;
+      tmp.term = TERM_CALL;
     }
     else if (strcmp (m, "b") == 0 && insn->detail->arm64.op_count == 1 &&
         insn->detail->arm64.operands[0].type == ARM64_OP_IMM)
     {
       tmp.b_target = (GumAddress) insn->detail->arm64.operands[0].imm;
+      tmp.term = TERM_B;
     }
     else if (strcmp (m, "blr") == 0 || strcmp (m, "blraaz") == 0 ||
         strcmp (m, "blrabz") == 0 || strcmp (m, "blraa") == 0 ||
@@ -866,6 +893,12 @@ transform (GumStalkerIterator * it, GumStalkerOutput * out, gpointer ud)
       if (reg_from_op (insn, 0, &r) && r.kind == 'x')
         gum_stalker_iterator_put_callout (it, on_blr,
             GINT_TO_POINTER (r.num), NULL);
+      tmp.term = TERM_CALL;
+    }
+    else if (strcmp (m, "ret") == 0 || strcmp (m, "retaa") == 0 ||
+        strcmp (m, "retab") == 0)
+    {
+      tmp.term = TERM_RET;
     }
     gum_stalker_iterator_keep (it);
   }
@@ -1126,6 +1159,918 @@ resolve_stub (GumAddress t)
 
 static void json_write_str (FILE * f, const char * s);
 
+/* ------------------------------------------------------------------ */
+/* Call paths: FPROF_CALLPATHS=<file>, schema dbtp.callpaths/1          */
+/* ------------------------------------------------------------------ */
+/* One call stack per OS thread, updated in on_block from the previous
+ * block's last instruction (Stalker ends every block at a branch):
+ *   BL, BLR  push (callee, return address = the call + 4). The callee is
+ *            the block that runs next. If that block is the return address
+ *            itself, the callee ran outside Stalker (an excluded range): it
+ *            is pushed and popped at once.
+ *   RET      pop down to the frame whose return address is the block that
+ *            runs next. No match: unmatched_returns++, stack unchanged.
+ *   B imm    to the start of another function, the rule the report uses
+ *            for tail_calls: replace the top frame, keeping its return
+ *            address.
+ * Each block's instructions, FLOPs and bytes go to the node on top of the
+ * stack (exclusive counts). Frames are keyed by callee address while the
+ * program runs and are symbolized (through stubs) when the file is
+ * written; sibling paths whose frames name the same function are merged
+ * then. Each thread records at most FPROF_CALL_EVENTS (default 2,000,000)
+ * enter/exit events; the call tree itself is never capped. */
+typedef struct {
+  guint32 parent, fkey;    /* G_MAXUINT32 for a thread root */
+  guint64 calls, insns, flops, ld, st;
+} CpNode;
+
+typedef struct { guint32 node; GumAddress ra; } CpFrame;
+
+/* open addressing, nonzero 64-bit key -> 32-bit value */
+typedef struct { guint64 * k; guint32 * v; guint32 cap, n; } CpMap;
+
+typedef struct {
+  guint64 tid;
+  gboolean is_main, skip, done;
+  pthread_t self;
+  char name[64];            /* pthread name (first block, then thread end) */
+  CpNode * nodes;
+  guint32 n_nodes, cap_nodes;
+  CpMap children;           /* (parent << 32 | fkey) + 1 -> node */
+  CpMap fcache;             /* callee address -> frame key */
+  CpFrame * stack;
+  guint32 depth, cap_stack;
+  guint32 cur;              /* node on top of the stack (0 = root) */
+  guint8 * ev_kind;
+  guint32 * ev_node;
+  guint64 * ev_icount;
+  guint64 n_ev, cap_ev, ev_total;
+  guint64 icount, unmatched;
+  GumAddress unmatched_at[4];   /* first unmatched return targets (log) */
+  Block * prev;             /* block that ran last on this thread */
+  GumAddress blr_target;    /* register target of that block's BLR */
+  volatile gint busy;       /* inside cp_on_block */
+} CpThread;
+
+static const char * g_cp_path;
+static guint64 g_cp_limit = 2000000;
+static volatile gint g_cp_frozen = 0;
+static GMutex g_cp_lock;           /* g_cp_threads, g_cp_fkeys, g_cp_faddr */
+static GPtrArray * g_cp_threads;
+static CpMap g_cp_fkeys;           /* callee address -> frame key */
+static GArray * g_cp_faddr;        /* frame key -> callee address */
+static pthread_key_t g_cp_tls;
+static GumAddress g_main_addr;     /* main() */
+static GumAddress g_main_tramp;    /* orig_main: the Interceptor trampoline */
+
+static inline guint64
+cp_mix (guint64 x)
+{
+  x ^= x >> 33;
+  x *= 0xff51afd7ed558ccdULL;
+  x ^= x >> 33;
+  x *= 0xc4ceb9fe1a85ec53ULL;
+  x ^= x >> 33;
+  return x;
+}
+
+static gboolean
+cp_map_get (const CpMap * m, guint64 key, guint32 * val)
+{
+  if (m->cap == 0)
+    return FALSE;
+  guint32 mask = m->cap - 1;
+  for (guint32 i = cp_mix (key) & mask;; i = (i + 1) & mask)
+  {
+    if (m->k[i] == key)
+    {
+      *val = m->v[i];
+      return TRUE;
+    }
+    if (m->k[i] == 0)
+      return FALSE;
+  }
+}
+
+static void
+cp_map_put (CpMap * m, guint64 key, guint32 val)
+{
+  if ((m->n + 1) * 2 > m->cap)
+  {
+    guint64 * ok = m->k;
+    guint32 * ov = m->v;
+    guint32 ocap = m->cap;
+    m->cap = ocap != 0 ? ocap * 2 : 64;
+    m->k = g_new0 (guint64, m->cap);
+    m->v = g_new (guint32, m->cap);
+    m->n = 0;
+    for (guint32 i = 0; i < ocap; i++)
+      if (ok[i] != 0)
+        cp_map_put (m, ok[i], ov[i]);
+    g_free (ok);
+    g_free (ov);
+  }
+  guint32 mask = m->cap - 1;
+  guint32 i = cp_mix (key) & mask;
+  while (m->k[i] != 0 && m->k[i] != key)
+    i = (i + 1) & mask;
+  if (m->k[i] == 0)
+    m->n++;
+  m->k[i] = key;
+  m->v[i] = val;
+}
+
+static void
+cp_map_free (CpMap * m)
+{
+  g_free (m->k);
+  g_free (m->v);
+  memset (m, 0, sizeof (*m));
+}
+
+static guint32
+cp_node_new (CpThread * t, guint32 parent, guint32 fkey)
+{
+  if (t->n_nodes == t->cap_nodes)
+  {
+    t->cap_nodes = t->cap_nodes != 0 ? t->cap_nodes * 2 : 256;
+    t->nodes = g_renew (CpNode, t->nodes, t->cap_nodes);
+  }
+  guint32 i = t->n_nodes++;
+  memset (&t->nodes[i], 0, sizeof (CpNode));
+  t->nodes[i].parent = parent;
+  t->nodes[i].fkey = fkey;
+  return i;
+}
+
+/* The calling thread's state, created at its first block. Allocation goes
+ * through GLib, which gum_init_embedded points at Gum's own heap, so a
+ * callout inside libmalloc does not re-enter malloc. */
+static CpThread *
+cp_thread (void)
+{
+  CpThread * t = pthread_getspecific (g_cp_tls);
+  if (G_LIKELY (t != NULL))
+    return t;
+  t = g_new0 (CpThread, 1);
+  pthread_threadid_np (NULL, &t->tid);
+  t->is_main = pthread_main_np () != 0;
+  t->self = pthread_self ();
+  /* the first block of a thread is fprof's own code right after
+   * gum_stalker_follow_me, where the thread holds no lock */
+  pthread_getname_np (t->self, t->name, sizeof (t->name));
+  cp_node_new (t, G_MAXUINT32, G_MAXUINT32);   /* root */
+  g_mutex_lock (&g_cp_lock);
+  gboolean frozen = g_cp_frozen;
+  if (!frozen)
+    g_ptr_array_add (g_cp_threads, t);
+  g_mutex_unlock (&g_cp_lock);
+  if (frozen)
+  {
+    g_free (t->nodes);
+    g_free (t);
+    return NULL;
+  }
+  pthread_setspecific (g_cp_tls, t);
+  return t;
+}
+
+static guint32
+cp_fkey (CpThread * t, GumAddress a)
+{
+  guint32 k;
+  if (cp_map_get (&t->fcache, a, &k))
+    return k;
+  g_mutex_lock (&g_cp_lock);
+  if (!cp_map_get (&g_cp_fkeys, a, &k))
+  {
+    k = g_cp_faddr->len;
+    g_array_append_val (g_cp_faddr, a);
+    cp_map_put (&g_cp_fkeys, a, k);
+  }
+  g_mutex_unlock (&g_cp_lock);
+  cp_map_put (&t->fcache, a, k);
+  return k;
+}
+
+static void
+cp_event (CpThread * t, guint8 kind, guint32 node)
+{
+  t->ev_total++;
+  if (t->n_ev >= g_cp_limit)
+    return;
+  if (t->n_ev == t->cap_ev)
+  {
+    guint64 cap = t->cap_ev != 0 ? t->cap_ev * 2 : 4096;
+    t->cap_ev = MIN (cap, g_cp_limit);
+    t->ev_kind = g_renew (guint8, t->ev_kind, t->cap_ev);
+    t->ev_node = g_renew (guint32, t->ev_node, t->cap_ev);
+    t->ev_icount = g_renew (guint64, t->ev_icount, t->cap_ev);
+  }
+  t->ev_kind[t->n_ev] = kind;
+  t->ev_node[t->n_ev] = node;
+  t->ev_icount[t->n_ev] = t->icount;
+  t->n_ev++;
+}
+
+static void
+cp_push (CpThread * t, GumAddress callee, GumAddress ra)
+{
+  guint32 fkey = cp_fkey (t, callee);
+  guint64 key = (((guint64) t->cur << 32) | fkey) + 1;
+  guint32 n;
+  if (!cp_map_get (&t->children, key, &n))
+  {
+    n = cp_node_new (t, t->cur, fkey);
+    cp_map_put (&t->children, key, n);
+  }
+  t->nodes[n].calls++;
+  if (t->depth == t->cap_stack)
+  {
+    t->cap_stack = t->cap_stack != 0 ? t->cap_stack * 2 : 256;
+    t->stack = g_renew (CpFrame, t->stack, t->cap_stack);
+  }
+  t->stack[t->depth].node = n;
+  t->stack[t->depth].ra = ra;
+  t->depth++;
+  t->cur = n;
+  cp_event (t, 0, n);
+}
+
+static void
+cp_pop (CpThread * t)
+{
+  t->depth--;
+  cp_event (t, 1, t->stack[t->depth].node);
+  t->cur = t->depth != 0 ? t->stack[t->depth - 1].node : 0;
+}
+
+static void
+cp_ret (CpThread * t, GumAddress target)
+{
+  guint32 i = t->depth;
+  while (i > 0 && t->stack[i - 1].ra != target)
+    i--;
+  if (i == 0)
+  {
+    if (t->unmatched < G_N_ELEMENTS (t->unmatched_at))
+      t->unmatched_at[t->unmatched] = target;
+    t->unmatched++;
+    return;
+  }
+  while (t->depth >= i)
+    cp_pop (t);
+}
+
+/* Symbols for the tail-call test, read inside a callout. A callout can run
+ * while its thread holds a libc lock (setlocale's locale lock, a malloc zone
+ * lock), so this path calls nothing that may take one: no dyld API, no Gum
+ * module API (gum_append_symbol_section formats with g_strdup_printf, which
+ * reaches libc sprintf -> localeconv_l), no libc printf or malloc. Images
+ * come from dyld_all_image_infos (read without a lock) and symbols from the
+ * image's in-memory nlist table, with Gum's rules as used by collect_sym:
+ * N_SECT entries in a section named *__text*, one leading '_' stripped,
+ * address = n_value + slide. symbolize() then prefers dladdr's symbol when
+ * it starts closer; dyld finds that symbol in the same nlist table (any
+ * section, stabs skipped), which the second table stands in for. GLib
+ * allocates from Gum's own heap. */
+typedef struct { GumAddress addr; const char * name; } RtSym;
+typedef struct {
+  GumAddress lo, hi;
+  RtSym * syms;   /* Gum's table: N_SECT symbols in *__text* sections */
+  guint n;
+  RtSym * all;    /* dladdr's view: every N_SECT symbol that is not a stab */
+  guint n_all;
+} RtImage;
+static GMutex g_rt_lock;              /* g_rt_images */
+static GPtrArray * g_rt_images;
+static const struct dyld_all_image_infos * g_rt_infos;
+
+static GumAddress
+rt_text_size (const struct mach_header_64 * h)
+{
+  if (h == NULL || h->magic != MH_MAGIC_64)
+    return 0;
+  const guint8 * p = (const guint8 *) (h + 1);
+  for (guint32 i = 0; i < h->ncmds; i++)
+  {
+    const struct load_command * lc = (const void *) p;
+    if (lc->cmd == LC_SEGMENT_64 &&
+        strncmp (((const struct segment_command_64 *) p)->segname, "__TEXT",
+            16) == 0)
+      return ((const struct segment_command_64 *) p)->vmsize;
+    p += lc->cmdsize;
+  }
+  return 0;
+}
+
+static void
+rt_sort (RtSym * a, guint n)   /* heapsort by address */
+{
+  for (guint start = n / 2; n > 1;)
+  {
+    guint root;
+    if (start > 0)
+    {
+      root = --start;
+    }
+    else
+    {
+      n--;
+      RtSym t = a[0]; a[0] = a[n]; a[n] = t;
+      root = 0;
+    }
+    for (guint child; (child = 2 * root + 1) < n; root = child)
+    {
+      if (child + 1 < n && a[child + 1].addr > a[child].addr)
+        child++;
+      if (a[root].addr >= a[child].addr)
+        break;
+      RtSym t = a[root]; a[root] = a[child]; a[child] = t;
+    }
+  }
+}
+
+static RtImage *
+rt_parse (const struct mach_header_64 * h)
+{
+  const guint8 * p = (const guint8 *) (h + 1);
+  const struct segment_command_64 * text = NULL, * linkedit = NULL;
+  const struct symtab_command * symtab = NULL;
+  guint8 is_text[256] = { 0 };
+  guint nsect = 0;
+  for (guint32 i = 0; i < h->ncmds; i++)
+  {
+    const struct load_command * lc = (const void *) p;
+    if (lc->cmd == LC_SEGMENT_64)
+    {
+      const struct segment_command_64 * sc = (const void *) p;
+      if (strncmp (sc->segname, "__TEXT", 16) == 0)
+        text = sc;
+      else if (strncmp (sc->segname, "__LINKEDIT", 16) == 0)
+        linkedit = sc;
+      const struct section_64 * sect = (const void *) (sc + 1);
+      for (guint32 k = 0; k < sc->nsects; k++)
+      {
+        nsect++;
+        char name[17];
+        memcpy (name, sect[k].sectname, 16);
+        name[16] = '\0';
+        if (nsect < 256 && strstr (name, "__text") != NULL)
+          is_text[nsect] = 1;
+      }
+    }
+    else if (lc->cmd == LC_SYMTAB)
+    {
+      symtab = (const void *) p;
+    }
+    p += lc->cmdsize;
+  }
+  if (text == NULL)
+    return NULL;
+  GumAddress slide = (GumAddress) h - text->vmaddr;
+  RtImage * im = g_new0 (RtImage, 1);
+  im->lo = (GumAddress) h;
+  im->hi = (GumAddress) h + text->vmsize;
+  if (symtab != NULL && linkedit != NULL)
+  {
+    const guint8 * le = GSIZE_TO_POINTER (linkedit->vmaddr + slide -
+        linkedit->fileoff);
+    const struct nlist_64 * nl = (const void *) (le + symtab->symoff);
+    const char * strs = (const char *) (le + symtab->stroff);
+    im->syms = g_new (RtSym, symtab->nsyms + 1);
+    im->all = g_new (RtSym, symtab->nsyms + 1);
+    for (guint32 k = 0; k < symtab->nsyms; k++)
+    {
+      if ((nl[k].n_type & N_TYPE) != N_SECT || nl[k].n_value == 0 ||
+          nl[k].n_un.n_strx >= symtab->strsize)
+        continue;
+      const char * nm = strs + nl[k].n_un.n_strx;
+      if (nm[0] == '_')
+        nm++;
+      if (nm[0] == '\0')
+        continue;
+      RtSym sym = { nl[k].n_value + slide, nm };
+      if ((nl[k].n_type & N_STAB) == 0)
+        im->all[im->n_all++] = sym;
+      if (nl[k].n_sect <= nsect && !is_text[nl[k].n_sect])
+        continue;   /* Gum: a known section that is not __text */
+      im->syms[im->n++] = sym;
+    }
+    rt_sort (im->syms, im->n);
+    rt_sort (im->all, im->n_all);
+  }
+  return im;
+}
+
+static RtImage *
+rt_image_for (GumAddress a)
+{
+  RtImage * found = NULL;
+  g_mutex_lock (&g_rt_lock);
+  for (guint i = 0; i < g_rt_images->len && found == NULL; i++)
+  {
+    RtImage * im = g_ptr_array_index (g_rt_images, i);
+    if (a >= im->lo && a < im->hi)
+      found = im;
+  }
+  g_mutex_unlock (&g_rt_lock);
+  if (found != NULL || g_rt_infos == NULL)
+    return found;
+  const struct mach_header_64 * h = NULL;
+  const struct dyld_image_info * arr = g_rt_infos->infoArray;
+  guint32 n = arr != NULL ? g_rt_infos->infoArrayCount : 0;
+  for (guint32 i = 0; i <= n && h == NULL; i++)
+  {
+    const struct mach_header_64 * c = i < n ?
+        (const void *) arr[i].imageLoadAddress :
+        (const void *) g_rt_infos->dyldImageLoadAddress;
+    GumAddress size = rt_text_size (c);
+    if (size != 0 && a >= (GumAddress) c && a < (GumAddress) c + size)
+      h = c;
+  }
+  if (h == NULL)
+    return NULL;
+  RtImage * im = rt_parse (h);
+  if (im == NULL)
+    return NULL;
+  g_mutex_lock (&g_rt_lock);
+  for (guint i = 0; i < g_rt_images->len && found == NULL; i++)
+  {
+    RtImage * o = g_ptr_array_index (g_rt_images, i);
+    if (a >= o->lo && a < o->hi)
+      found = o;
+  }
+  if (found == NULL)
+    g_ptr_array_add (g_rt_images, im);
+  g_mutex_unlock (&g_rt_lock);
+  if (found != NULL)
+  {
+    g_free (im->syms);
+    g_free (im->all);
+    g_free (im);
+    return found;
+  }
+  return im;
+}
+
+/* closest symbol at or before a in a sorted table (symbolize's search) */
+static void
+rt_lookup (const RtSym * syms, guint n, GumAddress a, GumAddress * start,
+    const char ** name)
+{
+  *start = 0;
+  *name = NULL;
+  if (n == 0)
+    return;
+  guint lo = 0, hi = n;
+  while (hi - lo > 1)
+  {
+    guint mid = (lo + hi) / 2;
+    if (syms[mid].addr <= a)
+      lo = mid;
+    else
+      hi = mid;
+  }
+  if (syms[lo].addr <= a)
+  {
+    *start = syms[lo].addr;
+    *name = syms[lo].name;
+  }
+}
+
+/* The function holding a, as symbolize() finds it: Gum's closest symbol,
+ * or dladdr's when that one starts closer to a */
+static void
+rt_func (GumAddress a, RtImage ** image, GumAddress * start, const char ** name)
+{
+  RtImage * m = rt_image_for (a);
+  *image = m;
+  *start = 0;
+  *name = NULL;
+  if (m == NULL)
+    return;
+  GumAddress dl_start;
+  const char * dl_name;
+  rt_lookup (m->syms, m->n, a, start, name);
+  rt_lookup (m->all, m->n_all, a, &dl_start, &dl_name);
+  if (dl_name != NULL && dl_start > *start && dl_start <= a)
+  {
+    *start = dl_start;
+    *name = dl_name;
+  }
+}
+
+/* Same function name once demangled: equal, or Itanium constructor or
+ * destructor variants (C1/C2/C3, CI1/CI2, D0/D1/D2) of one name */
+static gboolean
+rt_same_name (const char * a, const char * b)
+{
+  if (a == NULL || b == NULL)
+    return a == b;
+  if (strcmp (a, b) == 0)
+    return TRUE;
+  if (a[0] != '_' || a[1] != 'Z')
+    return FALSE;
+  size_t n = strlen (a);
+  if (strlen (b) != n)
+    return FALSE;
+  size_t diff = 0, at = 0;
+  for (size_t i = 0; i < n; i++)
+    if (a[i] != b[i])
+    {
+      diff++;
+      at = i;
+    }
+  if (diff != 1 || at < 2 || !g_ascii_isdigit (a[at]) || !g_ascii_isdigit (b[at]))
+    return FALSE;
+  char c = a[at - 1];
+  return c == 'C' || c == 'D' || (c == 'I' && a[at - 2] == 'C');
+}
+
+/* Same test as the report's tail_calls: the B target (through a stub) is
+ * the start of a function other than the one holding the branch. Decided
+ * once per block, on its first execution; dump_stalker_report records the
+ * report's own decision in tail_report, and cp_write counts disagreements. */
+static gboolean
+cp_is_tail (Block * p)
+{
+  gint s = __atomic_load_n (&p->tail, __ATOMIC_RELAXED);
+  if (s == 0)
+  {
+    GumAddress target = resolve_stub (p->b_target), tstart, fstart;
+    RtImage * timage, * fimage;
+    const char * tname, * fname;
+    rt_func (target, &timage, &tstart, &tname);
+    gboolean tail = FALSE;
+    if (tstart != 0 && tstart == target)
+    {
+      rt_func (p->start, &fimage, &fstart, &fname);
+      tail = !(timage == fimage && rt_same_name (tname, fname));
+    }
+    s = tail ? 1 : 2;
+    __atomic_store_n (&p->tail, s, __ATOMIC_RELAXED);
+  }
+  return s == 1;
+}
+
+static void
+cp_on_blr (GumAddress target)
+{
+  if (__atomic_load_n (&g_cp_frozen, __ATOMIC_RELAXED))
+    return;
+  CpThread * t = pthread_getspecific (g_cp_tls);
+  if (t != NULL)
+    t->blr_target = target;
+}
+
+static void
+cp_on_block (Block * b)
+{
+  if (G_UNLIKELY (__atomic_load_n (&g_cp_frozen, __ATOMIC_RELAXED)))
+    return;
+  CpThread * t = cp_thread ();
+  if (t == NULL)
+    return;
+  /* busy, then frozen (both sequentially consistent): cp_freeze either sees
+   * busy and waits, or this callout sees frozen and leaves */
+  __atomic_store_n (&t->busy, 1, __ATOMIC_SEQ_CST);
+  if (__atomic_load_n (&g_cp_frozen, __ATOMIC_SEQ_CST))
+  {
+    __atomic_store_n (&t->busy, 0, __ATOMIC_RELEASE);
+    return;
+  }
+  Block * p = t->prev;
+  if (p != NULL)
+  {
+    switch (p->term)
+    {
+      case TERM_CALL:
+      {
+        GumAddress ra = p->term_addr + 4;
+        GumAddress target = p->bl_target != 0 ? p->bl_target : t->blr_target;
+        if (b->start != ra || target == ra)
+        {
+          cp_push (t, b->start, ra);
+        }
+        else if (target != 0)
+        {
+          /* the callee ran outside Stalker */
+          cp_push (t, target, ra);
+          cp_pop (t);
+        }
+        t->blr_target = 0;
+        break;
+      }
+      case TERM_RET:
+        cp_ret (t, b->start);
+        break;
+      case TERM_B:
+        if (b->start == p->b_target && cp_is_tail (p))
+        {
+          GumAddress ra = 0;
+          if (t->depth != 0)
+          {
+            ra = t->stack[t->depth - 1].ra;
+            cp_pop (t);
+          }
+          cp_push (t, b->start, ra);
+        }
+        break;
+      default:
+        break;
+    }
+  }
+  CpNode * n = &t->nodes[t->cur];
+  n->insns += b->n_insn;
+  n->flops += b->flops_dp + b->flops_sp + b->flops_hp;
+  n->ld += b->ld;
+  n->st += b->st;
+  t->icount += b->n_insn;
+  t->prev = b;
+  __atomic_store_n (&t->busy, 0, __ATOMIC_RELEASE);
+}
+
+/* thread_tramp, after unfollowing: keep the name the thread gave itself */
+static void
+cp_thread_done (void)
+{
+  CpThread * t = pthread_getspecific (g_cp_tls);
+  if (t == NULL)
+    return;
+  pthread_getname_np (pthread_self (), t->name, sizeof (t->name));
+  t->done = TRUE;
+}
+
+/* Stop recording and wait until no thread is inside cp_on_block. A thread
+ * still busy after 2 s is left out of the file (and reported). */
+static void
+cp_freeze (void)
+{
+  g_mutex_lock (&g_cp_lock);
+  __atomic_store_n (&g_cp_frozen, 1, __ATOMIC_SEQ_CST);
+  g_mutex_unlock (&g_cp_lock);
+  for (guint i = 0; i < g_cp_threads->len; i++)
+  {
+    CpThread * t = g_ptr_array_index (g_cp_threads, i);
+    for (int spin = 0; __atomic_load_n (&t->busy, __ATOMIC_SEQ_CST); spin++)
+    {
+      if (spin >= 2000)
+      {
+        t->skip = TRUE;
+        fprintf (g_out, "# callpaths: thread %llu still running after 2 s; "
+            "left out\n", (unsigned long long) t->tid);
+        break;
+      }
+      g_usleep (1000);
+    }
+    if (!t->done && !t->is_main)   /* still running: ask libpthread */
+      pthread_getname_np (t->self, t->name, sizeof (t->name));
+  }
+}
+
+static void
+cp_write_u64s (FILE * f, const char * key, const guint64 * v, guint64 n,
+    gboolean last)
+{
+  fprintf (f, "\"%s\":[", key);
+  for (guint64 i = 0; i < n; i++)
+    fprintf (f, i ? ",%llu" : "%llu", (unsigned long long) v[i]);
+  fprintf (f, "]%s", last ? "" : ",");
+}
+
+static void
+cp_write (const char * path)
+{
+  /* frames: one per distinct function name */
+  guint nk = g_cp_faddr->len;
+  guint32 * canon = g_new0 (guint32, nk + 1);
+  GHashTable * ids = g_hash_table_new (g_str_hash, g_str_equal);
+  GPtrArray * names = g_ptr_array_new_with_free_func (g_free);
+  for (guint k = 0; k < nk; k++)
+  {
+    GumAddress a = g_array_index (g_cp_faddr, GumAddress, k);
+    if (a == g_main_tramp && g_main_addr != 0)
+      a = g_main_addr;    /* main's frame is entered through the trampoline */
+    char * s = symbolize (resolve_stub (a), NULL);
+    gpointer id = g_hash_table_lookup (ids, s);
+    if (id == NULL)
+    {
+      g_ptr_array_add (names, s);
+      id = GUINT_TO_POINTER (names->len);
+      g_hash_table_insert (ids, s, id);
+    }
+    else
+    {
+      g_free (s);
+    }
+    canon[k] = GPOINTER_TO_UINT (id) - 1;
+  }
+
+  /* nodes: each thread's tree with same-function siblings merged; a
+   * parent always comes before its children */
+  GArray * out = g_array_new (FALSE, TRUE, sizeof (CpNode));
+  guint32 ** remap = g_new0 (guint32 *, g_cp_threads->len);
+  guint32 * root = g_new0 (guint32, g_cp_threads->len);
+  for (guint ti = 0; ti < g_cp_threads->len; ti++)
+  {
+    CpThread * t = g_ptr_array_index (g_cp_threads, ti);
+    if (t->skip)
+      continue;
+    guint32 base = out->len;
+    root[ti] = base;
+    remap[ti] = g_new (guint32, t->n_nodes);
+    CpMap merged = { 0 };
+    for (guint32 i = 0; i < t->n_nodes; i++)
+    {
+      const CpNode * o = &t->nodes[i];
+      guint32 idx;
+      if (i == 0)
+      {
+        CpNode r = { G_MAXUINT32, G_MAXUINT32 };
+        idx = out->len;
+        g_array_append_val (out, r);
+      }
+      else
+      {
+        guint32 parent = remap[ti][o->parent], frame = canon[o->fkey];
+        guint64 key = (((guint64) (parent - base) << 32) | frame) + 1;
+        if (!cp_map_get (&merged, key, &idx))
+        {
+          CpNode c = { parent, frame };
+          idx = out->len;
+          g_array_append_val (out, c);
+          cp_map_put (&merged, key, idx);
+        }
+      }
+      remap[ti][i] = idx;
+      CpNode * d = &g_array_index (out, CpNode, idx);
+      d->calls += o->calls;
+      d->insns += o->insns;
+      d->flops += o->flops;
+      d->ld += o->ld;
+      d->st += o->st;
+    }
+    cp_map_free (&merged);
+  }
+
+  FILE * f = fopen (path, "w");
+  if (f == NULL)
+  {
+    fprintf (g_out, "# cannot write FPROF_CALLPATHS=%s\n", path);
+  }
+  else
+  {
+    setvbuf (f, NULL, _IOFBF, 1 << 20);
+    fprintf (f, "{\"schema\":\"dbtp.callpaths/1\",\"tool\":\"frida\","
+        "\"event_limit\":%llu,\n\"frames\":[", (unsigned long long) g_cp_limit);
+    for (guint i = 0; i < names->len; i++)
+    {
+      const char * s = g_ptr_array_index (names, i);
+      const char * bang = strchr (s, '!');
+      char * module = bang != NULL ? g_strndup (s, bang - s) : g_strdup ("?");
+      fprintf (f, "%s{\"name\":", i ? "," : "");
+      json_write_str (f, bang != NULL ? bang + 1 : s);
+      fprintf (f, ",\"module\":");
+      json_write_str (f, module);
+      fprintf (f, "}");
+      g_free (module);
+    }
+    guint64 nn = out->len;
+    guint64 * col = g_new (guint64, nn + 1);
+    fprintf (f, "],\n\"nodes\":{\"parent\":[");
+    for (guint64 i = 0; i < nn; i++)
+    {
+      guint32 p = g_array_index (out, CpNode, i).parent;
+      fprintf (f, i ? ",%lld" : "%lld", p == G_MAXUINT32 ? -1LL : (long long) p);
+    }
+    fprintf (f, "],\"frame\":[");
+    for (guint64 i = 0; i < nn; i++)
+    {
+      guint32 p = g_array_index (out, CpNode, i).fkey;
+      fprintf (f, i ? ",%lld" : "%lld", p == G_MAXUINT32 ? -1LL : (long long) p);
+    }
+    fprintf (f, "],");
+#define CP_COLUMN(key, field, last) \
+    for (guint64 i = 0; i < nn; i++) \
+      col[i] = g_array_index (out, CpNode, i).field; \
+    cp_write_u64s (f, key, col, nn, last);
+    CP_COLUMN ("calls", calls, FALSE)
+    CP_COLUMN ("instructions", insns, FALSE)
+    CP_COLUMN ("flops", flops, FALSE)
+    CP_COLUMN ("bytes_read", ld, FALSE)
+    CP_COLUMN ("bytes_written", st, TRUE)
+#undef CP_COLUMN
+    g_free (col);
+    fprintf (f, "},\n\"threads\":[");
+    guint64 events = 0, unmatched = 0;
+    guint written = 0, worker = 0;
+    gboolean capped_any = FALSE;
+    for (guint ti = 0; ti < g_cp_threads->len; ti++)
+    {
+      CpThread * t = g_ptr_array_index (g_cp_threads, ti);
+      if (!t->is_main)
+        worker++;
+      if (t->skip)
+        continue;
+      char label[96];
+      if (t->is_main)
+        g_strlcpy (label, "main", sizeof (label));
+      else if (t->name[0] != '\0')
+        g_snprintf (label, sizeof (label), "thread %u (%s)", worker, t->name);
+      else
+        g_snprintf (label, sizeof (label), "thread %u", worker);
+      gboolean capped = t->ev_total > t->n_ev;
+      fprintf (f, "%s\n{\"id\":%llu,\"label\":", written++ ? "," : "",
+          (unsigned long long) t->tid);
+      json_write_str (f, label);
+      fprintf (f, ",\"root\":%u,\"instructions\":%llu,\"events\":{\"kind\":[",
+          root[ti], (unsigned long long) t->icount);
+      for (guint64 i = 0; i < t->n_ev; i++)
+        fprintf (f, i ? ",%u" : "%u", t->ev_kind[i]);
+      fprintf (f, "],\"node\":[");
+      for (guint64 i = 0; i < t->n_ev; i++)
+        fprintf (f, i ? ",%u" : "%u", remap[ti][t->ev_node[i]]);
+      fprintf (f, "],");
+      cp_write_u64s (f, "icount", t->ev_icount, t->n_ev, TRUE);
+      fprintf (f, "},\"events_total\":%llu,\"capped\":%s,"
+          "\"unmatched_returns\":%llu}", (unsigned long long) t->ev_total,
+          capped ? "true" : "false", (unsigned long long) t->unmatched);
+      events += t->ev_total;
+      unmatched += t->unmatched;
+      capped_any |= capped;
+      for (guint i = 0; i < MIN (t->unmatched, G_N_ELEMENTS (t->unmatched_at)); i++)
+      {
+        char * s = symbolize (t->unmatched_at[i], NULL);
+        fprintf (g_out, "# callpaths: %s: unmatched return to 0x%llx (%s)\n",
+            label, (unsigned long long) t->unmatched_at[i], s);
+        g_free (s);
+      }
+    }
+    fprintf (f, "\n]}\n");
+    fclose (f);
+    /* the run-time tail-call test against the report's own rule */
+    guint64 tail_blocks = 0, tail_execs = 0, bad_blocks = 0, bad_execs = 0;
+    for (guint i = 0; i < g_blocks->len; i++)
+    {
+      Block * b = g_ptr_array_index (g_blocks, i);
+      if (b->tail == 0)
+        continue;
+      tail_blocks++;
+      tail_execs += b->exec;
+      if ((b->tail == 1) == (b->tail_report == 1))
+        continue;
+      if (bad_blocks < 5)
+      {
+        char * from = symbolize (b->start, NULL);
+        char * to = symbolize (resolve_stub (b->b_target), NULL);
+        fprintf (g_out, "# callpaths: B at 0x%llx (%s) to %s: run-time test %s, "
+            "report %s, %llu executions\n", (unsigned long long) b->term_addr,
+            from, to, b->tail == 1 ? "tail call" : "no tail call",
+            b->tail_report == 1 ? "tail call" : "no tail call",
+            (unsigned long long) b->exec);
+        g_free (from);
+        g_free (to);
+      }
+      bad_blocks++;
+      bad_execs += b->exec;
+    }
+    /* stub blocks: the call tree credits them to the callee's frame, the
+     * report to whichever function the stub section follows */
+    guint64 stub_blocks = 0, stub_insns = 0;
+    for (guint i = 0; i < g_blocks->len; i++)
+    {
+      Block * b = g_ptr_array_index (g_blocks, i);
+      if (b->exec != 0 && resolve_stub (b->start) != b->start)
+      {
+        stub_blocks++;
+        stub_insns += b->exec * b->n_insn;
+      }
+    }
+    fprintf (g_out, "# callpaths: %llu stub blocks ran %llu instructions (in the "
+        "callee's frame here; the report counts them for the function before "
+        "the stubs)\n", (unsigned long long) stub_blocks,
+        (unsigned long long) stub_insns);
+    fprintf (g_out, "# callpaths: tail-call test made at run time for %llu B "
+        "blocks (%llu executions); %llu blocks (%llu executions) disagree "
+        "with the report's tail_calls rule\n", (unsigned long long) tail_blocks,
+        (unsigned long long) tail_execs, (unsigned long long) bad_blocks,
+        (unsigned long long) bad_execs);
+    fprintf (g_out, "# callpaths: wrote %s: threads=%u frames=%u nodes=%llu "
+        "events_total=%llu capped=%s unmatched_returns=%llu\n", path, written,
+        names->len, (unsigned long long) nn, (unsigned long long) events,
+        capped_any ? "yes" : "no", (unsigned long long) unmatched);
+  }
+  for (guint ti = 0; ti < g_cp_threads->len; ti++)
+    g_free (remap[ti]);
+  g_free (remap);
+  g_free (root);
+  g_array_free (out, TRUE);
+  g_hash_table_destroy (ids);
+  g_ptr_array_free (names, TRUE);
+  g_free (canon);
+}
+
 /* FPROF_JSON=<file>: the whole report as JSON (schema fprof.stalker/1):
  * every function with all counters, totals, and the full CPython table. */
 static void
@@ -1289,6 +2234,7 @@ dump_stalker_report (void)
       /* unconditional B to the start of another function: a tail call */
       GumAddress t = resolve_stub (b->b_target);
       Func * callee = func_get (funcs, t);
+      b->tail_report = callee != f && callee->start == t ? 1 : 2;
       if (callee != f && callee->start == t)
       {
         callee->calls += b->exec;
@@ -4524,6 +5470,8 @@ thread_tramp (void * p)
   gum_stalker_follow_me (g_stalker, g_transformer, NULL);
   void * r = s.fn (s.arg);
   gum_stalker_unfollow_me (g_stalker);
+  if (g_cp_on)
+    cp_thread_done ();
   return r;
 }
 
@@ -4548,7 +5496,13 @@ dump_all (void)
     return;
   g_dumped = TRUE;
   if (strcmp (g_mode, "stalker") == 0)
+  {
+    if (g_cp_on)
+      cp_freeze ();
     dump_stalker_report ();
+    if (g_cp_on)
+      cp_write (g_cp_path);
+  }
   else if (strcmp (g_mode, "intercept") == 0)
     intercept_dump ();
   else if (strcmp (g_mode, "metal") == 0)
@@ -4713,6 +5667,24 @@ fprof_init (void)
   const char * thr = getenv ("FPROF_THREADS");
   if (thr != NULL && thr[0] == '0')
     g_follow_threads = FALSE;
+  g_cp_path = getenv ("FPROF_CALLPATHS");
+  if (g_cp_path != NULL && g_cp_path[0] != '\0' &&
+      strcmp (g_mode, "stalker") == 0)
+  {
+    const char * lim = getenv ("FPROF_CALL_EVENTS");
+    if (lim != NULL && lim[0] != '\0')
+      g_cp_limit = g_ascii_strtoull (lim, NULL, 10);
+    g_cp_threads = g_ptr_array_new ();
+    g_cp_faddr = g_array_new (FALSE, FALSE, sizeof (GumAddress));
+    g_rt_images = g_ptr_array_new ();
+    struct task_dyld_info dyld_info;
+    mach_msg_type_number_t count = TASK_DYLD_INFO_COUNT;
+    if (task_info (mach_task_self (), TASK_DYLD_INFO,
+        (task_info_t) &dyld_info, &count) == KERN_SUCCESS)
+      g_rt_infos = GSIZE_TO_POINTER (dyld_info.all_image_info_addr);
+    pthread_key_create (&g_cp_tls, NULL);
+    g_cp_on = TRUE;
+  }
 
   GumModule * mm = gum_process_get_main_module ();
   GumAddress main_addr = gum_module_find_export_by_name (mm, "main");
@@ -4720,6 +5692,10 @@ fprof_init (void)
     main_addr = gum_module_find_symbol_by_name (mm, "main");
   fprintf (g_out, "# fprof mode=%s main=%s!main@0x%llx svl_bytes=%u\n", g_mode,
       gum_module_get_name (mm), (unsigned long long) main_addr, g_svl_bytes);
+  g_main_addr = main_addr;
+  if (g_cp_on)
+    fprintf (g_out, "# callpaths: FPROF_CALLPATHS=%s event_limit=%llu per thread\n",
+        g_cp_path, (unsigned long long) g_cp_limit);
   /* main module is (transfer none) */
 
   if (g_py)
@@ -4836,8 +5812,11 @@ fprof_init (void)
     fflush (g_out);
   }
   if (main_addr != 0)
+  {
     gum_interceptor_replace (g_interceptor, GSIZE_TO_POINTER (main_addr),
         my_main, (gpointer *) &orig_main, NULL);
+    g_main_tramp = gum_strip_code_address ((GumAddress) orig_main);
+  }
   atexit (on_exit_handler);
   if (getenv ("FPROF_NOSIG") == NULL)
   {

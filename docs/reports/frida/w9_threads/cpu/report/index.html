@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>w9_threads report</title>
+<style id="dbtp-theme">
+/* dbtp theme: the shared look of every page dbtp produces, local and published.
+   Tokens are explainer/viz-guide.html §1. Every rule other than the tokens and the published site bar
+   sits inside :where(), so it has zero specificity and any page's own component CSS wins over it.
+   Pages inline this file through dbtp.theme as one style block, so single-file pages stay single
+   files. Pages set --page-width on :root: 1100px for documents, 1400px for viewers. */
+:root { color-scheme: light;
+  --surface:#ffffff; --page:#f9f9f9; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2;
+  --border:rgba(11,11,11,.10); --wash:rgba(127,127,127,.08);
+  --tool-frida:#257de0; --tool-dynamorio:#f47230; --tool-qemu:#00b894;
+  --d1:#84b9f3; --d2:#519ced; --d3:#257de0; --d4:#1b64be; --d5:#0f4a96; --deemph:#c2c2c2;
+  --on-d1:#191919; --on-d2:#191919; --on-d3:#ffffff; --on-d4:#ffffff; --on-d5:#ffffff;
+  --good:#0aac23; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d;
+  --link:var(--d4); --shadow:0 2px 10px rgba(0,0,0,.14);
+  --sans:system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:ui-monospace, SFMono-Regular, Menlo, monospace;
+  --page-width:1100px;
+  accent-color:var(--link); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+  --border:rgba(255,255,255,.10);
+  --tool-frida:#338ced; --tool-dynamorio:#e76624; --tool-qemu:#00a888;
+  --d1:#1757ac; --d2:#2370cd; --d3:#338ced; --d4:#6aabf1; --d5:#9dc8f7; --deemph:#474747;
+  --on-d1:#ffffff; --on-d2:#ffffff; --on-d3:#ffffff; --on-d4:#191919; --on-d5:#191919;
+  --shadow:0 2px 14px rgba(0,0,0,.55); } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+  --border:rgba(255,255,255,.10);
+  --tool-frida:#338ced; --tool-dynamorio:#e76624; --tool-qemu:#00a888;
+  --d1:#1757ac; --d2:#2370cd; --d3:#338ced; --d4:#6aabf1; --d5:#9dc8f7; --deemph:#474747;
+  --on-d1:#ffffff; --on-d2:#ffffff; --on-d3:#ffffff; --on-d4:#191919; --on-d5:#191919;
+  --shadow:0 2px 14px rgba(0,0,0,.55); }
+
+/* Page: full-width body, content held to --page-width by the side gutter, so the site bar can span. */
+:where(*, *::before, *::after) { box-sizing: border-box; }
+:where(html) { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:where(body) { --gutter: max(16px, calc((100vw - var(--page-width)) / 2));
+  margin: 0; padding: 0 var(--gutter) 3rem; background: var(--page); color: var(--ink);
+  font: 15px/1.5 var(--sans); overflow-wrap: break-word; }
+:where(h1, h2, h3, h4) { line-height: 1.25; color: var(--ink); }
+:where(h1) { font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; margin: 0 0 .25rem; }
+:where(h2) { font-size: 1.2rem; font-weight: 650; margin: 1.6rem 0 .5rem; }
+:where(h3) { font-size: 1rem; font-weight: 650; margin: 1.1rem 0 .35rem; }
+:where(p) { margin: .5rem 0; }
+:where(a) { color: var(--link); text-underline-offset: .15em; text-decoration-thickness: 1px; }
+:where(a:hover) { text-decoration-thickness: 2px; }
+:where(code, kbd, samp, pre) { font-family: var(--mono); font-size: .88em; }
+:where(code) { overflow-wrap: anywhere; }
+:where(kbd) { padding: 0 .3em; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--surface); }
+:where(pre) { margin: .5rem 0; padding: .65rem .85rem; overflow-x: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; line-height: 1.45; }
+:where(hr) { border: 0; border-top: 1px solid var(--grid); margin: 1.25rem 0; }
+:where(summary) { cursor: pointer; font-weight: 600; }
+:where(details > summary + *) { margin-top: .4rem; }
+:where(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+:where([hidden]) { display: none !important; }
+:where(svg text) { font-family: var(--sans); }
+
+/* Tables: rows on hairlines, headings in --ink2, numbers in tabular figures. */
+:where(table) { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+:where(th, td) { padding: .35rem .5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--grid); }
+:where(thead th) { color: var(--ink2); font-size: .85rem; font-weight: 600; vertical-align: bottom; }
+:where(th[scope="row"]) { font-weight: 600; }
+:where(.num, td.number, th.number) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:where(.table-wrap, .table) { max-width: 100%; overflow-x: auto; }
+
+/* Form controls. */
+:where(button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea) {
+  font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: .3rem .55rem; max-width: 100%; }
+:where(button) { cursor: pointer; }
+:where(button:hover:not(:disabled), select:hover) { border-color: var(--axis); }
+:where(button:disabled) { cursor: not-allowed; color: var(--ink2); }
+:where(button[aria-pressed="true"]) { border-color: var(--ink); font-weight: 600; }
+
+/* Shared pieces. */
+:where(.tag) { color: var(--ink2); font-weight: 400; font-size: .75rem; white-space: nowrap; margin-left: .25rem; }
+:where(th small.tag) { display: block; margin: 0; white-space: normal; }
+:where(.note) { color: var(--ink2); font-size: .88rem; }
+:where(.lead) { font-size: 1.08rem; max-width: 62rem; }
+:where(.panel) { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: .8rem 1rem; min-width: 0; }
+:where(.tiles) { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; margin: 1rem 0; }
+:where(.tile) { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .7rem .9rem;
+  margin: 0; min-width: 0; }
+:where(.tile strong) { display: block; font-size: 1.3rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+:where(.tile small) { display: block; color: var(--ink2); font-size: .8rem; }
+:where(.banner, .coverage) { color: var(--ink2); font-size: .9rem; border-left: 3px solid var(--axis); padding: .15rem 0 .15rem .75rem; }
+/* Source listings: one span per line; the newlines between the spans collapse so lines are not doubled. */
+:where(pre.listing) { overflow-x: auto; white-space: normal; }
+:where(pre.listing span) { display: block; white-space: pre; }
+:where(pre.listing span:target) { background: color-mix(in srgb, var(--d2) 22%, var(--surface)); }
+:where(pre.listing a) { color: var(--ink2); text-decoration: none; }
+:where(.controls) { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .75rem 0; }
+
+/* Page header: title, one line naming workload · tool · run, and the sibling pages. */
+:where(.dbtp-head) { padding: 1.25rem 0 .9rem; margin: 0 0 1rem; border-bottom: 1px solid var(--grid); }
+:where(.dbtp-head h1) { margin: 0; }
+:where(.dbtp-sub) { margin: .2rem 0 0; color: var(--ink2); font-size: .9rem; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere; }
+:where(.dbtp-links) { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; font-size: .875rem; }
+:where(.dbtp-links > a, .dbtp-links > span) { padding: .2rem .65rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--ink); text-decoration: none; white-space: nowrap; }
+:where(.dbtp-links > a:hover) { border-color: var(--axis); }
+:where(.dbtp-links > [aria-current="page"]) { border-color: var(--ink); font-weight: 600; }
+
+/* Site bar on the published pages: dbtp / All reports / this page. publish_pages injects it into pages
+   it did not render too, so it has ordinary specificity: a page's bare nav or a rules cannot move it. */
+nav.dbtp-site { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem;
+  margin: 0 calc(-1 * var(--gutter, 16px)); padding: .5rem var(--gutter, 16px);
+  background: var(--surface); border: 0; border-bottom: 1px solid var(--border); color: var(--ink2);
+  font: .82rem/1.5 var(--sans); }
+nav.dbtp-site a { color: var(--ink); text-decoration: none; font-weight: 400; }
+nav.dbtp-site a:hover { text-decoration: underline; }
+nav.dbtp-site .dbtp-brand { font: 700 .95rem var(--mono); letter-spacing: -.04em; }
+nav.dbtp-site .dbtp-brand::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .45em;
+  border: .15em solid var(--link); border-radius: 50%; }
+nav.dbtp-site .dbtp-sep { color: var(--axis); }
+nav.dbtp-site [aria-current="page"] { color: var(--ink2); overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  :where(body) { font-size: 14.5px; }
+  :where(h1) { font-size: 1.35rem; }
+}
+@media print {
+  nav.dbtp-site { display: none; }
+}
+</style>
+<style>
+:root{--page-width:1400px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+svg{max-width:100%;height:auto;font:12px var(--sans);fill:currentColor}
+.table-wrap:focus-visible{outline:2px solid var(--ink)}td{text-align:right;white-space:nowrap}th[scope=row]{min-width:15rem}
+.full-name{display:block;font:.75rem var(--mono);color:var(--ink2);overflow-wrap:anywhere}
+.share{display:block;width:100%;height:8px;accent-color:var(--series)} .share::-webkit-meter-optimum-value{background:var(--series)}
+.ranked{padding:0;list-style:none}.ranked li{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(3rem,1fr) minmax(12rem,2fr);gap:.6rem;align-items:center;margin:.4rem 0;overflow-wrap:anywhere}
+.range-bar{display:block;position:relative;height:14px;margin-right:.5rem}
+.range-body,.whisker,.isolated-cap{position:absolute;top:50%;transform:translateY(-50%)}
+.range-body{height:6px;background:var(--tool-frida)}.whisker{height:1px;background:var(--ink2)}
+.isolated-cap{height:10px;border-left:1px solid var(--ink2)}
+@media(max-width:680px){.ranked.calibrated li{grid-template-columns:minmax(7rem,1fr) 1fr}.calibrated li>span:last-child{grid-column:1 / -1}}
+#report-tabs{display:flex;gap:.45rem;margin:1rem 0 .5rem;border-bottom:1px solid var(--grid)}
+#report-tabs button{background:transparent;color:var(--ink2);border:0;border-radius:0;padding:.45rem .75rem;border-bottom:2px solid transparent}
+#report-tabs [aria-selected=true]{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}
+.point:focus-visible{outline:2px solid var(--ink)}
+.glossary{margin:1rem 0;padding:.6rem 1rem;background:var(--surface);border:1px solid var(--border);border-radius:8px}.glossary dt{font-weight:600;margin-top:.6rem}.glossary dd{margin:0 0 0 1rem;max-width:62rem}
+.roofline .rank{font-weight:bold;font-size:12px}.roofline-key{font-size:.9rem;columns:3 16rem}
+.segmented{display:grid;grid-template-columns:4rem 1fr;gap:.5rem;align-items:center;margin:.35rem 0}.segmented div{display:flex;height:1.6rem;gap:2px;min-width:0}
+.segmented span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75rem;line-height:1.6rem;padding:0 .3rem;color:#fff;background:color-mix(in srgb,var(--tool-frida,var(--d3)) calc(100% - var(--shade) * 18%),#777)}
+.stages,.roles{list-style:none;padding:0;margin:.5rem 0}.stages>li>details>summary,.stages>li.head{display:grid;grid-template-columns:8rem 1fr 1fr minmax(18rem,2.2fr);gap:.6rem;align-items:center;padding:.2rem 0;cursor:pointer;font-weight:400}
+.stages>li.head,.roles li.head{font-size:.8rem;color:var(--ink2);cursor:default}.stage-values{font-size:.85rem;font-variant-numeric:tabular-nums}
+.bar{display:block;height:10px;background:linear-gradient(to right,var(--c) var(--w),var(--grid) var(--w))}.bar.time{--c:var(--series)}.bar.work{--c:var(--ink2)}
+.roles{margin:0 0 .6rem 8.6rem;font-size:.85rem}.roles li{display:grid;grid-template-columns:minmax(9rem,1.3fr) minmax(12rem,2fr) 6rem 6rem 6rem;gap:.5rem;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums}
+@media(max-width:680px){.stages>li>details>summary,.stages>li.head{grid-template-columns:6rem 1fr 1fr}.stage-values{grid-column:1 / -1}.roles{margin-left:0}.roles li{grid-template-columns:1fr 1fr}.roofline-key{columns:1}}
+</style>
+</head>
+<body>
+<nav class="dbtp-site" aria-label="Site"><a class="dbtp-brand" href="../../../../../index.html">dbtp</a><span class="dbtp-sep" aria-hidden="true">/</span><a href="../../../../../reports/index.html">All reports</a><span class="dbtp-sep" aria-hidden="true">/</span><span aria-current="page">Frida · w9_threads · CPU functions</span></nav>
+<header class="dbtp-head"><h1>w9_threads</h1><p class="dbtp-sub">w9_threads · Frida · 20261129T220510.111239Z</p><nav class="dbtp-links" aria-label="Pages of this run"><span aria-current="page">Report</span><a href="timeline.html">Timeline</a><a href="flame.html">Code flame chart</a><a href="flame-graph.html">Merged flame graph</a></nav></header>
+
+<p class="lead">144 functions were profiled. work does the most floating-point work: 32,768,000 FLOPs (100% of the total, counted).</p>
+
+<p class="note"><a href="#reproduce">Reproduce this run</a> · <a href="#activity">Kernel and function table</a></p><details class="glossary"><summary>How to read this page</summary><dl><dt id="g-step">Step</dt><dd>One unit of repeated GPU work. In TensorFold each command buffer is a step: one prompt pass (prefill), one generated token (decode) or a startup warm-up.</dd><dt id="g-launch">Launch</dt><dd>One GPU kernel dispatch issued by the CPU, with its grid (how many threads) and threadgroup size.</dd><dt id="g-counted-measured-modeled-bound-replayed">counted · measured · modeled · bound · replayed</dt><dd>Where a number came from. Counted: the instrumentation saw every event. Measured: a hardware clock. Modeled: the model pack&#x27;s formula for this exact launch. Bound: an upper limit from the bound buffer sizes. Replayed: the launch was re-run on the GPU on its own and timed.</dd><dt id="g-isolated-vs-back-to-back-replay">Isolated vs back-to-back replay</dt><dd>Isolated replay times one launch at a time, so it includes start-up cost and cold caches. Back-to-back replay repeats the launch in a batch and divides, which is closer to steady state.</dd><dt id="g-placement-estimated">Placement estimated</dt><dd>Metal reports one start and end time per command buffer. Kernel positions inside it split that measured interval in proportion to the replay times, so they are estimates.</dd><dt id="g-flop-b">FLOP/B</dt><dd>Arithmetic intensity: floating-point operations per byte read or written.</dd><dt id="g-roofline-and-ridge">Roofline and ridge</dt><dd>The fastest a kernel can run is limited either by memory (bytes ÷ peak GB/s) or by arithmetic (FLOPs ÷ peak FLOP/s). The ridge is the FLOP/B where the two limits meet; kernels below it are memory-bound.</dd><dt id="g-ablation">Ablation</dt><dd>Remove one kernel from a replayed sequence and measure how much faster the sequence gets: that kernel&#x27;s marginal cost.</dd><dt id="g-density-d1-d5">Density D1–D5</dt><dd>Five FLOP/B bins relative to the ridge (below 1/64, 1/64–1/8, 1/8–1/2, 1/2–2, above 2× the ridge), light to dark.</dd><dt id="g-clocks">Clocks</dt><dd>Measured command-buffer times come from the GPU clock during the profiled run (graph-mode times include the recording overhead). The regular-capture median is the same measurement without the profiler. Replay times come from re-running launches on their own.</dd></dl></details><p><button type="button" id="open-perfetto" disabled>Open in Perfetto</button>
+<a href="../perfetto.json" download>Download trace JSON</a></p>
+<p>Hosted Perfetto is a Google web app with usage analytics. It opens this trace in your browser.</p>
+<nav aria-label="Report views" role="tablist" id="report-tabs">
+<button type="button" role="tab" id="report-tab" aria-controls="report-body" aria-selected="true">Overview</button>
+<button type="button" role="tab" id="perfetto-tab" aria-controls="perfetto-panel" aria-selected="false" tabindex="-1">Perfetto</button>
+</nav>
+<p role="status" id="perfetto-status" hidden></p>
+<section id="perfetto-panel" role="tabpanel" aria-labelledby="perfetto-tab" hidden>
+<iframe id="perfetto-frame" title="Perfetto trace viewer" hidden style="width:100%;height:75vh;border:1px solid var(--axis)"></iframe>
+</section>
+<script>
+(() => {
+  const button=document.getElementById('open-perfetto');
+  const tab=document.getElementById('perfetto-tab');
+  const frame=document.getElementById('perfetto-frame');
+  const status=document.getElementById('perfetto-status');
+  const reportTab=document.getElementById('report-tab');
+  const panel=document.getElementById('perfetto-panel');
+  let ui, opened=false;
+  function tell(message){
+    status.hidden=false;
+    status.textContent=message;
+  }
+  function pickPerfetto(active){
+    for(const [node,selected] of [[tab,active],[reportTab,!active]]){
+      node.setAttribute('aria-selected',String(selected));
+      node.tabIndex=selected?0:-1;
+    }
+    document.getElementById('report-body').hidden=active;
+    panel.hidden=!active;
+    if(!active){status.hidden=true;return;}
+    if(!ui){tell('Serve this report with dbtp to open Perfetto.');return;}
+    if(opened) return;
+    opened=true;
+    frame.hidden=false;
+    frame.src=ui.href;
+    sendTrace(frame.contentWindow,'inline');
+  }
+  reportTab.onclick=()=>pickPerfetto(false);
+  tab.onclick=()=>pickPerfetto(true);
+  for(const [node,other] of [[tab,reportTab],[reportTab,tab]]){
+    node.addEventListener('keydown',event=>{
+      if(event.key!=='ArrowLeft' && event.key!=='ArrowRight') return;
+      event.preventDefault();
+      other.click();
+      other.focus();
+    });
+  }
+  if(location.protocol!=='http:' && location.protocol!=='https:') return;
+  async function sendTrace(recipient, mode){
+    const ping=()=>recipient.postMessage('PING',ui.origin);
+    function whenReady(){
+      return new Promise((resolve,reject)=>{
+        const interval=setInterval(ping,200);
+        const timeout=setTimeout(()=>{stop();reject(new Error('Perfetto did not answer. Open it in a separate window or verify the configured UI URL.'));},15000);
+        function stop(){
+          clearInterval(interval);
+          clearTimeout(timeout);
+          window.removeEventListener('message',onMessage);
+        }
+        function onMessage(event){
+          if(event.source!==recipient || event.origin!==ui.origin || event.data!=='PONG') return;
+          stop();
+          resolve();
+        }
+        window.addEventListener('message',onMessage);
+        ping();
+      });
+    }
+    tell('Waiting for Perfetto…');
+    try{
+      const [response]=await Promise.all([fetch('../perfetto.json'),whenReady()]);
+      if(!response.ok) throw new Error('Trace JSON could not be read from this run.');
+      const buffer=await response.arrayBuffer();
+      recipient.postMessage({perfetto:{buffer,title:document.title,fileName:'perfetto.json'}},ui.origin,[buffer]);
+      tell('Trace sent to Perfetto '+(mode==='window'?'in a separate window.':'in this tab.'));
+    }catch(error){
+      if(mode==='inline') opened=false;
+      tell(error.message);
+    }
+  }
+  fetch('/dbtp-config.json').then(response=>{
+    if(!response.ok) throw new Error();
+    return response.json();
+  }).then(config=>{
+    if(!config.perfettoUrl) return;
+    ui=new URL(config.perfettoUrl,location.href);
+    if(!['http:','https:'].includes(ui.protocol)) return;
+    button.disabled=false;
+    if(tab.getAttribute('aria-selected')==='true') pickPerfetto(true);
+    button.onclick=()=>{
+      const popup=window.open(ui.href,'_blank');
+      if(popup) sendTrace(popup,'window');
+      else tell('Allow pop-ups to open Perfetto in a separate window.');
+    };
+  }).catch(()=>{});
+})();
+</script>
+
+<div id="report-body" role="tabpanel" aria-labelledby="report-tab">
+<h2>Roofline</h2><p>Roofline unavailable for this capture.</p>
+<h2 id="activity">Kernel and function activity</h2>
+<p>GPU kernel times are summed over the available captures. Replay durations estimate kernel cost.</p><p class="note">A column whose numbers all come from one source shows its tag under the heading; mixed columns tag each cell. Hover a compact number for its exact value.</p><div class="table-wrap" role="region" aria-label="Kernel and function activity" tabindex="0" style="--series:var(--tool-frida,var(--d3))"><table><thead><tr><th>Name</th><th>Launches / calls<small class=tag>counted</small></th><th>Time, ms</th><th>GB/s</th><th>% of measured peak</th><th>FLOP/B<small class=tag>derived</small></th><th>GFLOP/s</th><th>FLOPs / launch<small class=tag>counted</small></th><th>Total FLOPs<small class=tag>counted</small></th><th>Read<small class=tag>counted</small></th><th>Written<small class=tag>counted</small></th><th>Source</th></tr></thead><tbody><tr><th scope="row" title="0x105220144">0x105220144</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="128">128 B</td><td title="6,400">6.4 kB</td><td>—</td></tr><tr><th scope="row" title="0x1052201f4">0x1052201f4</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="6,208">6.21 kB</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="0x1055fc000">0x1055fc000</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="128">128 B</td><td title="64">64 B</td><td>—</td></tr><tr><th scope="row" title="0x1055fc010">0x1055fc010</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="128">128 B</td><td title="64">64 B</td><td>—</td></tr><tr><th scope="row" title="0x1055fc038">0x1055fc038</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="64">64 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="0x105618000">0x105618000</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="128">128 B</td><td title="6,400">6.4 kB</td><td>—</td></tr><tr><th scope="row" title="0x1056180b4">0x1056180b4</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="6,208">6.21 kB</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="0x10561c038">0x10561c038</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="8">8 B</td><td title="48">48 B</td><td>—</td></tr><tr><th scope="row" title="OUTLINED_FUNCTION_1">OUTLINED_FUNCTION_1</th><td>32</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="512">512 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="OUTLINED_FUNCTION_18">OUTLINED_FUNCTION_18</th><td>16</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="OUTLINED_FUNCTION_21">OUTLINED_FUNCTION_21</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="64">64 B</td><td title="96">96 B</td><td>—</td></tr><tr><th scope="row" title="OUTLINED_FUNCTION_22">OUTLINED_FUNCTION_22</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="96">96 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="OUTLINED_FUNCTION_3">OUTLINED_FUNCTION_3</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="928">928 B</td><td title="32">32 B</td><td>—</td></tr><tr><th scope="row" title="OUTLINED_FUNCTION_31">OUTLINED_FUNCTION_31</th><td>16</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="OUTLINED_FUNCTION_6">OUTLINED_FUNCTION_6</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="32">32 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_NSGetEnviron">_NSGetEnviron</th><td>7</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="56">56 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__Balloc_D2A">__Balloc_D2A</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="117">117 B</td><td title="209">209 B</td><td>—</td></tr><tr><th scope="row" title="__Bfree_D2A">__Bfree_D2A</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="98">98 B</td><td title="96">96 B</td><td>—</td></tr><tr><th scope="row" title="__bsdthread_create">__bsdthread_create</th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__d2b_D2A">__d2b_D2A</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="100">100 B</td><td title="124">124 B</td><td>—</td></tr><tr><th scope="row" title="__dtoa">__dtoa</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0.0876</td><td>—</td><td title="36">36</td><td title="36">36</td><td title="209">209 B</td><td title="202">202 B</td><td>—</td></tr><tr><th scope="row" title="__error">__error</th><td>48</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="384">384 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__evpinit">__evpinit</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="48">48 B</td><td title="48">48 B</td><td>—</td></tr><tr><th scope="row" title="__findenv_locked">__findenv_locked</th><td>7</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="3,735">3.73 kB</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__freedtoa">__freedtoa</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="4">4 B</td><td title="8">8 B</td><td>—</td></tr><tr><th scope="row" title="__lo0bits_D2A">__lo0bits_D2A</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="4">4 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__loadevp">__loadevp</th><td>7</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="224">224 B</td><td title="224">224 B</td><td>—</td></tr><tr><th scope="row" title="__mfm_block_mark_free">__mfm_block_mark_free</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="16">16 B</td><td title="16">16 B</td><td>—</td></tr><tr><th scope="row" title="__mfm_block_set_sizes">__mfm_block_set_sizes</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="64">64 B</td><td title="64">64 B</td><td>—</td></tr><tr><th scope="row" title="__mfm_free_block">__mfm_free_block</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="114">114 B</td><td title="160">160 B</td><td>—</td></tr><tr><th scope="row" title="__rv_alloc_D2A">__rv_alloc_D2A</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="32">32 B</td><td title="36">36 B</td><td>—</td></tr><tr><th scope="row" title="__sfvwrite">__sfvwrite</th><td>9</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,990">1.99 kB</td><td title="1,120">1.12 kB</td><td>—</td></tr><tr><th scope="row" title="__smakebuf">__smakebuf</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="84">84 B</td><td title="94">94 B</td><td>—</td></tr><tr><th scope="row" title="__smakebuf.cold.1">__smakebuf.cold.1</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="16">16 B</td><td title="16">16 B</td><td>—</td></tr><tr><th scope="row" title="__stpncpy_chk.cold.1">__stpncpy_chk.cold.1</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="648">648 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__swhatbuf">__swhatbuf</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="56">56 B</td><td title="208">208 B</td><td>—</td></tr><tr><th scope="row" title="__swsetup">__swsetup</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="48">48 B</td><td title="36">36 B</td><td>—</td></tr><tr><th scope="row" title="__ulock_wait">__ulock_wait</th><td>5</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__ulock_wait2">__ulock_wait2</th><td>7</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__ulock_wake">__ulock_wake</th><td>7</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="__ultoa">__ultoa</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="64">64 B</td><td title="87">87 B</td><td>—</td></tr><tr><th scope="row" title="__v2printf">__v2printf</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="588">588 B</td><td title="353">353 B</td><td>—</td></tr><tr><th scope="row" title="__vfprintf">__vfprintf</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="2,192">2.19 kB</td><td title="3,359">3.36 kB</td><td>—</td></tr><tr><th scope="row" title="__xvprintf">__xvprintf</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="296">296 B</td><td title="224">224 B</td><td>—</td></tr><tr><th scope="row" title="_free">_free</th><td>20</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="592">592 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_g_private_get_impl">_g_private_get_impl</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="640">640 B</td><td title="512">512 B</td><td>—</td></tr><tr><th scope="row" title="_gum_function_context_begin_invocation">_gum_function_context…invocation<small class="full-name">_gum_function_context_begin_invocation</small></th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,920">1.92 kB</td><td title="1,600">1.6 kB</td><td>—</td></tr><tr><th scope="row" title="_gum_function_context_end_invocation">_gum_function_context…invocation<small class="full-name">_gum_function_context_end_invocation</small></th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="2,016">2.02 kB</td><td title="1,120">1.12 kB</td><td>—</td></tr><tr><th scope="row" title="_kernelrpc_mach_vm_deallocate_trap">_kernelrpc_mach_vm_de…ocate_trap<small class="full-name">_kernelrpc_mach_vm_deallocate_trap</small></th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_kernelrpc_mach_vm_map_trap">_kernelrpc_mach_vm_map_trap</th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_kernelrpc_mach_vm_protect_trap">_kernelrpc_mach_vm_protect_trap</th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_malloc_zone_malloc">_malloc_zone_malloc</th><td>24</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,464">1.46 kB</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_os_once">_os_once</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="40">40 B</td><td title="24">24 B</td><td>—</td></tr><tr><th scope="row" title="_os_once.cold.1">_os_once.cold.1</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="16">16 B</td><td title="8">8 B</td><td>—</td></tr><tr><th scope="row" title="_os_once_callout">_os_once_callout</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="48">48 B</td><td title="40">40 B</td><td>—</td></tr><tr><th scope="row" title="_os_semaphore_wait.cold.1">_os_semaphore_wait.cold.1</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="112">112 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_os_unfair_lock_lock_slow">_os_unfair_lock_lock_slow</th><td>7</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="660">660 B</td><td title="600">600 B</td><td>—</td></tr><tr><th scope="row" title="_os_unfair_lock_unlock_slow">_os_unfair_lock_unlock_slow</th><td>7</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="224">224 B</td><td title="224">224 B</td><td>—</td></tr><tr><th scope="row" title="_platform_bzero">_platform_bzero</th><td>10</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_platform_memmove">_platform_memmove</th><td>24</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="6,550">6.55 kB</td><td title="6,550">6.55 kB</td><td>—</td></tr><tr><th scope="row" title="_platform_memset">_platform_memset</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0 B</td><td title="40,448">40.4 kB</td><td>—</td></tr><tr><th scope="row" title="_pthread_create">_pthread_create</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="2,968">2.97 kB</td><td title="2,440">2.44 kB</td><td>—</td></tr><tr><th scope="row" title="_pthread_deallocate">_pthread_deallocate</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="608">608 B</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="_pthread_join">_pthread_join</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,541">1.54 kB</td><td title="1,171">1.17 kB</td><td>—</td></tr><tr><th scope="row" title="_pthread_mutex_check_init_slow">_pthread_mutex_check_init_slow</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="171">171 B</td><td title="240">240 B</td><td>—</td></tr><tr><th scope="row" title="_pthread_mutex_firstfit_lock_slow">_pthread_mutex_firstf…_lock_slow<small class="full-name">_pthread_mutex_firstfit_lock_slow</small></th><td>5</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="392">392 B</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="_pthread_mutex_firstfit_unlock_slow">_pthread_mutex_firstf…nlock_slow<small class="full-name">_pthread_mutex_firstfit_unlock_slow</small></th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="272">272 B</td><td title="144">144 B</td><td>—</td></tr><tr><th scope="row" title="_pthread_mutex_lock_init_slow">_pthread_mutex_lock_init_slow</th><td>5</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="220">220 B</td><td title="160">160 B</td><td>—</td></tr><tr><th scope="row" title="_pthread_mutex_unlock_init_slow">_pthread_mutex_unlock_init_slow</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="176">176 B</td><td title="128">128 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_free">_xzm_free</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,870">1.87 kB</td><td title="1,536">1.54 kB</td><td>—</td></tr><tr><th scope="row" title="_xzm_free_not_found">_xzm_free_not_found</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="80">80 B</td><td title="64">64 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_free_outlined">_xzm_free_outlined</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,088">1.09 kB</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_segment_group_find_and_allocate_chunk">_xzm_segment_group_fi…cate_chunk<small class="full-name">_xzm_segment_group_find_and_allocate_chunk</small></th><td>3</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,617">1.62 kB</td><td title="963">963 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_segment_group_segment_span_free">_xzm_segment_group_se…_span_free<small class="full-name">_xzm_segment_group_segment_span_free</small></th><td>3</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="33">33 B</td><td title="126">126 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_segment_group_segment_span_mark_allocated">_xzm_segment_group_se…_allocated<small class="full-name">_xzm_segment_group_segment_span_mark_allocated</small></th><td>3</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="36">36 B</td><td title="96">96 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_allocate_chunk_from_isolation">_xzm_xzone_allocate_c…_isolation<small class="full-name">_xzm_xzone_allocate_chunk_from_isolation</small></th><td>3</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="291">291 B</td><td title="240">240 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_chunk_free">_xzm_xzone_chunk_free</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="218">218 B</td><td title="184">184 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_chunk_madvise_free_slices">_xzm_xzone_chunk_madv…ree_slices<small class="full-name">_xzm_xzone_chunk_madvise_free_slices</small></th><td>14</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="728">728 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_free_block_to_small_chunk">_xzm_xzone_free_block…mall_chunk<small class="full-name">_xzm_xzone_free_block_to_small_chunk</small></th><td>14</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,936">1.94 kB</td><td title="1,474">1.47 kB</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_free_to_chunk">_xzm_xzone_free_to_chunk</th><td>14</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="434">434 B</td><td title="112">112 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_fresh_chunk_init">_xzm_xzone_fresh_chunk_init</th><td>3</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="75">75 B</td><td title="78">78 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_malloc">_xzm_xzone_malloc</th><td>28</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="660">660 B</td><td title="26">26 B</td><td>—</td></tr><tr><th scope="row" title="_xzm_xzone_malloc_small">_xzm_xzone_malloc_small</th><td>15</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="5,862">5.86 kB</td><td title="2,244">2.24 kB</td><td>—</td></tr><tr><th scope="row" title="flockfile">flockfile</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="176">176 B</td><td title="144">144 B</td><td>—</td></tr><tr><th scope="row" title="free">free</th><td>20</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="fstat64">fstat64</th><td>1</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="funlockfile">funlockfile</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="176">176 B</td><td title="144">144 B</td><td>—</td></tr><tr><th scope="row" title="g_array_maybe_expand">g_array_maybe_expand</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="200">200 B</td><td title="384">384 B</td><td>—</td></tr><tr><th scope="row" title="g_array_remove_index">g_array_remove_index</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="232">232 B</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="g_array_set_size">g_array_set_size</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="272">272 B</td><td title="288">288 B</td><td>—</td></tr><tr><th scope="row" title="g_private_get">g_private_get</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="256">256 B</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="get_interceptor_thread_context">get_interceptor_thread_context</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="256">256 B</td><td title="512">512 B</td><td>—</td></tr><tr><th scope="row" title="getenv">getenv</th><td>7</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="280">280 B</td><td title="224">224 B</td><td>—</td></tr><tr><th scope="row" title="gum_invocation_stack_peek_top_on">gum_invocation_stack_peek_top_on</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="160">160 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="gum_invocation_stack_push">gum_invocation_stack_push</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="704">704 B</td><td title="928">928 B</td><td>—</td></tr><tr><th scope="row" title="gum_sign_code_pointer">gum_sign_code_pointer</th><td>16</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="gum_stalker_unfollow_me">gum_stalker_unfollow_me</th><td>9</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="gum_strip_code_pointer">gum_strip_code_pointer</th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="gum_thread_get_system_error">gum_thread_get_system_error</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="320">320 B</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="gum_thread_set_system_error">gum_thread_set_system_error</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="512">512 B</td><td title="576">576 B</td><td>—</td></tr><tr><th scope="row" title="gum_tls_key_get_value">gum_tls_key_get_value</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="64">64 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="gum_tls_key_set_value">gum_tls_key_set_value</th><td>32</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="interceptor_thread_context_identify_stack">interceptor_thread_co…tify_stack<small class="full-name">interceptor_thread_context_identify_stack</small></th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="832">832 B</td><td title="512">512 B</td><td>—</td></tr><tr><th scope="row" title="localeconv_l">localeconv_l</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="200">200 B</td><td title="128">128 B</td><td>—</td></tr><tr><th scope="row" title="mach_vm_deallocate">mach_vm_deallocate</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="448">448 B</td><td title="384">384 B</td><td>—</td></tr><tr><th scope="row" title="mach_vm_map">mach_vm_map</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="896">896 B</td><td title="800">800 B</td><td>—</td></tr><tr><th scope="row" title="mach_vm_protect">mach_vm_protect</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="512">512 B</td><td title="512">512 B</td><td>—</td></tr><tr><th scope="row" title="main">main</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0.027</td><td>—</td><td>—</td><td title="8">8</td><td title="232">232 B</td><td title="64">64 B</td><td>—</td></tr><tr><th scope="row" title="malloc">malloc</th><td>24</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="192">192 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="malloc_type_malloc">malloc_type_malloc</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="180">180 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="metal_on_enter.cold.2">metal_on_enter.cold.2</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="576">576 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="mfm_alloc">mfm_alloc</th><td>13</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="2,330">2.33 kB</td><td title="1,852">1.85 kB</td><td>—</td></tr><tr><th scope="row" title="mfm_claimed_address">mfm_claimed_address</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="18">18 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="mfm_free">mfm_free</th><td>2</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="611">611 B</td><td title="336">336 B</td><td>—</td></tr><tr><th scope="row" title="mvm_madvise">mvm_madvise</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="128">128 B</td><td title="128">128 B</td><td>—</td></tr><tr><th scope="row" title="my_main">my_main</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="16">16 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="my_pthread_create">my_pthread_create</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="464">464 B</td><td title="512">512 B</td><td>—</td></tr><tr><th scope="row" title="os_unfair_lock_lock">os_unfair_lock_lock</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="32">32 B</td><td title="16">16 B</td><td>—</td></tr><tr><th scope="row" title="os_unfair_lock_lock_no_tsd">os_unfair_lock_lock_no_tsd</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="32">32 B</td><td title="32">32 B</td><td>—</td></tr><tr><th scope="row" title="os_unfair_lock_lock_with_options">os_unfair_lock_lock_with_options</th><td>16</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="128">128 B</td><td title="64">64 B</td><td>—</td></tr><tr><th scope="row" title="os_unfair_lock_unlock">os_unfair_lock_unlock</th><td>19</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="152">152 B</td><td title="76">76 B</td><td>—</td></tr><tr><th scope="row" title="os_unfair_lock_unlock_no_tsd">os_unfair_lock_unlock_no_tsd</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="32">32 B</td><td title="32">32 B</td><td>—</td></tr><tr><th scope="row" title="posix_madvise">posix_madvise</th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="printf">printf</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="160">160 B</td><td title="96">96 B</td><td>—</td></tr><tr><th scope="row" title="pthread_create">pthread_create</th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="pthread_dependency_wait_np.cold.3">pthread_dependency_wa…_np.cold.3<small class="full-name">pthread_dependency_wait_np.cold.3</small></th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="448">448 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="pthread_getspecific">pthread_getspecific</th><td>20</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="160">160 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="pthread_join">pthread_join</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="256">256 B</td><td title="256">256 B</td><td>—</td></tr><tr><th scope="row" title="pthread_key_init_np">pthread_key_init_np</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="44">44 B</td><td title="40">40 B</td><td>—</td></tr><tr><th scope="row" title="pthread_mutex_lock">pthread_mutex_lock</th><td>5</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="120">120 B</td><td title="80">80 B</td><td>—</td></tr><tr><th scope="row" title="pthread_mutex_unlock">pthread_mutex_unlock</th><td>5</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="140">140 B</td><td title="96">96 B</td><td>—</td></tr><tr><th scope="row" title="pthread_once">pthread_once</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="64">64 B</td><td title="64">64 B</td><td>—</td></tr><tr><th scope="row" title="pthread_setspecific">pthread_setspecific</th><td>1</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="10">10 B</td><td title="8">8 B</td><td>—</td></tr><tr><th scope="row" title="pthread_testcancel">pthread_testcancel</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="16">16 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="thread_tramp">thread_tramp</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="64">64 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="tiny_zero_corruption_abort">tiny_zero_corruption_abort</th><td>0</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td>—</td><td title="0">0</td><td title="200">200 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="vfprintf_l">vfprintf_l</th><td>4</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="224">224 B</td><td title="192">192 B</td><td>—</td></tr><tr><th scope="row" title="work">work</th><td>16,000</td><td>—</td><td>—</td><td>—</td><td>0.125</td><td>—</td><td title="2,048">2.05 k</td><td title="32,768,000">32.8 M</td><td title="262,144,000">262 MB</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="worker">worker</th><td>8</td><td>—</td><td>—</td><td>—</td><td>0.182</td><td>—</td><td title="3,024">3.02 k</td><td title="24,192">24.2 k</td><td title="928">928 B</td><td title="131,648">132 kB</td><td>—</td></tr><tr><th scope="row" title="xzm_malloc_inline">xzm_malloc_inline</th><td>28</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="1,288">1.29 kB</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="xzm_malloc_zone_malloc_type_malloc">xzm_malloc_zone_mallo…ype_malloc<small class="full-name">xzm_malloc_zone_malloc_type_malloc</small></th><td>0</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="xzm_malloc_zone_try_free_default">xzm_malloc_zone_try_free_default</th><td>0</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr><tr><th scope="row" title="xzm_segment_group_alloc_chunk">xzm_segment_group_alloc_chunk</th><td>3</td><td>—</td><td>—</td><td>—</td><td>0</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="393">393 B</td><td title="324">324 B</td><td>—</td></tr><tr><th scope="row" title="xzm_segment_group_segment_madvise_span">xzm_segment_group_seg…dvise_span<small class="full-name">xzm_segment_group_segment_madvise_span</small></th><td>8</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td title="0">0</td><td title="0">0</td><td title="0">0 B</td><td title="0">0 B</td><td>—</td></tr></tbody></table></div></div>
+<h2 id="reproduce">Reproduce this by hand</h2><pre>The manifest has no recorded command.</pre>
+<details><summary>Manifest, versions and hashes</summary><pre>{
+  &quot;callpaths&quot;: {
+    &quot;call_paths&quot;: 345,
+    &quot;capped_threads&quot;: 0,
+    &quot;event_limit&quot;: 2000000,
+    &quot;events_total&quot;: 34112,
+    &quot;file&quot;: &quot;raw/callpaths.json&quot;,
+    &quot;frames&quot;: 123,
+    &quot;threads&quot;: 9,
+    &quot;unmatched_returns&quot;: 33
+  },
+  &quot;dylib_sha256&quot;: &quot;542b7547d896c6d3f169cc0cd5b5ab37e3d4f24663b5c49e811a0ee7bcc361df&quot;,
+  &quot;fprof_env&quot;: {
+    &quot;FPROF_CALLPATHS&quot;: &quot;framework/build/runs/w9_threads/frida/20261129T220510.111239Z/raw/callpaths.json&quot;,
+    &quot;FPROF_CALL_EVENTS&quot;: &quot;2000000&quot;,
+    &quot;FPROF_JSON&quot;: &quot;framework/build/runs/w9_threads/frida/20261129T220510.111239Z/raw/stalker.json&quot;,
+    &quot;FPROF_MODE&quot;: &quot;stalker&quot;,
+    &quot;FPROF_OUT&quot;: &quot;framework/build/runs/w9_threads/frida/20261129T220510.111239Z/raw/stalker.log&quot;
+  },
+  &quot;functions_listed&quot;: 144,
+  &quot;host_load&quot;: [
+    8.263671875,
+    7.51318359375,
+    6.5908203125
+  ],
+  &quot;mode&quot;: &quot;cpu&quot;,
+  &quot;python_attribution&quot;: false,
+  &quot;spec&quot;: {
+    &quot;command&quot;: [
+      &quot;bin/w9_threads&quot;
+    ],
+    &quot;compare&quot;: {
+      &quot;cpu_functions&quot;: [
+        &quot;work&quot;
+      ]
+    },
+    &quot;cwd&quot;: &quot;workloads&quot;,
+    &quot;description&quot;: &quot;Scalar kernel on 8 threads (lost-increment check)&quot;,
+    &quot;identity&quot;: {
+      &quot;stdout&quot;: true
+    },
+    &quot;name&quot;: &quot;w9_threads&quot;,
+    &quot;qemu_unsupported&quot;: &quot;not built for the Linux guest yet&quot;,
+    &quot;source_roots&quot;: [
+      &quot;workloads/src&quot;
+    ]
+  },
+  &quot;stalker_report&quot;: &quot;raw/stalker.json&quot;
+}</pre></details>
+</body></html>

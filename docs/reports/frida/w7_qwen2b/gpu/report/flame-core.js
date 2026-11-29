@@ -161,7 +161,92 @@ const FlameCore = (() => {
     return Math.round(ns) + ' ns';
   }
 
+  // ---- CPU call paths (payload from dbtp/callpaths.py: kind "cpu") ----
+
+  // One bar per call of one thread, from its ordered enter/exit events. x is the thread's instructions
+  // executed before the event; depth 0 is the thread itself. Calls still open when the list ends (a
+  // capped list, or exit() inside a call) close at the list's end and are marked open.
+  function callBars(p, thread) {
+    const t = p.threads[thread], N = p.nodes, E = t.events, last = E.icount.length - 1;
+    const end = t.capped && last >= 0 ? E.icount[last] : t.instructions;
+    const bars = [{depth: 0, x0: 0, x1: end, node: t.root, label: t.label, open: false}], stack = [];
+    for (let k = 0; k <= last; k++) {
+      if (E.kind[k] === 0) {
+        const bar = {depth: stack.length + 1, x0: E.icount[k], x1: end, node: E.node[k],
+                     label: p.frames[N.frame[E.node[k]]], open: true};
+        bars.push(bar);
+        stack.push(bar);
+      } else {
+        const bar = stack.pop();
+        if (bar) { bar.x1 = E.icount[k]; bar.open = false; }
+      }
+    }
+    return bars;
+  }
+
+  // Ordered events as written by dbtp/callpaths.py: e = entered node or -1 for an exit (which closes the
+  // innermost open call), d = instructions since the previous event. Returns {kind, node, icount}.
+  function decodeEvents(x) {
+    const kind = [], node = [], icount = [], stack = [];
+    let at = 0;
+    for (let k = 0; k < x.e.length; k++) {
+      at += x.d[k];
+      if (x.e[k] >= 0) { kind.push(0); node.push(x.e[k]); stack.push(x.e[k]); }
+      else { kind.push(1); node.push(stack.length ? stack.pop() : -1); }
+      icount.push(at);
+    }
+    return {kind, node, icount};
+  }
+
+  // Function names from the thread root (excluded) down to a call-tree node.
+  function nodePath(p, node) {
+    const path = [];
+    for (let n = node; n >= 0 && p.nodes.frame[n] >= 0; n = p.nodes.parent[n]) path.push(p.frames[p.nodes.frame[n]]);
+    return path.reverse();
+  }
+
+  // Call paths of the chosen threads merged by function name. value is inclusive (own + callees) in the
+  // chosen metric, self is exclusive; instructions/flops/bytes are inclusive and self* exclusive; calls
+  // are the calls made on this path. Children are sorted largest first.
+  function cctTree(p, threads, metric) {
+    const N = p.nodes, column = N[metric];
+    const make = (key, label, level) => ({key, label, level, value: 0, self: 0, calls: 0, instructions: 0, flops: 0,
+                                          bytes: 0, selfInstructions: 0, selfFlops: 0, selfBytes: 0, first: null,
+                                          children: [], kids: new Map()});
+    const root = make('', threads.length === 1 ? p.threads[threads[0]].label : 'All threads', 'root');
+    const merged = new Map(threads.map(t => [p.threads[t].root, root]));
+    for (let i = 0; i < N.parent.length; i++) {
+      let m = merged.get(i);
+      if (!m) {
+        const parent = merged.get(N.parent[i]);
+        if (!parent) continue;
+        const label = p.frames[N.frame[i]];
+        m = parent.kids.get(label);
+        if (!m) { m = make(parent.key + '\u0001' + label, label, 'function'); parent.kids.set(label, m); }
+        merged.set(i, m);
+      }
+      m.self += column[i] ?? 0;
+      m.calls += N.calls[i];
+      m.selfInstructions += N.instructions[i];
+      m.selfFlops += N.flops[i];
+      m.selfBytes += N.bytes[i];
+      if (m.first == null && N.frame[i] >= 0) m.first = i;
+    }
+    (function finish(n) {
+      n.children = [...n.kids.values()];
+      delete n.kids;
+      n.value = n.self; n.instructions = n.selfInstructions; n.flops = n.selfFlops; n.bytes = n.selfBytes;
+      for (const c of n.children) {
+        finish(c);
+        n.value += c.value; n.instructions += c.instructions; n.flops += c.flops; n.bytes += c.bytes;
+      }
+      n.children.sort((a, b) => b.value - a.value);
+    })(root);
+    return root;
+  }
+
   return {NO_LAYER, NO_ROLE, DENSITY_LIMITS, launchPath, chartBars, mergeTree, densityBin, stepLaunches,
-          resolveTarget, defaultStep, scopeTimed, scopeMetric, clampView, segmentLabel, formatCount, formatTime};
+          resolveTarget, defaultStep, scopeTimed, scopeMetric, clampView, segmentLabel, formatCount, formatTime,
+          callBars, nodePath, cctTree, decodeEvents};
 })();
 if (typeof module === 'object') module.exports = FlameCore;

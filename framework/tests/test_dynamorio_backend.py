@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Tests for the DynamoRIO backend's CPU and Metal converters (dynamorio.py)."""
 import ctypes
+import json
 import os
 from pathlib import Path
 import runpy
@@ -9,6 +10,9 @@ import time
 import unittest
 
 from dbtp.backends import dynamorio
+from dbtp.callpaths import load_callpaths
+
+W1 = Path(__file__).resolve().parents[2] / "workloads" / "bin" / "w1_scalar"
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOL = ROOT / "dynamorio"
@@ -165,6 +169,83 @@ class MetalEvents(unittest.TestCase):
         self.assertEqual(capture["kernels"][0]["call_sites"], [{"frames": [dispatch], "count": 2}])
         (kernel,) = [row for row in slices if row["kind"] == "gpu_kernel"]
         self.assertEqual(kernel["args"]["call_sites"], [{"frames": [dispatch], "count": 2}])
+
+
+class CallPaths(unittest.TestCase):
+    MODULE = "/nonexistent/libfoo.dylib"
+
+    def client_file(self, directory, frames, pcs, node_frames):
+        count = len(node_frames)
+        data = {"schema": "dbtp.callpaths/1", "tool": "dynamorio", "event_limit": 10,
+                "frames": frames, "frame_pcs": pcs,
+                "nodes": {"parent": [-1] + [0] * (count - 1), "frame": node_frames,
+                          **{c: [1] * count for c in ("calls", "instructions", "flops", "bytes_read",
+                                                      "bytes_written")}},
+                "threads": [{"id": 1, "label": "main", "root": 0, "instructions": count,
+                             "events": {"kind": [], "node": [], "icount": []}, "events_total": 0,
+                             "capped": False, "unmatched_returns": 0}]}
+        path = Path(directory) / "callpaths.dynamorio.json"
+        path.write_text(json.dumps(data))
+        return path
+
+    def convert(self, directory, rows, frames, pcs, node_frames):
+        block_functions = {}
+        _, slices, _ = dynamorio.cpu_events(cpu_trace(directory, rows), TOOL, {}, block_functions)
+        out = Path(directory) / "callpaths.json"
+        dynamorio.name_callpaths(self.client_file(directory, frames, pcs, node_frames),
+                                 block_functions, out)
+        return slices, load_callpaths(out)
+
+    def test_frames_take_the_slice_name_of_the_block_at_their_target(self):
+        rows = [bb(0x104000, self.MODULE, 0x4000, "f", 0, 10),
+                bb(0x108000, self.MODULE, 0x8000, "f", 0, 3)]
+        frames = [{"name": "f", "module": "libfoo.dylib"}, {"name": "f", "module": "libfoo.dylib"},
+                  {"name": "0x999000", "module": "?"}]
+        with tempfile.TemporaryDirectory() as directory:
+            slices, cp = self.convert(directory, rows, frames, [0x104000, 0x108000, 0x999000],
+                                      [-1, 0, 1, 2])
+        self.assertNotIn("frame_pcs", cp)
+        self.assertEqual({row["name"] for row in slices}, {"f [+0x4000]", "f [+0x8000]"})
+        self.assertEqual(cp["frames"], [{"name": "f [+0x4000]", "module": "libfoo.dylib"},
+                                        {"name": "f [+0x8000]", "module": "libfoo.dylib"},
+                                        {"name": "0x999000", "module": "?"}])
+        self.assertEqual(cp["nodes"]["frame"], [-1, 0, 1, 2])
+
+    def test_targets_in_one_function_share_one_frame(self):
+        # A call into the middle of g (a stub after g, named g by drsyms) is g's code in the
+        # per-function counts, so its frame is g too.
+        rows = [bb(0x104000, self.MODULE, 0x4000, "g", 0, 4),
+                bb(0x104194, self.MODULE, 0x4194, "g", 0x194, 4, ninstr=3)]
+        frames = [{"name": "g", "module": "libfoo.dylib"}, {"name": "g", "module": "libfoo.dylib"}]
+        with tempfile.TemporaryDirectory() as directory:
+            _, cp = self.convert(directory, rows, frames, [0x104000, 0x104194], [-1, 0, 1])
+        self.assertEqual(cp["frames"], [{"name": "g", "module": "libfoo.dylib"}])
+        self.assertEqual(cp["nodes"]["frame"], [-1, 0, 0])
+
+
+    def test_calls_into_stubs_are_named_after_the_stub_target(self):
+        rows = [bb(0x104000, self.MODULE, 0x4000, "g", 0, 4),
+                bb(0x104194, self.MODULE, 0x4194, "g", 0x194, 4, ninstr=3)]
+        frames = [{"name": "g", "module": "libfoo.dylib"}, {"name": "g", "module": "libfoo.dylib"}]
+        with tempfile.TemporaryDirectory() as directory:
+            block_functions = {}
+            dynamorio.cpu_events(cpu_trace(directory, rows), TOOL, {}, block_functions)
+            out = Path(directory) / "callpaths.json"
+            dynamorio.name_callpaths(self.client_file(directory, frames, [0x104000, 0x104194], [-1, 0, 1]),
+                                     block_functions, out, stubs={0x104194: "printf (stub)"})
+            cp = load_callpaths(out)
+        self.assertEqual(cp["frames"], [{"name": "g", "module": "libfoo.dylib"},
+                                        {"name": "printf (stub)", "module": "libfoo.dylib"}])
+
+    @unittest.skipUnless(W1.is_file(), "workloads/bin/w1_scalar is not built in this tree")
+    def test_stub_names_come_from_the_binarys_indirect_symbols(self):
+        with tempfile.TemporaryDirectory() as directory:
+            log = Path(directory) / "dbtprof.big.log"
+            log.write_text(f"start,pid=1\nmodule,load,0x100ca0000,0x100cac000,w1_scalar,{W1}\n"
+                           "module,load,0x200000000,0x200004000,libgone.dylib,/nonexistent/libgone.dylib\n")
+            names = dynamorio.stub_names(log, [0x100ca0744, 0x100ca0750, 0x100ca075c, 0x100ca0460, 0x200000010])
+        self.assertEqual(names, {0x100ca0744: "free (stub)", 0x100ca0750: "malloc (stub)",
+                                 0x100ca075c: "printf (stub)"})
 
 
 class ClientBuild(unittest.TestCase):

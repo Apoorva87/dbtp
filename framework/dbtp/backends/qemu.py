@@ -3,12 +3,14 @@
 from collections import Counter, defaultdict
 from decimal import Decimal
 import hashlib
+import os
 from pathlib import Path
 import re
 import shlex
 import shutil
 import subprocess
 
+from .qemu_support.callpaths import write_callpaths
 from .qemu_support.vm import boot
 from ..trace import SCHEMA
 
@@ -24,6 +26,11 @@ PLUGIN_OPTIONS = {
     f"zva_bytes={DCZVA_BYTES}": "DC ZVA block size: 4 << DCZID_EL0.BS for QEMU -cpu max.",
     "syms": "Load the fixed ELF symbol address ranges for attribution.",
     "out": "Write the plugin's per-function counters and mnemonic mix on exit.",
+}
+CALL_EVENTS = 2_000_000
+CALLPATH_OPTIONS = {
+    "callpaths": "Write per-guest-thread call paths (dbtp.callpaths/1), threads keyed by TTBR0_EL1 and TPIDR_EL0.",
+    "call_events": "Enter/exit events kept per guest thread; the call tree is never capped.",
 }
 COUNTER_NAMES = {"insns": "instructions", "ld_bytes": "bytes_read", "st_bytes": "bytes_written"}
 # Mnemonics whose bytes a plugin without helper accounting (no helper_mem= in
@@ -100,6 +107,11 @@ def function_slices(functions, mixes, header):
     return slices
 
 
+def callpaths_enabled():
+    """Call paths are on in --mode cpu; DBTP_QEMU_CALLPATHS=0 turns them off to measure their overhead."""
+    return os.environ.get("DBTP_QEMU_CALLPATHS", "1") not in ("0", "off")
+
+
 def collect(*, spec, root, run_dir, mode):
     config = spec.get("qemu")
     if config is None:
@@ -153,6 +165,11 @@ def collect(*, spec, root, run_dir, mode):
     ]
     plugin_report = raw / "counts.log"
     options = [str(artifacts["plugin"]), "regs=on", "mem=on", "flops=on", f"zva_bytes={DCZVA_BYTES}"]
+    callpaths = callpaths_enabled()
+    call_events = int(spec.get("call_events", CALL_EVENTS))
+    plugin_callpaths = raw / "callpaths.plugin.json"
+    if callpaths:
+        options += [f"callpaths={plugin_callpaths}", f"call_events={call_events}"]
     for name, syms in binaries:
         shutil.copy2(artifacts[name], share / name)
         shutil.copyfile(syms, raw / syms.name)
@@ -174,6 +191,12 @@ def collect(*, spec, root, run_dir, mode):
     if not functions:
         raise ValueError(f"No collected functions for {symbols.name}. See {plugin_report}")
     slices = function_slices(functions, {name: mixes[symbols.name, name] for name in functions}, header)
+    callpath_summary = None
+    if callpaths:
+        if not plugin_callpaths.is_file():
+            raise ValueError(f"The QEMU plugin wrote no call paths. See {raw / 'plugin.log'}")
+        callpath_summary = write_callpaths(plugin_callpaths, raw / "callpaths.json", symbols.stem,
+                                           sum(values["instructions"] for values in functions.values()))
     output = [(share / (name + ".stdout")).read_text() for name, _ in binaries]
     guest_wall_ns = int(Decimal((share / (config["guest_binary"] + ".time")).read_text().strip()) * 10**9)
     run = dict(workload=spec["name"], tool="qemu", manifest="manifest.json",
@@ -185,7 +208,8 @@ def collect(*, spec, root, run_dir, mode):
                     commands=[dict(argv=host_cmd, cwd=str(host_cwd)), argv, *[f"guest$ {cmd}" for cmd in guest]],
                     identity=dict(baseline=[native.stdout.decode()], profiled=output),
                     note="Function totals are counted by QEMU TCG. The guest ran offline with a snapshot of the base image.",
-                    qemu=dict(plugin_options=PLUGIN_OPTIONS, plugin_source=str(root / "qemu/scripts/plugin/dbtprof.c"),
+                    qemu=dict(plugin_options={**PLUGIN_OPTIONS, **(CALLPATH_OPTIONS if callpaths else {})},
+                              plugin_source=str(root / "qemu/scripts/plugin/dbtprof.c"),
                               gemm_shape=config.get("gemm_shape"),
                               memory_helpers=dict(
                                   header=header, dc_zva_bytes=DCZVA_BYTES,
@@ -193,6 +217,13 @@ def collect(*, spec, root, run_dir, mode):
                                         "and the DC ZVA block size, because QEMU's helpers write host memory "
                                         "without memory callbacks."),
                                   evidence=str(root / "qemu/notes/2026-11-29-review-fixes.md"))))
+    if callpath_summary:
+        metadata["qemu"]["callpaths"] = dict(
+            callpath_summary, file="raw/callpaths.json", plugin_file="raw/callpaths.plugin.json",
+            note=("Guest threads are keyed by TTBR0_EL1 base and TPIDR_EL0, never by vCPU. Node counts are "
+                  "exclusive. A jump to a function start without a link (B, B.cond, BR) is a tail call that "
+                  "replaces the top frame, unless x30 shows a call through code outside the symbol map (a PLT "
+                  "stub, _init): see the header of qemu/scripts/plugin/dbtprof.c."))
     if "hoisted_function" in config:
         name = config["hoisted_function"]
         default = regions[Path(config["default_symbols"]).name][name]

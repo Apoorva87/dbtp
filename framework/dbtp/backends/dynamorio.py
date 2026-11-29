@@ -14,8 +14,10 @@ import time
 
 from ..trace import SCHEMA, validate
 
-CAPABILITIES = ("CPU function and block counts", "CPU operand bytes",
+CAPABILITIES = ("CPU function and block counts", "CPU operand bytes", "CPU call paths",
                 "Metal launch aggregates", "Metal command-buffer GPU time")
+CALL_EVENTS = 2_000_000  # call and return events kept per thread (spec: call_events)
+CLIENT_CALLPATHS = "callpaths.dynamorio.json"  # the client's file, before frame naming
 
 
 def run_command(argv, cwd, env, raw, label, timeout=60):
@@ -91,7 +93,9 @@ def event(kind, track, name, counters=None, args=None, source=None, **timing):
             **timing}
 
 
-def cpu_events(trace_file, tool, files):
+def cpu_events(trace_file, tool, files, block_functions=None):
+    """CPU function slices from dbtprof.big.log. When block_functions is a dict, it also receives
+    {block start address: (slice name, module)} for every executed block."""
     aggregate = runpy.run_path(str(tool / "scripts/aggregate.py"))
     blocks, records = aggregate["parse"](trace_file)
     if len(records["summary"]) != 1 or not any(block["count"] for block in blocks):
@@ -100,9 +104,10 @@ def cpu_events(trace_file, tool, files):
     # One function per module and entry: names alone merge distinct functions, because drsyms'
     # default demangling drops template arguments and parameter types.
     functions = defaultdict(Counter)
-    addresses, bases = {}, {}
+    addresses, bases, block_keys = {}, {}, {}
     for block, resolved in zip(executed, aggregate["resolve"](executed)):
         key = (resolved["module"], resolved["entry"], resolved["function"])
+        block_keys[block["start"]] = key
         bases[key] = resolved["basis"]
         totals = functions[key]
         count = block["count"]
@@ -122,7 +127,7 @@ def cpu_events(trace_file, tool, files):
     names = Counter((Path(image).name, name) for image, _, name in functions)
     sources = {"drsyms": "drsyms (DynamoRIO)", "nm": "nm on the module file",
                "dladdr": "dladdr nearest exported symbol (dyld shared cache)"}
-    slices, aggregates = [], []
+    slices, aggregates, slice_names = [], [], {}
     for key, counts in sorted(functions.items(), key=lambda item: (item[0][0], item[0][2],
                                                                    item[0][1] or 0)):
         image, entry, name = key
@@ -142,11 +147,83 @@ def cpu_events(trace_file, tool, files):
             name = f"{name} [+{entry:#x}]"
         elif names[module, name] > 1:
             name = f"{name} [{entry:#x}]"
+        slice_names[key] = (name, module)
         slices.append(event("cpu_function", "cpu:process", name, counters, args, source))
         aggregates.append({"kind": "cpu_function", "name": name, "module": module,
                            "calls": counters.get("calls"), "count": counters.get("calls"),
                            "counters": counters})
+    if block_functions is not None:
+        block_functions.update({start: slice_names[key] for start, key in block_keys.items()})
     return [{"id": "cpu:process", "kind": "cpu_thread", "name": "CPU process totals"}], slices, aggregates
+
+
+STUB_SECTIONS = ("(__TEXT,__stubs)", "(__TEXT,__auth_stubs)")
+
+
+def stub_names(log_file, pcs):
+    """{pc: "<symbol> (stub)"} for the pcs that are Mach-O symbol stubs of a module on disk.
+
+    A call through a stub (adrp; ldr; br) targets the stub, which the per-function slices count as
+    part of the function placed before the stub section; naming the frame after the stub's symbol
+    keeps that from looking like a call of that function. Modules come from the client's
+    "module,load,start,end,name,path" lines; otool -Iv lists each stub's address and symbol."""
+    pcs = sorted(set(pcs))
+    names = {}
+    for line in Path(log_file).read_text(errors="replace").splitlines():
+        if not line.startswith("module,load,"):
+            continue
+        _, _, start, end, _, path = line.split(",", 5)
+        start, end = int(start, 16), int(end, 16)
+        inside = [pc for pc in pcs if start <= pc < end]
+        if not inside or not Path(path).is_file():
+            continue
+        try:
+            loads = subprocess.run(["otool", "-l", path], capture_output=True, text=True, check=True).stdout
+            table = subprocess.run(["otool", "-Iv", path], capture_output=True, text=True, check=True).stdout
+        except (OSError, subprocess.CalledProcessError):
+            continue
+        text = re.search(r"segname __TEXT\n\s+vmaddr (0x[0-9a-f]+)", loads)
+        if not text:
+            continue
+        slide = start - int(text[1], 16)
+        section = None
+        stubs = {}
+        for row in table.splitlines():
+            if row.startswith("Indirect symbols for "):
+                section = row.split()[3]
+            elif section in STUB_SECTIONS and (match := re.match(r"(0x[0-9a-f]+)\s+\S+\s+(\S+)", row)):
+                symbol = match[2][1:] if match[2].startswith("_") else match[2]
+                stubs[int(match[1], 16) + slide] = f"{symbol} (stub)"
+        names.update({pc: stubs[pc] for pc in inside if pc in stubs})
+    return names
+
+
+def name_callpaths(client_file, block_functions, output, stubs=None):
+    """Write dbtp.callpaths/1 with each frame named as the per-function slices name its code.
+
+    The client names frames with drsyms only, and records each frame's call target in frame_pcs.
+    The target is where the callee's first block starts, so the frame gets that block's slice
+    name: the per-function counts and the call paths then use one name for one function, also
+    for shared-cache code that only the backend's dladdr fallback can name. A target that is a
+    symbol stub (stub_names) is named after the stub's symbol instead.
+    """
+    stubs = stubs or {}
+    data = json.loads(Path(client_file).read_text())
+    pcs = data.pop("frame_pcs")
+    if len(pcs) != len(data["frames"]):
+        raise ValueError(f"{client_file}: frame_pcs and frames have different lengths")
+    frames, index, remap = [], {}, []
+    for frame, pc in zip(data["frames"], pcs):
+        name, module = block_functions.get(pc, (frame["name"], frame["module"]))
+        name = stubs.get(pc, name)
+        if (name, module) not in index:
+            index[name, module] = len(frames)
+            frames.append({"name": name, "module": module})
+        remap.append(index[name, module])
+    data["frames"] = frames
+    data["nodes"]["frame"] = [-1 if frame < 0 else remap[frame] for frame in data["nodes"]["frame"]]
+    Path(output).write_text(json.dumps(data, separators=(",", ":")) + "\n")
+    return data
 
 
 def metal_callers(raw_file, capture_tools):
@@ -265,13 +342,20 @@ def collect(*, spec, root, run_dir, mode):
     repetitions = spec.get("reps", 3)
     if type(repetitions) is not int or repetitions < 1:
         raise ValueError("DynamoRIO repetitions must be a positive integer")
+    call_events = spec.get("call_events", CALL_EVENTS)
+    if type(call_events) is not int or not 0 < call_events < 2 ** 32:
+        raise ValueError("call_events must be a positive integer below 2^32")
     samples = {"baseline": [], "profiled": []}
     identity = {"baseline": [], "profiled": []}
     for rep in range(repetitions):
         trial = raw if rep == 0 else raw / f"trial-{rep + 1}"
         trial.mkdir(exist_ok=True)
         trial_trace = trial / "dbtprof.big.log"
-        options = ["-nocount", "-metal", trial / "metal"] if mode == "metal" else []
+        if mode == "metal":
+            options = ["-nocount", "-metal", trial / "metal"]
+        else:
+            # Every trial runs the same instrumentation, so the timing samples agree.
+            options = ["-callpaths", trial / CLIENT_CALLPATHS, "-call_events", call_events]
         baseline, baseline_ns = execute(workload, f"baseline-{rep + 1}")
         profiled, profiled_ns = execute([drrun, "-c", client, "-out", trial_trace,
                                          *options, "--", *workload], f"profiled-{rep + 1}")
@@ -286,7 +370,11 @@ def collect(*, spec, root, run_dir, mode):
     prefix = raw / "metal"
     files = source_index(root, spec)
     if mode == "cpu":
-        tracks, slices, aggregates = cpu_events(trace_file, tool, files)
+        block_functions = {}
+        tracks, slices, aggregates = cpu_events(trace_file, tool, files, block_functions)
+        recorded = json.loads((raw / CLIENT_CALLPATHS).read_text())
+        name_callpaths(raw / CLIENT_CALLPATHS, block_functions, raw / "callpaths.json",
+                       stubs=stub_names(trace_file, recorded["frame_pcs"]))
     else:
         convert = runpy.run_path(str(tool / "scripts/metal_capture.py"))["convert"]
         capture = convert(prefix, spec["name"], binary)
@@ -321,4 +409,6 @@ def collect(*, spec, root, run_dir, mode):
                 "identity": identity, "note": note,
                 "timing_ns": {key: {"samples": times, "min": min(times), "median": median(times)}
                               for key, times in samples.items()}}
+    if mode == "cpu":
+        metadata["call_events"] = call_events
     return validate(trace), metadata

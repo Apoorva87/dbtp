@@ -1,0 +1,264 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@TITLE@ · merged flame graph</title>
+@THEME@
+<link rel="stylesheet" href="flame.css">
+<style>
+.crumbs { font-size: .85rem; margin: .4rem 0; overflow-wrap: anywhere; }
+.crumbs button { border: 0; border-radius: 0; background: none; padding: 0; text-decoration: underline; font-size: inherit; color: var(--link); }
+input[type=search] { width: 14rem; }
+</style>
+<body>
+@HEADER@<main>
+<p class="lead">Where the work goes, with every identical call path added up. Width is the share of the chosen cost, including callees; the top row is everything in scope and each row below splits its parent, the gap at the right being the parent&rsquo;s own code. Click a block to zoom into it.</p>
+<div class="controls">
+  <span class="segmented" role="group" aria-label="Width by">Width by
+    <button type="button" data-metric="instructions">Instructions</button><button type="button" data-metric="flops">FLOPs</button><button type="button" data-metric="bytes">Bytes</button><button type="button" data-metric="calls">Calls</button></span>
+  <label>Threads <select id="threads"></select></label>
+  <label>Search <input id="search" type="search" placeholder="e.g. dot"></label>
+</div>
+<p id="metric-note" class="note"></p>
+<p id="crumbs" class="crumbs"></p>
+<div class="chart"><canvas id="chart" tabindex="0" role="img" aria-label="Merged flame graph of call paths; the table below lists the heaviest paths"></canvas><div id="tip" class="tip" hidden></div></div>
+<p id="match" class="note"></p>
+<div id="legend" class="legend"></div>
+<div class="below">
+  <section id="details" class="panel" aria-live="polite"></section>
+  <section class="panel"><h2 id="table-title"></h2><p id="table-note" class="note"></p><div class="table-wrap"><table id="table"></table></div></section>
+</div>
+</main>
+<script src="flame-core.js"></script>
+<script src="flame-data.js"></script>
+<script>
+'use strict';
+const P = FLAME, C = FlameCore, N = P.nodes;
+const $ = id => document.getElementById(id);
+const ROW = 22, GAP = 2, LABEL_MIN = 24;
+const METRICS = {instructions: 'Instructions', flops: 'FLOPs', bytes: 'Bytes loaded + stored', calls: 'Calls'};
+const state = {metric: 'instructions', threads: 'all', query: '', zoom: null, selected: null, hover: null};
+let tree = null, rects = [];
+
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const tag = text => el('small', text, 'tag');
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const insns = v => C.formatCount(v, '').trim() + ' instructions';
+const formatValue = (metric, v) => metric === 'flops' ? C.formatCount(v, 'FLOP') : metric === 'bytes' ? C.formatCount(v, 'B')
+  : metric === 'instructions' ? C.formatCount(v, '') : Math.round(v).toLocaleString();
+
+// ---- Controls -------------------------------------------------------------------------------
+const threads = $('threads');
+if (P.threads.length > 1) threads.add(new Option(`All ${P.threads.length} threads`, 'all'));
+P.threads.forEach((t, i) => threads.add(new Option(`${t.label} · ${insns(t.instructions)}`, String(i))));
+for (const button of document.querySelectorAll('[data-metric]')) button.onclick = () => { state.metric = button.dataset.metric; rebuild(); };
+threads.onchange = () => { state.threads = threads.value; rebuild(); };
+$('search').oninput = e => { state.query = e.target.value.trim().toLowerCase(); render(); };
+const chosen = () => state.threads === 'all' ? P.threads.map((_, i) => i) : [Number(state.threads)];
+
+function rebuild(keep) {
+  for (const button of document.querySelectorAll('[data-metric]')) button.setAttribute('aria-pressed', String(button.dataset.metric === state.metric));
+  tree = C.cctTree(P, chosen(), state.metric);
+  (function parent(n) { for (const c of n.children) { c.parent = n; parent(c); } })(tree);
+  if (!keep) { state.zoom = tree; state.selected = null; }
+  const list = chosen(), unmatched = list.reduce((s, i) => s + P.threads[i].unmatched, 0);
+  $('metric-note').textContent = `${METRICS[state.metric]} over every call on each path, ${list.length === 1 ? 'in ' + P.threads[list[0]].label : 'in all ' + list.length + ' threads'} (counted).`
+    + (unmatched ? ` ${plural(unmatched, 'return')} did not match an open call (longjmp, exception unwinding or a jump written as a return); the stack was left as it was, so the code after each is counted in the innermost call still open.` : '');
+  render();
+}
+
+// ---- Drawing --------------------------------------------------------------------------------
+const canvas = $('chart'), ctx = canvas.getContext('2d');
+function tokens() {
+  const css = getComputedStyle(document.documentElement), get = n => css.getPropertyValue(n).trim();
+  return {fills: ['--axis', '--d1', '--d2', '--d3', '--d4', '--d5'].map(get), deemph: get('--deemph'), ink: get('--ink'), surface: get('--surface')};
+}
+function light(hex) {
+  const v = parseInt(hex.replace('#', ''), 16), c = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map(x => {
+    x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.3;
+}
+function fitText(text, width) {
+  if (ctx.measureText(text).width <= width) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ctx.measureText(text.slice(0, mid) + '…').width <= width) lo = mid; else hi = mid - 1; }
+  return lo ? text.slice(0, lo) + '…' : '';
+}
+const matches = n => state.query && n.label.toLowerCase().includes(state.query);
+function place() {
+  rects = [];
+  const width = canvas.clientWidth;
+  (function put(n, depth, x0, w) {
+    if (w < 0.5) return;
+    rects.push({node: n, depth, x0, x1: x0 + w});
+    let x = x0;
+    for (const c of n.children) { const cw = n.value ? w * c.value / n.value : 0; put(c, depth + 1, x, cw); x += cw; }
+  })(state.zoom, 0, 0, width);
+}
+function paint() {
+  const t = tokens(), dpr = window.devicePixelRatio || 1, width = canvas.clientWidth;
+  const depth = rects.reduce((d, r) => Math.max(d, r.depth), 0), height = (depth + 1) * (ROW + GAP) + 2;
+  canvas.style.height = height + 'px';
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = t.surface; ctx.fillRect(0, 0, width, height);
+  ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  for (const r of rects) {
+    const n = r.node, w = r.x1 - r.x0, drawn = w > GAP + 2 ? w - GAP : Math.max(w, 1), y = r.depth * (ROW + GAP);
+    const fill = state.query && !matches(n) ? t.deemph : t.fills[C.densityBin(n.flops, n.bytes, P.ridge)];
+    ctx.fillStyle = fill;
+    ctx.beginPath(); ctx.roundRect(r.x0, y, drawn, ROW, drawn > 6 ? 3 : 0); ctx.fill();
+    if (drawn >= LABEL_MIN) {
+      const text = fitText(n.label, drawn - 8);
+      if (text) { ctx.fillStyle = light(fill) ? '#191919' : '#ffffff'; ctx.fillText(text, r.x0 + 4, y + ROW / 2); }
+    }
+  }
+  for (const [n, line] of [[state.hover, 1], [state.selected, 2]]) {
+    const r = n && rects.find(x => x.node === n);
+    if (!r) continue;
+    ctx.strokeStyle = t.ink; ctx.lineWidth = line;
+    ctx.strokeRect(r.x0 + line / 2, r.depth * (ROW + GAP) + line / 2, Math.max(r.x1 - r.x0 - GAP, 1) - line, ROW - line);
+  }
+}
+function render() { place(); paint(); crumbs(); searchNote(); legend(); details(state.selected); table(); }
+
+// ---- Words around the chart -----------------------------------------------------------------
+function crumbs() {
+  const box = $('crumbs'), chain = [];
+  for (let n = state.zoom; n; n = n.parent) chain.unshift(n);
+  box.replaceChildren(el('span', 'Zoom: '));
+  chain.forEach((n, i) => {
+    if (i) box.append(' › ');
+    if (n === state.zoom) box.append(el('b', n.label));
+    else { const b = el('button', n.label); b.type = 'button'; b.onclick = () => { state.zoom = n; render(); }; box.append(b); }
+  });
+  if (state.zoom !== tree) box.append(el('span', ' (Escape zooms out)', 'note'));
+}
+function searchNote() {
+  if (!state.query) { $('match').textContent = ''; return; }
+  let total = 0, hits = 0;
+  (function walk(n) { if (matches(n)) { total += n.value; hits++; return; } n.children.forEach(walk); })(tree);
+  $('match').textContent = `matches: ${(100 * total / (tree.value || 1)).toFixed(1)}% of ${METRICS[state.metric]} in scope (${plural(hits, 'block')}, each matching subtree counted once).`;
+}
+function legend() {
+  const box = $('legend');
+  box.replaceChildren(el('span', 'Colour: compute density (FLOP/B), including callees'));
+  const limits = C.DENSITY_LIMITS.map(x => x * P.ridge), round = x => Number(x.toPrecision(2)).toLocaleString();
+  ['< ' + round(limits[0]), ...limits.slice(0, -1).map((x, i) => round(x) + '–' + round(limits[i + 1])), '≥ ' + round(limits[3])].forEach((text, i) => {
+    const s = el('span'), sw = el('i'); sw.style.background = `var(--d${i + 1})`; s.append(sw, text); box.append(s); });
+  const s = el('span'), sw = el('i'); sw.style.background = 'var(--axis)'; s.append(sw, 'no loads or stores'); box.append(s);
+  if (state.query) { const m = el('span'), mw = el('i'); mw.style.background = 'var(--deemph)'; m.append(mw, 'does not match the search'); box.append(m); }
+  box.append(el('span', `Ridge ${round(P.ridge)} FLOP/B (${P.ridgeSource}): below it code is memory-bound.`));
+}
+function density(n) {
+  if (!n.bytes) return '— (no loads or stores)';
+  const d = n.flops / n.bytes, ratio = d / P.ridge;
+  return `${Number(d.toPrecision(3)).toLocaleString()} FLOP/B · ${ratio < 1 ? 'memory-bound' : 'compute-bound'} (${Number(ratio.toPrecision(2))}× ridge)`;
+}
+function pathOf(n) { const names = []; for (let x = n; x && x !== tree; x = x.parent) names.unshift(x.label); return names; }
+function details(n) {
+  const box = $('details');
+  box.replaceChildren();
+  if (!n) { box.append(el('h2', 'Details'), el('p', 'Hover over a block to see its costs; click it to zoom in and show them here.', 'note')); return; }
+  const h = el('h2', n.label); h.append(tag(n === tree ? 'Scope' : 'Function')); box.append(h);
+  const dl = el('dl');
+  const row = (label, value, source) => { const dd = el('dd', value); if (source) dd.append(tag(source)); dl.append(el('dt', label), dd); };
+  row('Share', `${(100 * n.value / (tree.value || 1)).toFixed(1)}% of ${METRICS[state.metric]} in scope`);
+  if (n !== tree) row('Calls on this path', n.calls.toLocaleString(), 'counted');
+  row('Instructions', `${C.formatCount(n.instructions, '')} incl. · ${C.formatCount(n.selfInstructions, '')} own`, 'counted');
+  row('FLOPs', `${C.formatCount(n.flops, 'FLOP')} incl. · ${C.formatCount(n.selfFlops, 'FLOP')} own`, 'counted');
+  row('Bytes loaded + stored', `${C.formatCount(n.bytes, 'B')} incl. · ${C.formatCount(n.selfBytes, 'B')} own`, 'counted');
+  row('Compute density', density(n), 'from counted values');
+  box.append(dl);
+  const path = pathOf(n);
+  if (path.length) { box.append(el('p', 'Path (outermost first)', 'note')); const ol = el('ol', null, 'stack'); path.forEach((x, i) => ol.append(el('li', x, i === path.length - 1 ? 'here' : ''))); box.append(ol); }
+  if (n.first != null) {
+    const thread = P.threads.find(t => { for (let x = n.first; x >= 0; x = N.parent[x]) if (x === t.root) return true; return false; });
+    if (thread) {
+      const actions = el('p', null, 'actions'), a = el('a', 'First call in the flame chart ↗');
+      a.href = 'flame.html?thread=' + encodeURIComponent(thread.id) + '&node=' + n.first;
+      actions.append(a); box.append(actions);
+    }
+  }
+}
+// Table twin: the call paths whose own code carries the most of the metric, inside the zoomed block.
+function table() {
+  const all = [];
+  (function walk(n) { all.push(n); n.children.forEach(walk); })(state.zoom);
+  all.sort((a, b) => b.self - a.self);
+  const top = all.filter(n => n.self > 0).slice(0, 25), total = tree.value || 1, paths = top.map(pathOf);
+  let shared = 0;
+  while (paths.length && paths.every(x => shared < x.length - 1 && x[shared] === paths[0][shared])) shared++;
+  $('table-title').textContent = 'Heaviest paths inside ' + state.zoom.label;
+  $('table-note').textContent = `${top.length} of ${plural(all.length, 'path')}, by ${METRICS[state.metric]} in the function itself (callees excluded). Click a path to select its block.`
+    + (shared ? ' Every path below starts with ' + paths[0].slice(0, shared).join(' › ') + ' › …' : '');
+  const t = $('table');
+  t.replaceChildren();
+  const head = el('tr');
+  for (const [label, source] of [['Path'], [METRICS[state.metric] + ', own code', 'counted'], ['Including callees', 'counted'], ['Calls', 'counted'], ['Share of scope']]) {
+    const th = el('th', label); th.scope = 'col'; if (source) th.append(tag(source)); head.append(th);
+  }
+  const thead = el('thead'); thead.append(head); t.append(thead);
+  const body = el('tbody');
+  top.forEach((n, row) => {
+    const tr = el('tr'), cell = el('td'), label = paths[row].length ? (shared ? '… › ' : '') + paths[row].slice(shared).join(' › ') : n.label + ' (own code)';
+    const pick = el('button', label); pick.type = 'button';
+    pick.onclick = () => { state.selected = n; render(); };
+    cell.append(pick); tr.append(cell);
+    for (const v of [formatValue(state.metric, n.self), formatValue(state.metric, n.value), n.calls.toLocaleString(), (100 * n.self / total).toFixed(1) + '%']) tr.append(el('td', v));
+    body.append(tr);
+  });
+  t.append(body);
+}
+
+// ---- Interaction ----------------------------------------------------------------------------
+function hit(mx, my) {
+  const depth = Math.floor(my / (ROW + GAP));
+  return rects.find(r => r.depth === depth && mx >= r.x0 && mx < r.x1)?.node || null;
+}
+const tip = $('tip');
+canvas.addEventListener('pointermove', e => {
+  const box = canvas.getBoundingClientRect(), mx = e.clientX - box.left, my = e.clientY - box.top, n = hit(mx, my);
+  if (n !== state.hover) { state.hover = n; paint(); }
+  if (!n) { tip.hidden = true; return; }
+  tip.replaceChildren(el('b', n.label), el('div', `${(100 * n.value / (tree.value || 1)).toFixed(1)}% of ${METRICS[state.metric]} in scope`),
+                      el('div', `${formatValue(state.metric, n.value)} incl. · ${plural(n.calls, 'call')} (counted)`));
+  tip.hidden = false;
+  tip.style.left = Math.min(mx + 18, canvas.parentElement.clientWidth - tip.offsetWidth - 8) + 'px';
+  tip.style.top = (my + 22) + 'px';
+});
+canvas.addEventListener('pointerleave', () => { tip.hidden = true; if (state.hover) { state.hover = null; paint(); } });
+canvas.addEventListener('click', e => {
+  const box = canvas.getBoundingClientRect(), n = hit(e.clientX - box.left, e.clientY - box.top);
+  if (!n) return;
+  state.selected = n;
+  if (n.children.length) state.zoom = n;
+  render();
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !state.zoom.parent) return;
+  state.zoom = state.zoom.parent;
+  render();
+});
+new ResizeObserver(() => tree && (place(), paint())).observe(canvas.parentElement);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
+
+// ---- Start: ?thread=<id>&node=<call-tree node> zooms to that path in that thread ------------------
+(function start() {
+  const query = new URLSearchParams(location.search);
+  const index = P.threads.findIndex(t => String(t.id) === query.get('thread'));
+  if (index >= 0) state.threads = String(index);
+  else if (P.threads.length === 1) state.threads = '0';
+  threads.value = state.threads;
+  rebuild();
+  if (!query.has('node')) return;
+  const names = C.nodePath(P, Number(query.get('node')));
+  let n = tree;
+  for (const name of names) { n = n.children.find(c => c.label === name); if (!n) return; }
+  state.selected = n; state.zoom = n.children.length ? n : n.parent || tree;
+  render();
+})();
+</script>
+</body>
+</html>

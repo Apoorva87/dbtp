@@ -148,3 +148,66 @@ test('a segment of a phase names the steps it covers', () => {
   assert.equal(F.segmentLabel(p, [0, 1], 'decode'), 'decode · CB 46–CB 92');
   assert.equal(F.segmentLabel(p, [1], 'decode'), 'decode · CB 92');
 });
+
+// ---- CPU call paths (dbtp.callpaths/1 payload); the same sample as tests/test_callpaths.py ----
+function cpuPayload({threads = 1, cap = null} = {}) {
+  const events = [[0, 1, 5], [0, 2, 9], [0, 3, 14], [1, 3, 18], [1, 2, 23], [0, 2, 25], [0, 3, 35], [1, 3, 39],
+                  [1, 2, 39], [0, 4, 41], [0, 5, 44], [1, 5, 46], [0, 5, 47], [1, 5, 49], [1, 4, 51], [1, 1, 53]];
+  const shown = cap ? events.slice(0, cap) : events;
+  const nodes = {parent: [-1, 0, 1, 2, 1, 4], frame: [-1, 0, 1, 2, 3, 3], calls: [0, 1, 2, 2, 1, 2],
+                 instructions: [5, 10, 20, 8, 6, 4], flops: [0, 0, 40, 0, 0, 0], bytes: [0, 8, 120, 16, 0, 0]};
+  const p = {kind: 'cpu', ridge: 29.6, frames: ['main', 'work', 'leaf', 'fib'], nodes, threads: []};
+  for (let t = 0; t < threads; t++) {
+    const offset = t * 6;
+    if (t) for (const key of Object.keys(nodes)) nodes[key].push(...nodes[key].slice(0, 6).map((v, i) =>
+      key === 'parent' ? (v < 0 ? -1 : v + offset) : v));
+    p.threads.push({id: t + 1, label: t ? 'worker' : 'main thread', root: offset, instructions: 53, capped: !!cap,
+                    eventsTotal: events.length, events: {kind: shown.map(e => e[0]), node: shown.map(e => e[1] + offset),
+                    icount: shown.map(e => e[2])}});
+  }
+  return p;
+}
+const spansOf = (bars, label) => bars.filter(b => b.label === label).map(b => [b.depth, b.x0, b.x1]);
+
+test('call bars nest and close at the exit instruction count', () => {
+  const bars = F.callBars(cpuPayload(), 0);
+  assert.deepEqual(spansOf(bars, 'main thread'), [[0, 0, 53]]);
+  assert.deepEqual(spansOf(bars, 'main'), [[1, 5, 53]]);
+  assert.deepEqual(spansOf(bars, 'work'), [[2, 9, 23], [2, 25, 39]]);
+  assert.deepEqual(spansOf(bars, 'leaf'), [[3, 14, 18], [3, 35, 39]]);
+});
+
+test('recursion stacks one row per level', () => {
+  assert.deepEqual(spansOf(F.callBars(cpuPayload(), 0), 'fib'), [[2, 41, 51], [3, 44, 46], [3, 47, 49]]);
+  assert.deepEqual(F.nodePath(cpuPayload(), 5), ['main', 'fib', 'fib']);
+});
+
+test('a capped list leaves open bars marked open', () => {
+  const bars = F.callBars(cpuPayload({cap: 3}), 0);
+  assert.deepEqual(bars.filter(b => b.open).map(b => [b.label, b.x1]), [['main', 14], ['work', 14], ['leaf', 14]]);
+  assert.deepEqual(spansOf(bars, 'main thread'), [[0, 0, 14]]);
+});
+
+test('merged call tree is inclusive and merges threads by path', () => {
+  const p = cpuPayload({threads: 2});
+  const one = F.cctTree(p, [0], 'instructions'), both = F.cctTree(p, [0, 1], 'instructions');
+  const main = child(one, 'main');
+  assert.equal(one.value, 53);
+  assert.equal(main.value, 48);
+  assert.equal(child(main, 'work').value, 28);
+  assert.equal(child(main, 'work').self, 20);
+  assert.deepEqual(main.children.map(c => c.label), ['work', 'fib']);
+  assert.equal(child(both, 'main').value, 96);
+});
+
+test('calls metric counts entries over the subtree', () => {
+  const work = child(child(F.cctTree(cpuPayload(), [0], 'calls'), 'main'), 'work');
+  assert.equal(work.calls, 2);
+  assert.equal(work.value, 4);
+});
+
+test('decodeEvents restores kinds, exit nodes and absolute instruction counts', () => {
+  const p = cpuPayload(), E = p.threads[0].events;
+  const encoded = {e: E.kind.map((k, i) => k ? -1 : E.node[i]), d: E.icount.map((x, i) => x - (i ? E.icount[i - 1] : 0))};
+  assert.deepEqual(F.decodeEvents(encoded), E);
+});

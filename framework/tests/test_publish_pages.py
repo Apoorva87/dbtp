@@ -130,3 +130,11 @@ class Links(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipIf(pub is None, "framework/tools/publish_pages.py is not in this tree")
+class CpuFlamePages(unittest.TestCase):
+    def test_cpu_reports_list_their_flame_pages_like_gpu_reports(self):
+        cpu = [name for name, _ in pub.PAGES["cpu"]]
+        self.assertEqual(cpu, ["index.html", "timeline.html", "flame.html", "flame-graph.html"])
+        self.assertEqual(dict(pub.PAGES["cpu"])["flame.html"], dict(pub.PAGES["gpu"])["flame.html"])

@@ -681,6 +681,14 @@ def report(path, trace, manifest):
             has_flame = True
             pages = report_pages(flame=True, dependencies=dependency_report)
             write_flame_pages(directory, flame, title, identity=identity, pages=pages)
+    elif (path / "raw" / "callpaths.json").is_file():
+        from .callpaths import cpu_flame_payload, load_callpaths
+        from .flame import write_cpu_flame_pages
+        callpaths = load_callpaths(path / "raw" / "callpaths.json")
+        has_flame = True
+        pages = report_pages(flame=True, dependencies=dependency_report)
+        write_cpu_flame_pages(directory, cpu_flame_payload(callpaths, trace["peaks"], trace["run"]["tool"]),
+                              title, identity=identity, pages=pages)
     perfetto = (Path(__file__).parent / "viewer" / "perfetto.html").read_text()
     note = manifest.get("note", "")
     style = f"""pre{{white-space:pre-wrap;overflow-wrap:anywhere}}

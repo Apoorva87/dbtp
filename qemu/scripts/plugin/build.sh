@@ -9,7 +9,9 @@
 # Generated files land in build/plugins/gen.
 #
 # Also builds test/classify_test (the classifier checked against
-# framework/docs/flop-policy.md, with capstone text as QEMU produces it).
+# framework/docs/flop-policy.md, with capstone text as QEMU produces it) and
+# test/branch_test (branch.h, the call-path decoder, checked against objdump
+# by test/branch_test.sh).
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 Q=$HERE/../../src
@@ -31,3 +33,5 @@ cc $CFLAGS $(pkg-config --cflags capstone) \
    "$HERE/test/classify_test.c" "$HERE/decode_sve.c" -o "$OUT/classify_test" \
    $(pkg-config --libs glib-2.0 capstone)
 echo "built $OUT/classify_test"
+cc -O2 -g -std=gnu11 -Wall -I$HERE "$HERE/test/branch_test.c" -o "$OUT/branch_test"
+echo "built $OUT/branch_test"

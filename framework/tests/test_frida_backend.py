@@ -176,8 +176,21 @@ class StalkerJson(unittest.TestCase):
             self.convert(json.dumps({"schema": "other"}))
 
 
+def callpaths_fixture(limit):
+    """A one-thread dbtp.callpaths/1 record: main -> dot."""
+    return {"schema": "dbtp.callpaths/1", "tool": "frida", "event_limit": limit,
+            "frames": [{"name": "main", "module": "w"}, {"name": "dot", "module": "w"}],
+            "nodes": {"parent": [-1, 0, 1], "frame": [-1, 0, 1], "calls": [0, 1, 1],
+                      "instructions": [5, 10, 100], "flops": [0, 0, 64],
+                      "bytes_read": [0, 0, 512], "bytes_written": [0, 8, 0]},
+            "threads": [{"id": 7, "label": "main", "root": 0, "instructions": 115,
+                         "events": {"kind": [0, 0, 1, 1], "node": [1, 2, 2, 1],
+                                    "icount": [5, 10, 110, 115]},
+                         "events_total": 4, "capped": False, "unmatched_returns": 1}]}
+
+
 class CpuCollect(unittest.TestCase):
-    def run_collect(self, command, write_json=True):
+    def run_collect(self, command, write_json=True, write_callpaths=True, **spec):
         seen = []
 
         def fake_run(*, spec, root, raw, env, label):
@@ -190,6 +203,9 @@ class CpuCollect(unittest.TestCase):
                 functions = [jfn("w", "dot", flops_dp=8192000)] + [jfn("w", f"g{i}") for i in range(60)]
                 if write_json:
                     Path(env["FPROF_JSON"]).write_text(stalker_json(functions, python))
+                if write_callpaths:
+                    Path(env["FPROF_CALLPATHS"]).write_text(
+                        json.dumps(callpaths_fixture(int(env["FPROF_CALL_EVENTS"]))))
             return "same stdout\n"
 
         with tempfile.TemporaryDirectory() as directory:
@@ -198,7 +214,7 @@ class CpuCollect(unittest.TestCase):
             dylib.write_bytes(b"x")
             with patch.object(frida, "_build_v2", return_value=dylib), \
                  patch.object(frida, "_run_finite", side_effect=fake_run):
-                trace, metadata = frida.collect(spec={"name": "w", "cwd": ".", "command": command},
+                trace, metadata = frida.collect(spec={"name": "w", "cwd": ".", "command": command, **spec},
                                                 root=root, run_dir=root / "run", mode="cpu")
         return seen, trace, metadata
 
@@ -222,6 +238,26 @@ class CpuCollect(unittest.TestCase):
     def test_missing_json_is_an_error(self):
         with self.assertRaisesRegex(ValueError, "stalker.json"):
             self.run_collect(["bin/w1_scalar"], write_json=False)
+
+    def test_call_paths_are_requested_from_the_profiled_run_only(self):
+        seen, trace, metadata = self.run_collect(["bin/w1_scalar"])
+        baseline, profiled = seen
+        self.assertFalse(any(k.startswith("FPROF_") for k in baseline))
+        self.assertTrue(profiled["FPROF_CALLPATHS"].endswith("run/raw/callpaths.json"))
+        self.assertEqual(profiled["FPROF_CALL_EVENTS"], "2000000")
+        self.assertEqual(metadata["callpaths"], {
+            "file": "raw/callpaths.json", "event_limit": 2000000, "threads": 1, "call_paths": 3,
+            "frames": 2, "events_total": 4, "capped_threads": 0, "unmatched_returns": 1})
+        self.assertEqual(metadata["fprof_env"]["FPROF_CALL_EVENTS"], "2000000")
+
+    def test_spec_call_events_sets_the_limit(self):
+        seen, trace, metadata = self.run_collect(["bin/w1_scalar"], call_events=500)
+        self.assertEqual(seen[-1]["FPROF_CALL_EVENTS"], "500")
+        self.assertEqual(metadata["callpaths"]["event_limit"], 500)
+
+    def test_missing_callpaths_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "callpaths.json"):
+            self.run_collect(["bin/w1_scalar"], write_callpaths=False)
 
 
 def capture_fixture(**extra):

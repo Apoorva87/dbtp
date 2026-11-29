@@ -13,7 +13,9 @@ Supported modes:
         cpu_function slice carries calls, entries, flops (= flops_dp +
         flops_sp + flops_hp), bytes_read, bytes_written, instructions and
         blocks, all counted. Python workloads (FPROF_PY=1) add one slice per
-        CPython function on the cpu:python track.
+        CPython function on the cpu:python track. The profiled run also
+        writes raw/callpaths.json (dbtp.callpaths/1: FPROF_CALLPATHS, with
+        FPROF_CALL_EVENTS = the spec's call_events or 2,000,000 per thread).
         (No source-line resolution for native functions yet.)
 """
 from __future__ import annotations
@@ -30,6 +32,7 @@ import time
 from urllib.parse import urlparse
 from uuid import uuid4
 
+from ..callpaths import load_callpaths
 from ..trace import SCHEMA, validate
 
 CAPABILITIES = (
@@ -232,6 +235,23 @@ def _parse_python_report(log_path: Path) -> list[dict]:
 
 
 STALKER_SCHEMA = "fprof.stalker/1"
+CALL_EVENTS = 2_000_000   # per thread, unless the workload spec sets call_events
+
+
+def _callpaths_summary(path: Path) -> dict:
+    """Run-metadata summary of the agent's raw/callpaths.json (validated on the way)."""
+    cp = load_callpaths(path)
+    threads = cp.get("threads", [])
+    return {
+        "file": f"raw/{path.name}",
+        "event_limit": cp.get("event_limit"),
+        "threads": len(threads),
+        "call_paths": len(cp["nodes"]["parent"]),
+        "frames": len(cp.get("frames", [])),
+        "events_total": sum(t.get("events_total", 0) for t in threads),
+        "capped_threads": sum(1 for t in threads if t.get("capped")),
+        "unmatched_returns": sum(t.get("unmatched_returns", 0) for t in threads),
+    }
 
 
 def _read_stalker_json(path: Path) -> tuple[list[dict], list[dict]]:
@@ -512,6 +532,7 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
             dylib = _build_v2(frida_dir, raw)
             fprof_log = raw / "stalker.log"     # human-readable summary (top 40)
             fprof_json = raw / "stalker.json"   # every function and counter
+            callpaths = raw / "callpaths.json"  # call tree and calls/returns
 
             # Baseline run (no hook)
             baseline_stdout = _run_finite(
@@ -525,6 +546,8 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
             env_prof["FPROF_MODE"] = "stalker"
             env_prof["FPROF_OUT"]  = str(fprof_log)
             env_prof["FPROF_JSON"] = str(fprof_json)
+            env_prof["FPROF_CALLPATHS"] = str(callpaths)
+            env_prof["FPROF_CALL_EVENTS"] = str(int(spec.get("call_events", CALL_EVENTS)))
             if python:
                 env_prof["FPROF_PY"] = "1"      # CPython frame attribution table
             profiled_stdout = _run_finite(
@@ -541,6 +564,9 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
                 raise ValueError(f"fprof reported no functions; see {fprof_json} and {fprof_log}")
             if python and not python_rows:
                 raise ValueError(f"FPROF_PY=1 but fprof reported no Python rows; see {fprof_json}")
+            if not callpaths.is_file():
+                raise ValueError(f"fprof wrote no {callpaths.name}; see {fprof_log}")
+            callpaths_summary = _callpaths_summary(callpaths)
             tracks, slices, flows, aggregates = _convert_stalker(functions, python_rows)
 
             trace = validate({
@@ -558,6 +584,7 @@ def collect(*, spec: dict, root: Path, run_dir: Path, mode: str):
                 "python_attribution": bool(python_rows),
                 "functions_listed": len(functions),
                 "stalker_report": "raw/stalker.json",
+                "callpaths": callpaths_summary,
                 "identity": {
                     "baseline": [baseline_stdout],
                     "profiled": [profiled_stdout],

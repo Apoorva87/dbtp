@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>w2_neon · code flame chart</title>
+<style id="dbtp-theme">
+/* dbtp theme: the shared look of every page dbtp produces, local and published.
+   Tokens are explainer/viz-guide.html §1. Every rule other than the tokens and the published site bar
+   sits inside :where(), so it has zero specificity and any page's own component CSS wins over it.
+   Pages inline this file through dbtp.theme as one style block, so single-file pages stay single
+   files. Pages set --page-width on :root: 1100px for documents, 1400px for viewers. */
+:root { color-scheme: light;
+  --surface:#ffffff; --page:#f9f9f9; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2;
+  --border:rgba(11,11,11,.10); --wash:rgba(127,127,127,.08);
+  --tool-frida:#257de0; --tool-dynamorio:#f47230; --tool-qemu:#00b894;
+  --d1:#84b9f3; --d2:#519ced; --d3:#257de0; --d4:#1b64be; --d5:#0f4a96; --deemph:#c2c2c2;
+  --on-d1:#191919; --on-d2:#191919; --on-d3:#ffffff; --on-d4:#ffffff; --on-d5:#ffffff;
+  --good:#0aac23; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d;
+  --link:var(--d4); --shadow:0 2px 10px rgba(0,0,0,.14);
+  --sans:system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:ui-monospace, SFMono-Regular, Menlo, monospace;
+  --page-width:1100px;
+  accent-color:var(--link); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+  --border:rgba(255,255,255,.10);
+  --tool-frida:#338ced; --tool-dynamorio:#e76624; --tool-qemu:#00a888;
+  --d1:#1757ac; --d2:#2370cd; --d3:#338ced; --d4:#6aabf1; --d5:#9dc8f7; --deemph:#474747;
+  --on-d1:#ffffff; --on-d2:#ffffff; --on-d3:#ffffff; --on-d4:#191919; --on-d5:#191919;
+  --shadow:0 2px 14px rgba(0,0,0,.55); } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+  --border:rgba(255,255,255,.10);
+  --tool-frida:#338ced; --tool-dynamorio:#e76624; --tool-qemu:#00a888;
+  --d1:#1757ac; --d2:#2370cd; --d3:#338ced; --d4:#6aabf1; --d5:#9dc8f7; --deemph:#474747;
+  --on-d1:#ffffff; --on-d2:#ffffff; --on-d3:#ffffff; --on-d4:#191919; --on-d5:#191919;
+  --shadow:0 2px 14px rgba(0,0,0,.55); }
+
+/* Page: full-width body, content held to --page-width by the side gutter, so the site bar can span. */
+:where(*, *::before, *::after) { box-sizing: border-box; }
+:where(html) { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:where(body) { --gutter: max(16px, calc((100vw - var(--page-width)) / 2));
+  margin: 0; padding: 0 var(--gutter) 3rem; background: var(--page); color: var(--ink);
+  font: 15px/1.5 var(--sans); overflow-wrap: break-word; }
+:where(h1, h2, h3, h4) { line-height: 1.25; color: var(--ink); }
+:where(h1) { font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; margin: 0 0 .25rem; }
+:where(h2) { font-size: 1.2rem; font-weight: 650; margin: 1.6rem 0 .5rem; }
+:where(h3) { font-size: 1rem; font-weight: 650; margin: 1.1rem 0 .35rem; }
+:where(p) { margin: .5rem 0; }
+:where(a) { color: var(--link); text-underline-offset: .15em; text-decoration-thickness: 1px; }
+:where(a:hover) { text-decoration-thickness: 2px; }
+:where(code, kbd, samp, pre) { font-family: var(--mono); font-size: .88em; }
+:where(code) { overflow-wrap: anywhere; }
+:where(kbd) { padding: 0 .3em; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--surface); }
+:where(pre) { margin: .5rem 0; padding: .65rem .85rem; overflow-x: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; line-height: 1.45; }
+:where(hr) { border: 0; border-top: 1px solid var(--grid); margin: 1.25rem 0; }
+:where(summary) { cursor: pointer; font-weight: 600; }
+:where(details > summary + *) { margin-top: .4rem; }
+:where(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+:where([hidden]) { display: none !important; }
+:where(svg text) { font-family: var(--sans); }
+
+/* Tables: rows on hairlines, headings in --ink2, numbers in tabular figures. */
+:where(table) { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+:where(th, td) { padding: .35rem .5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--grid); }
+:where(thead th) { color: var(--ink2); font-size: .85rem; font-weight: 600; vertical-align: bottom; }
+:where(th[scope="row"]) { font-weight: 600; }
+:where(.num, td.number, th.number) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:where(.table-wrap, .table) { max-width: 100%; overflow-x: auto; }
+
+/* Form controls. */
+:where(button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea) {
+  font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: .3rem .55rem; max-width: 100%; }
+:where(button) { cursor: pointer; }
+:where(button:hover:not(:disabled), select:hover) { border-color: var(--axis); }
+:where(button:disabled) { cursor: not-allowed; color: var(--ink2); }
+:where(button[aria-pressed="true"]) { border-color: var(--ink); font-weight: 600; }
+
+/* Shared pieces. */
+:where(.tag) { color: var(--ink2); font-weight: 400; font-size: .75rem; white-space: nowrap; margin-left: .25rem; }
+:where(th small.tag) { display: block; margin: 0; white-space: normal; }
+:where(.note) { color: var(--ink2); font-size: .88rem; }
+:where(.lead) { font-size: 1.08rem; max-width: 62rem; }
+:where(.panel) { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: .8rem 1rem; min-width: 0; }
+:where(.tiles) { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; margin: 1rem 0; }
+:where(.tile) { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .7rem .9rem;
+  margin: 0; min-width: 0; }
+:where(.tile strong) { display: block; font-size: 1.3rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+:where(.tile small) { display: block; color: var(--ink2); font-size: .8rem; }
+:where(.banner, .coverage) { color: var(--ink2); font-size: .9rem; border-left: 3px solid var(--axis); padding: .15rem 0 .15rem .75rem; }
+/* Source listings: one span per line; the newlines between the spans collapse so lines are not doubled. */
+:where(pre.listing) { overflow-x: auto; white-space: normal; }
+:where(pre.listing span) { display: block; white-space: pre; }
+:where(pre.listing span:target) { background: color-mix(in srgb, var(--d2) 22%, var(--surface)); }
+:where(pre.listing a) { color: var(--ink2); text-decoration: none; }
+:where(.controls) { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .75rem 0; }
+
+/* Page header: title, one line naming workload · tool · run, and the sibling pages. */
+:where(.dbtp-head) { padding: 1.25rem 0 .9rem; margin: 0 0 1rem; border-bottom: 1px solid var(--grid); }
+:where(.dbtp-head h1) { margin: 0; }
+:where(.dbtp-sub) { margin: .2rem 0 0; color: var(--ink2); font-size: .9rem; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere; }
+:where(.dbtp-links) { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; font-size: .875rem; }
+:where(.dbtp-links > a, .dbtp-links > span) { padding: .2rem .65rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--ink); text-decoration: none; white-space: nowrap; }
+:where(.dbtp-links > a:hover) { border-color: var(--axis); }
+:where(.dbtp-links > [aria-current="page"]) { border-color: var(--ink); font-weight: 600; }
+
+/* Site bar on the published pages: dbtp / All reports / this page. publish_pages injects it into pages
+   it did not render too, so it has ordinary specificity: a page's bare nav or a rules cannot move it. */
+nav.dbtp-site { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem;
+  margin: 0 calc(-1 * var(--gutter, 16px)); padding: .5rem var(--gutter, 16px);
+  background: var(--surface); border: 0; border-bottom: 1px solid var(--border); color: var(--ink2);
+  font: .82rem/1.5 var(--sans); }
+nav.dbtp-site a { color: var(--ink); text-decoration: none; font-weight: 400; }
+nav.dbtp-site a:hover { text-decoration: underline; }
+nav.dbtp-site .dbtp-brand { font: 700 .95rem var(--mono); letter-spacing: -.04em; }
+nav.dbtp-site .dbtp-brand::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .45em;
+  border: .15em solid var(--link); border-radius: 50%; }
+nav.dbtp-site .dbtp-sep { color: var(--axis); }
+nav.dbtp-site [aria-current="page"] { color: var(--ink2); overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  :where(body) { font-size: 14.5px; }
+  :where(h1) { font-size: 1.35rem; }
+}
+@media print {
+  nav.dbtp-site { display: none; }
+}
+</style>
+<link rel="stylesheet" href="flame.css">
+<body>
+<nav class="dbtp-site" aria-label="Site"><a class="dbtp-brand" href="../../../../../index.html">dbtp</a><span class="dbtp-sep" aria-hidden="true">/</span><a href="../../../../../reports/index.html">All reports</a><span class="dbtp-sep" aria-hidden="true">/</span><span aria-current="page">Frida · w2_neon · CPU functions</span></nav>
+<header class="dbtp-head"><h1>w2_neon · code flame chart</h1><p class="dbtp-sub">w2_neon · Frida · 20261129T220509.773072Z</p><nav class="dbtp-links" aria-label="Pages of this run"><a href="index.html">Report</a><a href="timeline.html">Timeline</a><span aria-current="page">Code flame chart</span><a href="flame-graph.html">Merged flame graph</a></nav></header>
+<main>
+<p class="lead">Every function call of one thread, in the order the program made them. Each row is one level of the call stack, from the thread down to the innermost call; a bar's width is the instructions executed inside that call. Click a bar to zoom into it; the table lists what is inside.</p>
+<div class="controls">
+  <label>Thread <select id="thread"></select></label>
+  <button id="reset" type="button">Reset zoom</button>
+</div>
+<p id="axis-note" class="note"></p>
+<p id="cap-note" class="note banner" hidden></p>
+<div class="chart"><canvas id="chart" tabindex="0" role="img" aria-label="Flame chart of function calls; the table below lists the same data"></canvas><div id="tip" class="tip" hidden></div></div>
+<p id="coverage" class="note"></p>
+<div id="legend" class="legend"></div>
+<div class="below">
+  <section id="details" class="panel" aria-live="polite"></section>
+  <section class="panel"><h2 id="table-title"></h2><p id="table-note" class="note"></p><div class="table-wrap"><table id="table"></table></div></section>
+</div>
+</main>
+<script src="flame-core.js"></script>
+<script src="flame-data.js"></script>
+<script src="flame-events.js"></script>
+<script>
+'use strict';
+const P = FLAME, C = FlameCore, N = P.nodes;
+const $ = id => document.getElementById(id);
+const ROW = 22, GAP = 2, AXIS = 22, LABEL_MIN = 24;
+const AXIS_NOTE = 'x = instructions executed in this thread (counted). Time is not shown: instrumentation slows the program. Colour is the call path’s compute density over all its calls.';
+const state = {thread: 0, view: null, selected: null, hover: null};
+let layout = null;
+
+const el = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+const tag = text => el('small', text, 'tag');
+const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+const insns = v => C.formatCount(v, '').trim() + ' instructions';
+
+// Inclusive costs per call-tree node, over all calls on that path (nodes are listed after their parents).
+const incl = {instructions: [...N.instructions], flops: [...N.flops], bytes: [...N.bytes]};
+for (let i = N.parent.length - 1; i >= 0; i--) {
+  const parent = N.parent[i];
+  if (parent >= 0) for (const key in incl) incl[key][parent] += incl[key][i];
+}
+
+// ---- Controls -------------------------------------------------------------------------------
+const select = $('thread');
+P.threads.forEach((t, i) => select.add(new Option(`${t.label} · ${insns(t.instructions)}`, String(i))));
+select.onchange = () => { state.thread = Number(select.value); state.selected = null; build(); render(); remember(); };
+$('reset').onclick = () => { fit(); paint(); };
+function remember() {
+  const url = new URL(location.href);
+  url.searchParams.set('thread', String(P.threads[state.thread].id));
+  url.searchParams.delete('node');
+  history.replaceState(null, '', url);
+}
+
+// ---- Layout ---------------------------------------------------------------------------------
+function build() {
+  const thread = P.threads[state.thread];
+  if (!thread.events) thread.events = C.decodeEvents(FLAME_EVENTS[state.thread]);
+  const bars = C.callBars(P, state.thread), byDepth = new Map();
+  let depth = 0;
+  for (const b of bars) {
+    if (!byDepth.has(b.depth)) byDepth.set(b.depth, []);
+    byDepth.get(b.depth).push(b);
+    depth = Math.max(depth, b.depth);
+  }
+  for (const list of byDepth.values()) list.sort((a, b) => a.x0 - b.x0);
+  layout = {bars, byDepth, depth, extent: [0, Math.max(bars[0].x1, 1)]};
+  fit();
+}
+function fit() { state.view = [...layout.extent]; }
+// First bar in a row whose end is at or after x (bars in a row never overlap, so ends are sorted).
+function firstFrom(list, x) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid].x1 < x) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
+// ---- Drawing --------------------------------------------------------------------------------
+const canvas = $('chart'), ctx = canvas.getContext('2d');
+function tokens() {
+  const css = getComputedStyle(document.documentElement), get = name => css.getPropertyValue(name).trim();
+  return {fills: ['--axis', '--d1', '--d2', '--d3', '--d4', '--d5'].map(get), ink: get('--ink'), ink2: get('--ink2'),
+          grid: get('--grid'), surface: get('--surface')};
+}
+function light(hex) {
+  const v = parseInt(hex.replace('#', ''), 16), c = [(v >> 16) & 255, (v >> 8) & 255, v & 255].map(x => {
+    x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] > 0.3;
+}
+const binOf = node => C.densityBin(incl.flops[node], incl.bytes[node], P.ridge);
+function scale() { return canvas.clientWidth / (state.view[1] - state.view[0]); }
+function rowTop(depth) { return AXIS + depth * (ROW + GAP); }
+function fitText(text, width) {
+  if (ctx.measureText(text).width <= width) return text;
+  let lo = 0, hi = text.length;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (ctx.measureText(text.slice(0, mid) + '…').width <= width) lo = mid; else hi = mid - 1; }
+  return lo ? text.slice(0, lo) + '…' : '';
+}
+function render() { paint(); notes(); details(state.selected); table(state.selected); }
+function paint() {
+  const t = tokens(), dpr = window.devicePixelRatio || 1, width = canvas.clientWidth;
+  const height = rowTop(layout.depth + 1) + 2;
+  canvas.style.height = height + 'px';
+  canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = t.surface; ctx.fillRect(0, 0, width, height);
+  const [v0, v1] = state.view, k = scale();
+  ctx.font = '11px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  const ticks = Math.max(2, Math.floor(width / 120));
+  for (let i = 0; i <= ticks; i++) {
+    const at = i * (width - 1) / ticks, px = Math.round(at);
+    ctx.fillStyle = t.grid; ctx.fillRect(px, AXIS - 6, 1, 6);
+    ctx.fillStyle = t.ink2; ctx.textAlign = i === 0 ? 'left' : i === ticks ? 'right' : 'center';
+    ctx.fillText(C.formatCount(Math.max(0, v0 + at / k), ''), px, AXIS / 2 - 1);
+  }
+  ctx.textAlign = 'left'; ctx.font = '12px system-ui, sans-serif';
+  for (const [depth, list] of layout.byDepth) {
+    const y = rowTop(depth);
+    let lastColumn = -1;
+    for (let j = firstFrom(list, v0); j < list.length; j++) {
+      const b = list[j];
+      if (b.x0 > v1) break;
+      let px0 = (b.x0 - v0) * k, px1 = (b.x1 - v0) * k;
+      if (px1 - px0 < 1) {
+        const column = Math.floor(px0);
+        if (column === lastColumn) continue;
+        lastColumn = column; px0 = column; px1 = column + 1;
+      } else {
+        lastColumn = Math.floor(px1);
+      }
+      const x = Math.max(px0, -4), w = Math.min(px1, width + 4) - x;
+      const drawn = w > GAP + 2 ? w - GAP : Math.max(w, 1), fill = t.fills[binOf(b.node)];
+      ctx.fillStyle = fill;
+      ctx.beginPath(); ctx.roundRect(x, y, drawn, ROW, drawn > 6 ? 3 : 0); ctx.fill();
+      if (drawn >= LABEL_MIN) {
+        const text = fitText(b.label + (b.open ? ' …' : ''), drawn - 8);
+        if (text) { ctx.fillStyle = light(fill) ? '#191919' : '#ffffff'; ctx.fillText(text, x + 4, y + ROW / 2); }
+      }
+    }
+  }
+  for (const [b, line] of [[state.hover, 1], [state.selected, 2]]) {
+    if (!b) continue;
+    const px0 = (b.x0 - v0) * k, px1 = Math.max((b.x1 - v0) * k, px0 + 1);
+    ctx.strokeStyle = t.ink; ctx.lineWidth = line;
+    ctx.strokeRect(Math.max(px0, 0) + line / 2, rowTop(b.depth) + line / 2, Math.min(px1, width) - Math.max(px0, 0) - line, ROW - line);
+  }
+}
+
+// ---- Words around the chart -----------------------------------------------------------------
+function notes() {
+  const thread = P.threads[state.thread], shown = thread.events.kind.length;
+  $('axis-note').textContent = AXIS_NOTE;
+  const cap = $('cap-note');
+  cap.hidden = !thread.capped;
+  if (thread.capped) cap.textContent = `The list of calls was capped at ${plural(shown, 'event')} of ${thread.eventsTotal.toLocaleString()}: this chart shows the first ${insns(layout.extent[1])} of ${insns(thread.instructions)}. Calls still open where the list ends are marked … . The merged flame graph is exact.`;
+  $('coverage').textContent = thread.unmatched
+    ? `${plural(thread.unmatched, 'return')} did not match an open call (longjmp, exception unwinding or a jump written as a return); the stack was left as it was, so the code after each is counted in the innermost call still open.` : '';
+  const legend = $('legend');
+  legend.replaceChildren(el('span', 'Colour: compute density (FLOP/B) of the call path, all calls'));
+  const limits = C.DENSITY_LIMITS.map(x => x * P.ridge), round = x => Number(x.toPrecision(2)).toLocaleString();
+  ['< ' + round(limits[0]), ...limits.slice(0, -1).map((x, i) => round(x) + '–' + round(limits[i + 1])), '≥ ' + round(limits[3])].forEach((text, i) => {
+    const s = el('span'), sw = el('i'); sw.style.background = `var(--d${i + 1})`; s.append(sw, text); legend.append(s); });
+  const none = el('span'), sw = el('i'); sw.style.background = 'var(--axis)'; none.append(sw, 'no loads or stores'); legend.append(none);
+  legend.append(el('span', `Ridge ${round(P.ridge)} FLOP/B (${P.ridgeSource}): below it code is memory-bound.`));
+}
+function density(node) {
+  const bytes = incl.bytes[node];
+  if (!bytes) return '— (no loads or stores)';
+  const d = incl.flops[node] / bytes, ratio = d / P.ridge;
+  return `${Number(d.toPrecision(3)).toLocaleString()} FLOP/B · ${ratio < 1 ? 'memory-bound' : 'compute-bound'} (${Number(ratio.toPrecision(2))}× ridge)`;
+}
+function details(b) {
+  const box = $('details');
+  box.replaceChildren();
+  if (!b) { box.append(el('h2', 'Details'), el('p', 'Hover over a bar to see its costs; click it to zoom in and show them here.', 'note')); return; }
+  const thread = P.threads[state.thread], root = b.depth === 0;
+  const h = el('h2', b.label); h.append(tag(root ? 'Thread' : 'Function')); if (b.open) h.append(tag('still open')); box.append(h);
+  const dl = el('dl');
+  const row = (name, value, source) => { const dd = el('dd', value); if (source) dd.append(tag(source)); dl.append(el('dt', name), dd); };
+  if (!root) {
+    row('This call', insns(b.x1 - b.x0) + (b.open ? ' so far (the list ends inside it)' : ''), 'counted');
+    row('Starts at', 'instruction ' + b.x0.toLocaleString(), 'counted');
+  }
+  if (!root) box.append(dl);
+  const all = el('dl');
+  const add = (name, value, source) => { const dd = el('dd', value); if (source) dd.append(tag(source)); all.append(el('dt', name), dd); };
+  if (!root) add('Calls', N.calls[b.node].toLocaleString(), 'counted');
+  add('Instructions', `${C.formatCount(incl.instructions[b.node], '')} incl. · ${C.formatCount(N.instructions[b.node], '')} own`, 'counted');
+  add('FLOPs', `${C.formatCount(incl.flops[b.node], 'FLOP')} incl. · ${C.formatCount(N.flops[b.node], 'FLOP')} own`, 'counted');
+  add('Bytes loaded + stored', `${C.formatCount(incl.bytes[b.node], 'B')} incl. · ${C.formatCount(N.bytes[b.node], 'B')} own`, 'counted');
+  add('Compute density', density(b.node), 'from counted values');
+  box.append(el('p', root ? 'Whole thread' : 'This call path, all calls', 'note'), all);
+  if (!root) {
+    const path = C.nodePath(P, b.node);
+    box.append(el('p', 'Call path (outermost first)', 'note'));
+    const list = el('ol', null, 'stack');
+    [thread.label, ...path].forEach((f, i) => list.append(el('li', f, i === path.length ? 'here' : '')));
+    box.append(list);
+    const actions = el('p', null, 'actions'), a = el('a', 'This path in the merged flame graph ↗');
+    a.href = 'flame-graph.html?thread=' + encodeURIComponent(thread.id) + '&node=' + b.node;
+    actions.append(a); box.append(actions);
+  }
+}
+
+// Table twin: the calls directly inside the selected bar (or the thread), one row per function.
+function table(b) {
+  const parent = b || layout.bars[0], list = layout.byDepth.get(parent.depth + 1) || [], rows = new Map();
+  for (let j = firstFrom(list, parent.x0); j < list.length && list[j].x0 <= parent.x1; j++) {
+    const x = list[j];
+    if (x.x0 < parent.x0) continue;
+    const r = rows.get(x.label) || {label: x.label, bars: [], instructions: 0, open: 0};
+    r.bars.push(x); r.instructions += x.x1 - x.x0; r.open += x.open ? 1 : 0;
+    rows.set(x.label, r);
+  }
+  const rowsList = [...rows.values()].sort((a, z) => z.instructions - a.instructions);
+  const total = parent.x1 - parent.x0 || 1;
+  $('table-title').textContent = 'Inside ' + parent.label;
+  $('table-note').textContent = rowsList.length
+    ? `${plural(rowsList.length, 'function')} called directly. Instructions include their callees; the rest of the parent is its own code. Click a name to select its first call.`
+    : 'No calls inside this bar.';
+  const t = $('table');
+  t.replaceChildren();
+  const head = el('tr');
+  for (const [name, source] of [['Function'], ['Calls', 'counted'], ['Instructions executed', 'counted'], ['Share of ' + parent.label]]) {
+    const th = el('th', name); th.scope = 'col'; if (source) th.append(tag(source)); head.append(th);
+  }
+  const thead = el('thead'); thead.append(head); t.append(thead);
+  const body = el('tbody');
+  for (const r of rowsList) {
+    const tr = el('tr'), name = el('td'), pick = el('button', r.label); pick.type = 'button';
+    pick.onclick = () => { state.selected = r.bars[0]; zoomTo(r.bars[0]); };
+    name.append(pick); if (r.open) name.append(tag('still open'));
+    tr.append(name);
+    for (const value of [r.bars.length.toLocaleString(), r.instructions.toLocaleString(), (100 * r.instructions / total).toFixed(1) + '%']) tr.append(el('td', value));
+    body.append(tr);
+  }
+  t.append(body);
+}
+
+// ---- Interaction ----------------------------------------------------------------------------
+function hit(mx, my) {
+  const depth = Math.floor((my - AXIS) / (ROW + GAP)), list = layout.byDepth.get(depth);
+  if (depth < 0 || !list) return null;
+  const k = scale(), x = state.view[0] + mx / k, slack = 3 / k;
+  let best = null, gap = Infinity;
+  for (let j = firstFrom(list, x - slack); j < list.length && list[j].x0 <= x + slack; j++) {
+    const b = list[j], distance = x < b.x0 ? b.x0 - x : x > b.x1 ? x - b.x1 : 0;
+    if (distance < gap) { best = b; gap = distance; }
+  }
+  return best;
+}
+const clampView = view => C.clampView(view, layout.extent, 8);
+function zoomTo(b) {
+  const pad = (b.x1 - b.x0) * 0.02;
+  state.view = clampView([b.x0 - pad, b.x1 + pad]);
+  render();
+}
+const tip = $('tip');
+function showTip(b, mx, my) {
+  if (!b) { tip.hidden = true; return; }
+  tip.replaceChildren(el('b', b.label));
+  const line = text => tip.append(el('div', text));
+  line(`${insns(b.x1 - b.x0)} in this ${b.depth ? 'call' : 'thread'}${b.open ? ' (still open)' : ''}`);
+  if (b.depth) line(`path: ${plural(N.calls[b.node], 'call')} · ${C.formatCount(incl.flops[b.node], 'FLOP')} · ${C.formatCount(incl.bytes[b.node], 'B')} (counted)`);
+  tip.hidden = false;
+  const box = canvas.parentElement.getBoundingClientRect();
+  tip.style.left = Math.min(mx + 14, box.width - tip.offsetWidth - 8) + 'px';
+  tip.style.top = (my + 18) + 'px';
+}
+let drag = null;
+canvas.addEventListener('pointerdown', e => { drag = {x: e.clientX, view: [...state.view], moved: false}; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  if (drag) {
+    const dx = e.clientX - drag.x;
+    if (Math.abs(dx) > 3) drag.moved = true;
+    if (drag.moved) {
+      const shift = dx / (canvas.clientWidth / (drag.view[1] - drag.view[0]));
+      state.view = clampView([drag.view[0] - shift, drag.view[1] - shift]);
+      tip.hidden = true; paint(); return;
+    }
+  }
+  const b = hit(mx, my);
+  if (b !== state.hover) { state.hover = b; paint(); }
+  showTip(b, mx + 4, my + 4);
+});
+canvas.addEventListener('pointerup', e => {
+  const moved = drag?.moved; drag = null;
+  if (moved) return;
+  const r = canvas.getBoundingClientRect(), b = hit(e.clientX - r.left, e.clientY - r.top);
+  state.selected = b;
+  if (b) zoomTo(b); else render();
+});
+canvas.addEventListener('pointerleave', () => { tip.hidden = true; if (state.hover) { state.hover = null; paint(); } });
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const r = canvas.getBoundingClientRect(), k = scale(), x = state.view[0] + (e.clientX - r.left) / k;
+  const factor = Math.exp((e.deltaY || e.deltaX) * 0.0015);
+  state.view = clampView([x - (x - state.view[0]) * factor, x + (state.view[1] - x) * factor]);
+  paint();
+}, {passive: false});
+canvas.addEventListener('keydown', e => {
+  const span = state.view[1] - state.view[0];
+  if (e.key === 'Escape') { fit(); paint(); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { const s = (e.key === 'ArrowLeft' ? -1 : 1) * span * 0.1; state.view = clampView([state.view[0] + s, state.view[1] + s]); paint(); }
+  else if (e.key === '+' || e.key === '=' || e.key === '-') { const c = (state.view[0] + state.view[1]) / 2, f = e.key === '-' ? 1.25 : 0.8; state.view = clampView([c - span * f / 2, c + span * f / 2]); paint(); }
+  else return;
+  e.preventDefault();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.activeElement !== canvas) { fit(); paint(); } });
+new ResizeObserver(() => layout && paint()).observe(canvas.parentElement);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
+
+// ---- Start: ?thread=<id>&node=<call-tree node> selects that path's first call --------------------
+(function start() {
+  const query = new URLSearchParams(location.search);
+  const byId = P.threads.findIndex(t => String(t.id) === query.get('thread'));
+  state.thread = byId >= 0 ? byId : P.threads.reduce((best, t, i) => t.instructions > P.threads[best].instructions ? i : best, 0);
+  select.value = String(state.thread);
+  build();
+  const node = Number(query.get('node')), target = query.has('node') ? layout.bars.find(b => b.node === node && b.depth) : null;
+  if (target) { state.selected = target; return zoomTo(target); }
+  render();
+})();
+</script>
+</body>
+</html>

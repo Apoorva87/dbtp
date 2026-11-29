@@ -4,11 +4,14 @@
 The FUNC lines are copied from guest runs of qemu/scripts/guest/memtest.c and
 the w1 build; see qemu/notes/2026-11-29-review-fixes.md.
 """
+import json
 from pathlib import Path
 import tempfile
 import unittest
 
 from dbtp.backends.qemu import function_counters, function_slices, parse_report
+from dbtp.backends.qemu_support.callpaths import select_module, write_callpaths
+from dbtp.callpaths import check_callpaths, load_callpaths
 from dbtp.trace import SCHEMA, validate
 
 NEW_HEADER = ("# dbtprof report; counters used=14156 of 1048576; streaming VL seen=0 bits; "
@@ -104,6 +107,61 @@ class QemuReport(unittest.TestCase):
         self.assertIsNone(counters["sve_sme_runtime_fp32"])
         self.assertEqual(counters["bytes_read"], 64)
         self.assertIn("4 executions", unavailable["flops"])
+
+
+
+def plugin_callpaths():
+    """The shape the plugin writes: two guest binaries, a thread each; the weak build's main calls fib twice
+    (fib -> fib recursion) and dot once. Per-thread plugin details ride on each thread object."""
+    frames = [dict(name="main", module="w1_weak"), dict(name="fib", module="w1_weak"),
+              dict(name="main", module="w1_default"), dict(name="dot", module="w1_weak")]
+    #          0 root  1 main  2 fib  3 fib>fib  4 root  5 main  6 dot
+    nodes = dict(parent=[-1, 0, 1, 2, -1, 4, 1], frame=[-1, 0, 1, 1, -1, 2, 3],
+                 calls=[0, 1, 2, 1, 0, 1, 1], instructions=[3, 10, 8, 4, 2, 7, 20],
+                 flops=[0, 0, 0, 0, 0, 0, 40], bytes_read=[0, 8, 16, 8, 0, 0, 160],
+                 bytes_written=[0, 8, 16, 8, 0, 0, 0])
+    details = dict(tpidr_el0="0x500a7740", outside_calls=0, tail_calls=0, entries_from_outside=1, identified=3,
+                   vcpu_moves=1, open_frames=1, first_frame=None)
+    weak = dict(id=1, label="guest thread 1", root=0, instructions=45, module="w1_weak",
+                events=dict(kind=[0, 0, 1, 0, 0, 1, 1, 0, 1], node=[1, 2, 2, 2, 3, 3, 2, 6, 6],
+                            icount=[3, 5, 8, 8, 9, 13, 15, 20, 40]),
+                events_total=9, capped=False, unmatched_returns=0, **details)
+    default = dict(id=1, label="guest thread 1", root=4, instructions=9, module="w1_default",
+                   events=dict(kind=[0], node=[5], icount=[2]), events_total=1, capped=False, unmatched_returns=0,
+                   **details)
+    return dict(schema="dbtp.callpaths/1", tool="qemu", event_limit=2000000, frames=frames, nodes=nodes,
+                threads=[weak, default])
+
+
+class QemuCallpaths(unittest.TestCase):
+    def test_select_module_keeps_one_binary_and_renumbers(self):
+        record, details, others = select_module(plugin_callpaths(), "w1_weak")
+        self.assertEqual(others, 1)
+        self.assertEqual([f["name"] for f in record["frames"]], ["main", "fib", "dot"])
+        self.assertEqual(record["nodes"]["parent"], [-1, 0, 1, 2, 1])
+        self.assertEqual(record["nodes"]["frame"], [-1, 0, 1, 1, 2])
+        self.assertEqual(record["threads"][0]["events"]["node"], [1, 2, 2, 2, 3, 3, 2, 4, 4])
+        self.assertEqual(set(record["threads"][0]), {"id", "label", "root", "instructions", "events",
+                                                     "events_total", "capped", "unmatched_returns"})
+        self.assertEqual(details[0]["vcpu_moves"], 1)
+        fib_calls = sum(c for c, f in zip(record["nodes"]["calls"], record["nodes"]["frame"]) if f == 1)
+        self.assertEqual(fib_calls, 3)
+
+    def test_written_record_passes_the_shared_check(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin, out = Path(directory) / "plugin.json", Path(directory) / "callpaths.json"
+            plugin.write_text(json.dumps(plugin_callpaths()))
+            summary = write_callpaths(plugin, out, "w1_weak", 45)
+            self.assertEqual((summary["instructions"], summary["other_threads"]), (45, 1))
+            cp = load_callpaths(out)
+            self.assertEqual(check_callpaths(cp, {"main": 10, "fib": 12, "dot": 20}, ["main", "fib", "dot"]), [])
+
+    def test_instructions_missing_from_the_threads_are_an_error(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory) / "plugin.json"
+            plugin.write_text(json.dumps(plugin_callpaths()))
+            with self.assertRaisesRegex(ValueError, "hold 45 instructions of w1_weak, its functions counted 46"):
+                write_callpaths(plugin, Path(directory) / "callpaths.json", "w1_weak", 46)
 
 
 if __name__ == "__main__":
