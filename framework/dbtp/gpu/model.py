@@ -16,6 +16,7 @@ CALIBRATIONS = PACKS.parent / "calibrations"
 class Model:
     data: dict
     cost: object = None
+    write_extent: object = None
 
 
 @lru_cache
@@ -31,7 +32,7 @@ def load_model(name):
     spec = spec_from_file_location(f"dbtp_model_{name}", path)
     cost = module_from_spec(spec)
     spec.loader.exec_module(cost)
-    return Model(config, cost.estimate)
+    return Model(config, cost.estimate, getattr(cost, "write_extent", None))
 
 
 @lru_cache

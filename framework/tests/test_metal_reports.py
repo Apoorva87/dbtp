@@ -10,7 +10,7 @@ from subprocess import TimeoutExpired
 from dbtp.backends.frida import _read_capture, collect as collect_frida
 from dbtp.gpu.reflection import apply_reflection
 from dbtp.gpu.replay import case_key, recipe, replay_capture
-from dbtp.graph import Launch, dependency_edges, logical_steps, read_frida_rounds, repeating_buffer_period
+from dbtp.graph import Binding, Launch, capture_edges, dependency_edges, launch_dag, logical_steps, read_frida_rounds, repeating_buffer_period
 from dbtp.metal import ordered_trace
 from dbtp.report import report
 
@@ -106,6 +106,24 @@ class MetalReports(unittest.TestCase):
         self.assertEqual(list(labels.values()), ["Capture prefix", "Step 1", "Step 2"])
         self.assertEqual([step[1] for step in steps], [5, 10, 10])
         self.assertIn("2 command buffers", note)
+
+    def test_capture_edges_keep_uncertain_overlap_out_of_dag(self):
+        write = Binding("scratch", 0, 128, 5, "write", extent="unknown")
+        read = Binding("scratch", 8, 120, 0, "read", extent="unknown")
+        launches = [Launch("older write", (write,)), Launch("newer write", (write,)),
+                    Launch("read", (read,))]
+        edges = list(capture_edges(launches))
+        self.assertEqual([(e.before, e.after, e.kind, e.earlier_candidates) for e in edges],
+                         [(1, 2, "possible", 1)])
+        with patch("dbtp.graph.graph_library") as library:
+            launch_dag(launches, edges)
+        library.return_value.DiGraph.return_value.add_edges_from.assert_called_once_with([])
+
+    def test_modeled_writer_covers_the_first_byte_of_an_unknown_read(self):
+        write = Binding("scratch", 0, 8192, 5, "write", extent="modeled")
+        read = Binding("scratch", 4096, 32768, 0, "read", extent="unknown")
+        edges = list(capture_edges([Launch("norm", (write,)), Launch("head", (read,))]))
+        self.assertEqual([(e.start, e.end, e.kind) for e in edges], [(4096, 4097, "modeled range")])
 
     def test_graph_rejects_unfiltered_v2_sequence(self):
         raw = {"schema": "dbtp.capture/2", "kernels": [],

@@ -12,6 +12,9 @@ import re
 from .gpu.model import calibration_for, load_model, shared_kernel_prefix, short_name
 
 
+UNCERTAIN_EDGES = {"?", "possible"}
+
+
 @dataclass(frozen=True)
 class Binding:
     buffer: str
@@ -69,6 +72,7 @@ class Edge:
     after_argument: int
     before_line: int | None
     after_line: int | None
+    earlier_candidates: int = 0
 
 
 def source_access(path, digest, function):
@@ -194,7 +198,7 @@ def launch_dag(launches, edges):
     nx = graph_library()
     graph = nx.DiGraph()
     graph.add_nodes_from(range(len(launches)))
-    graph.add_edges_from(sorted({(e.before, e.after) for e in edges if e.kind != "?"}))
+    graph.add_edges_from(sorted({(e.before, e.after) for e in edges if e.kind not in UNCERTAIN_EDGES}))
     return graph
 
 
@@ -423,6 +427,10 @@ def read_frida_rounds(path, replay=None, *, model=None, timings=None, untimed=No
             extent = "exact" if span else "unknown"
             if span is None and index < len(ranges) and type(ranges[index]) is int and 0 < ranges[index] <= size - offset:
                 span, extent = ranges[index], "modeled"
+            if span is None and model.write_extent and usage in {"write", "read_write"}:
+                modeled = model.write_extent(name, tuple(record.get("grid") or ()), index)
+                if type(modeled) is int and 0 < modeled <= size - offset:
+                    span, extent = modeled, "modeled"
             if buffer["id"] in calibration.get("unknown_writes", ()) and usage in {"write", "read_write"}:
                 usage = "unknown"
             bindings.append(Binding(buffer["id"], offset, span or size - offset, index, usage, argument_line,
@@ -519,7 +527,8 @@ def capture_edges(launches):
         for b in launch.bindings:
             if b.access not in {"read", "read_write", "unknown"}:
                 continue
-            for before, a in reversed(writers[b.buffer]):
+            candidates = iter(reversed(writers[b.buffer]))
+            for before, a in candidates:
                 start = max(a.offset, b.offset)
                 end = min(a.offset + a.length, b.offset + b.length)
                 if start >= end:
@@ -528,14 +537,22 @@ def capture_edges(launches):
                     kind = "?"
                 elif a.offset == b.offset:
                     kind, end = "exact (same start)", start + 1
+                elif a.extent != "unknown" and a.offset <= b.offset < a.offset + a.length:
+                    # An unknown read length still proves an access at its first byte.
+                    if b.extent == "unknown":
+                        end = start + 1
+                    kind = "modeled range" if "modeled" in (a.extent, b.extent) else "exact range"
                 elif "unknown" in (a.extent, b.extent):
-                    kind = "?"
+                    kind = "possible"
                 else:
                     kind = "modeled range" if "modeled" in (a.extent, b.extent) else "exact range"
+                earlier = 0
+                if kind in UNCERTAIN_EDGES:
+                    earlier = sum(max(prior.offset, b.offset) < min(prior.offset + prior.length, b.offset + b.length)
+                                  for _, prior in candidates)
                 yield Edge(before, after, b.buffer, start, end, kind,
-                           a.argument, b.argument, a.source_line, b.source_line)
-                if kind != "?":
-                    break
+                           a.argument, b.argument, a.source_line, b.source_line, earlier)
+                break
         for binding in launch.bindings:
             if binding.access in {"write", "read_write", "unknown"}:
                 writers[binding.buffer].append((after, binding))
@@ -582,7 +599,7 @@ def dependency_diagram(launches, edges, stats, start, end, sections, missing, an
     for (before, after), pair in sorted(pairs.items(), key=lambda item: item[0] in critical):
         x, y, width = points[before]
         a, b, _ = points[after]
-        unresolved = all(e.kind == "?" for e in pair)
+        unresolved = all(e.kind in UNCERTAIN_EDGES for e in pair)
         modeled = all(e.kind == "modeled range" for e in pair)
         emphasized = (before, after) in critical
         color = "var(--ink2)" if emphasized else "var(--deemph)"
@@ -660,7 +677,7 @@ def layer_diagram(launches, edges, stats, start, end, title, annotations, input_
                  for index in positions for binding in launches[index].bindings}
     pairs = defaultdict(set)
     for edge in edges:
-        if edge.before in positions and edge.after in positions and edge.kind != "?":
+        if edge.before in positions and edge.after in positions and edge.kind not in UNCERTAIN_EDGES:
             pairs[edge.before, edge.after].add(
                 f"{arguments[edge.before, edge.before_argument]} → {arguments[edge.after, edge.after_argument]}")
     outgoing = Counter(a for a, _ in pairs)
@@ -668,7 +685,7 @@ def layer_diagram(launches, edges, stats, start, end, title, annotations, input_
     used_out, used_in = Counter(), Counter()
     critical = set(zip(stats["critical"], stats["critical"][1:]))
     paths, labels = [], []
-    boundary = next((e for e in edges if e.before == start - 1 and e.after == start and e.kind != "?"), None)
+    boundary = next((e for e in edges if e.before == start - 1 and e.after == start and e.kind not in UNCERTAIN_EDGES), None)
     if boundary:
         x, y = positions[start]
         source = next(b.argument_name for b in launches[boundary.before].bindings
@@ -950,7 +967,7 @@ def parallelism_chart(ready):
 
 
 def write_capture_report(capture, replay, output, *, timeline=False, top="25", pack=None, timings=None,
-                         step_boundary=None, untimed=None, calibration=None, capture_data=None):
+                         step_boundary=None, untimed=None, calibration=None, capture_data=None, validation=()):
     from html import escape
     from dataclasses import replace
     import json
@@ -972,10 +989,10 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
 
     sections = []
     libraries = graph_library_metadata()
-    checks = []
-    failed_checks = 0
+    checks = [f'<p><b>{"PASS" if ok else "FAIL"}</b> · {escape(label)}</p>' for ok, label in validation]
+    failed_checks = sum(not ok for ok, _ in validation)
     comparisons = 0
-    tests = 0
+    tests = len(validation)
     buffers = []
     missing_rounds = defaultdict(list)
     equivalent_rounds = defaultdict(list)
@@ -988,13 +1005,24 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
         missing_bindings = sum(not launch.bindings_available for launch in launches)
         edges = list(capture_edges(launches))
         counts = Counter(e.kind for e in edges)
-        known = [e for e in edges if e.kind != "?"]
+        uncertainty = [
+            f'{count:,} {label} {"edge" if count == 1 else "edges"}'
+            for kind, label in (("possible", "possible"), ("?", "unresolved"))
+            if (count := counts[kind])
+        ]
+        show_depth = not (uncertainty or withdrawn or missing_bindings)
+        known = [e for e in edges if e.kind not in UNCERTAIN_EDGES]
         stats = schedule(launches, known)
         bound_schedules = [
             schedule([replace(launch, replay_ns=launch.replay_bounds[i]) if launch.replay_bounds else launch
                       for launch in launches], known) for i in (0, 1)
         ]
-        if withdrawn or missing_bindings:
+        layer_pattern = config.get("layer", {}).get("marker_pattern")
+        multi_row = layer_pattern and any(
+            len(launch.grid) == 3 and launch.grid[1] > 1 and re.search(layer_pattern, launch.name)
+            for launch in launches
+        )
+        if not show_depth or multi_row:
             for result in (stats, *bound_schedules):
                 result.update(critical=[], critical_ns=None, parallelism=None)
         lo, hi = [result["critical_ns"] for result in bound_schedules]
@@ -1002,14 +1030,12 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
         if lo is not None and hi is not None:
             low, high = f"{lo / 1e6:.3f}", f"{hi / 1e6:.3f}"
             path_text = f"Critical path {low if low == high else f'{low}–{high}'} ms"
-            if counts["?"]:
-                path_text += " · lower bound, unresolved dependencies"
         copies = sum(launch.kind == "copy" for launch in launches)
         if any(launch.kind == "copy" and launch.replay_ns is None for launch in launches):
             path_text += " · lower bound, copy time unavailable"
         unknown = Counter((launch.name, b.argument, "access not stated" if launch.source else "source parse failed")
                           for launch in launches for b in launch.bindings if b.access == "unknown")
-        for after, argument in {(e.after, e.after_argument) for e in edges if e.kind == "?"}:
+        for after, argument in {(e.after, e.after_argument) for e in edges if e.kind in UNCERTAIN_EDGES}:
             if any(b.argument == argument and b.access != "unknown" for b in launches[after].bindings):
                 unknown[launches[after].name, argument, "overlap unresolved"] += 1
         unknown_rows = "".join(f"<li>{escape(name)} · arg {argument} · {reason} · {n}</li>"
@@ -1082,10 +1108,14 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
         ranked = []
         edge_summary = ("Dependency evidence unavailable" if withdrawn else
                         f'{counts["exact (same start)"] + counts["exact range"]} exact · {counts["modeled range"]} modeled · '
-                        f'{copies} {"copy" if copies == 1 else "copies"} · {sum(unknown.values())} unresolved bindings')
+                        f'{counts["possible"]} possible · {counts["?"]} unresolved · '
+                        f'{copies} {"copy" if copies == 1 else "copies"}')
         if missing_bindings:
             edge_summary += f" · bindings unavailable for {missing_bindings} launches"
-        uncertain = Counter(e.after for e in edges if e.kind == "?")
+        uncertain = defaultdict(list)
+        for edge in edges:
+            if edge.kind in UNCERTAIN_EDGES:
+                uncertain[edge.after].append(edge)
         rows = []
         for i, launch in enumerate(launches):
             source = (f'<a href="vscode://file{escape(launch.source.resolve().as_posix())}:{launch.source_line}">Source ↗</a>'
@@ -1096,16 +1126,20 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
                 f'<a href="#cb{cb}-{e.before}">#{e.before}</a> {escape(e.kind)} '
                 f'{escape(e.buffer)} at byte {e.start:,} (source lines {e.before_line} → {e.after_line})'
                 for e in incoming[i])
-            if uncertain[i]:
-                deps += f' <span class="unknown">? {uncertain[i]:,} candidates</span>'
+            for candidate in uncertain[i]:
+                deps += (f' <span class="unknown">? {escape(candidate.kind)} writer #{candidate.before} '
+                         f'for arg {candidate.after_argument} · {candidate.earlier_candidates:,} earlier candidates</span>')
             if not launch.bindings_available:
                 deps = "Bindings unavailable"
+            level = f'<td>{stats["depth"][i]}</td>' if show_depth else ""
             rows.append(f'<tr id="cb{cb}-{i}"><td>{i}</td><th>{escape(launch.name)}</th>'
-                        f'<td>{stats["depth"][i]}</td><td>{deps}</td><td>{source}'
+                        f'{level}<td>{deps}</td><td>{source}'
                         + (" · timing bounded" if launch.replay_bounds else "")
                         + (f" · {escape(launch.untimed)}" if launch.untimed else "") + "</td></tr>")
         timing = f"{measured / 1e6:.3f} ms GPU time" if measured is not None else "GPU time unavailable"
-        readiness = f' · max {max(stats["ready"].values())} ready at one level' if not (withdrawn or missing_bindings) else ""
+        readiness = (" · ".join(["readiness unavailable", *uncertainty]) if not show_depth
+                     else f'max {max(stats["ready"].values())} ready at one level')
+        schedule_summary = " · ".join(filter(None, (path_text, timing, parallelism, readiness)))
         blocks = repeated_layers(launches)
         diagrams = []
         section_names = ["epilogue"] * len(launches)
@@ -1159,17 +1193,19 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
                                                section_names, missing, annotations))
         unresolved = (f'<details><summary>Unresolved bindings</summary><ul>{unknown_rows}</ul></details>'
                       if unknown_rows else "<p>Unresolved bindings · None</p>")
-        table = '<table><thead><tr><th>Launch</th><th>Kernel</th><th>Level</th><th>Inputs</th><th>Source</th></tr></thead><tbody>'
+        level_heading = "<th>Level</th>" if show_depth else ""
+        table = ('<table><thead><tr><th>Launch</th><th>Kernel</th>'
+                 f'{level_heading}<th>Inputs</th><th>Source</th></tr></thead><tbody>')
         hidden = " hidden" if buffers else ""
         buffers.append(cb)
         full_hidden = "" if top == "all" and not roles else " hidden"
         sections.append(f'<section data-buffer="{cb}" data-has-roles="{int(bool(roles))}"{hidden}><h2>{escape(labels[cb])}</h2>'
-                        f'<p>{path_text} · {timing} · {parallelism}{readiness}</p>'
+                        f'<p>{schedule_summary}</p>'
                         f'<p>{edge_summary}</p>'
                         + "".join(roles + ranked)
                         + f'<div data-top="all" data-rank="time"{full_hidden}><p>Showing all {len(launches)} launches.</p>'
                         + "".join(diagrams)
-                        + (parallelism_chart(stats["ready"]) if not withdrawn else "") + unresolved + "</div>"
+                        + (parallelism_chart(stats["ready"]) if show_depth else "") + unresolved + "</div>"
                         + ('<h2>Inside a layer</h2><p>Arrows match a producer’s Metal argument to the consumer’s input. '
                            'Select all individual launches to open the block map.</p>' + "".join(layers) if layers else "")
                         + f'<details><summary>Launches and source links</summary>{table}'
@@ -1198,7 +1234,11 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
     timeline_limit = "" if timeline else " Timeline links await the live rebuild."
     stamp = datetime.fromtimestamp(capture.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
     check_total = tests + comparisons
-    status = "FAIL" if failed_checks else "PASS" if check_total else "Untimed"
+    if check_total:
+        status = "FAIL" if failed_checks else "PASS"
+        check_summary = f"<strong>{status}</strong> · {check_total-failed_checks}/{check_total} checks passed"
+    else:
+        check_summary = "no checks run"
     options = "".join(f'<option value="{cb}">{escape(labels[cb])}</option>' for cb in buffers)
     top_options = "".join(f'<option value="{value}"{" selected" if value == top else ""}>{value}</option>'
                           for value in ("10", "25", "50", "all"))
@@ -1236,10 +1276,9 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
         + '<option value="time">Individual launches</option>'
         '<option value="critical">Individual launches on the critical path</option></select></label>'
         + failure_banner
-        + f'<details id="validation"><summary>Validation · <strong>{status}</strong> · '
-          f'{check_total-failed_checks}/{check_total} checks passed</summary>' + "".join(checks) + '</details>'
+        + f'<details id="validation"><summary>Validation · {check_summary}</summary>' + "".join(checks) + '</details>'
         + f'<p>Compute density {legend} · increasing FLOP/B · gray means unavailable or spans bins</p>'
-        '<p>Edges · exact solid · modeled lighter · unresolved ? · critical path has heavier edges and outlines</p>'
+        '<p>Edges · exact solid · modeled lighter · possible and unresolved ? · critical path has heavier edges and outlines</p>'
         + "".join(sections)
         + f'<details><summary>Reproduce this by hand</summary><pre>{escape(command)}</pre>'
         + metal_reproduction(output, "report" if timeline else "graph") + '</details>'

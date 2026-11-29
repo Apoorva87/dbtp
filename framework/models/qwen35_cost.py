@@ -146,3 +146,12 @@ def estimate(kernel_id, grid, bindings):
             (key in DESCRIPTIONS or key.startswith("qmm_"))):
         return None
     return binding_list(key, grid, phase)[2]
+
+
+def write_extent(kernel_id, grid, argument):
+    """Return the contiguous byte count of a Qwen 2B norm output."""
+    operands = {"norm": (4, 5), "norm_nores": (3,)}
+    if kernel_id.startswith("custom_kernel_qwen35_") and len(grid) == 3:
+        if argument in operands.get(kernel_key(kernel_id), ()):
+            return grid[1] * 4096
+    return None
