@@ -5,116 +5,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Metal kernel evidence · dbtp</title>
+@THEME@
 <style>
-:root {
-  color-scheme: light dark;
-  --page:#eef3f6; --card:#fff; --well:#f3f7fa; --ink:#132936; --muted:#425d6b;
-  --border:#ccdae3; --accent:#0a5d7c; --blue:#207999; --amber:#9e4f18; --slate:#65748c;
-}
-@media (prefers-color-scheme:dark) {
-  :root {
-    --page:#101a22; --card:#16252f; --well:#1b313d; --ink:#e5f2fa; --muted:#aec3cf;
-    --border:#345363; --accent:#8fd6ef; --blue:#62b3d0; --amber:#e39a59; --slate:#9aa9c4;
-  }
-}
-* { box-sizing:border-box }
-body { margin:0; background:var(--page); color:var(--ink); font:14px/1.45 system-ui,sans-serif }
-main { max-width:1400px; margin:auto; padding:28px 28px 48px }
+:root { --page-width:1400px; --matched:var(--d3); --mismatch:var(--serious); --unavailable:var(--axis);
+  --mismatch-text:color-mix(in srgb, var(--serious) 60%, var(--ink)); }
+body { font-size:14px; line-height:1.45 }
 h1,h2,h3,p { margin:0 }
-h1 { font-size:clamp(2rem,4.5vw,3rem); line-height:1.12; letter-spacing:-.045em }
-h2 { font-size:1.15rem; letter-spacing:-.018em }
+.dbtp-head h1 { margin:0 }
+h2 { font-size:1.1rem }
 h3 { font-size:1rem }
-a { color:var(--accent); text-underline-offset:.16em }
-button,select,input { font:inherit; color:inherit; accent-color:var(--accent) }
-button,select { border:1px solid var(--border); background:var(--card); border-radius:7px; padding:5px 10px }
-button, select, summary { cursor:pointer }
-button:disabled { cursor:auto; color:var(--muted); opacity:.6 }
-:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
-header,.heading,.controls,.pager { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 14px }
-header p,.muted { color:var(--muted) }
-header p { margin-top:5px }
-header label, .controls label { display:flex; gap:6px; align-items:center }
-.summary { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:17px }
-.panel { min-width:0; padding:15px 16px; border:1px solid var(--border); background:var(--card); border-radius:12px }
-.metric { font-size:2.25rem; font-weight:750; letter-spacing:-.055em; margin-right:8px }
+button:disabled { opacity:.6 }
+.dbtp-head,.heading,.controls,.pager { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 14px }
+.dbtp-head { align-items:end }
+.muted { color:var(--ink2) }
+.dbtp-head label, .controls label { display:flex; gap:6px; align-items:center }
+.summary { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:4px }
+.panel { padding:15px 16px }
+.metric { font-size:1.6rem; font-weight:700; margin-right:8px }
 .number { font-variant-numeric:tabular-nums }
 .segments { display:flex; overflow:hidden; height:12px; margin:6px 0 8px; gap:2px; border-radius:4px }
-.matched { background:var(--blue) }
-.mismatch { background:var(--amber) }
-.unavailable { background:var(--slate) }
+.matched { background:var(--matched) }
+.mismatch { background:var(--mismatch) }
+.unavailable { background:var(--unavailable) }
 .legend { display:flex; flex-wrap:wrap; gap:4px 12px; margin-bottom:5px }
 .legend span::before { content:""; display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:4px }
-.legend .mark-matched::before { background:var(--blue) }
-.legend .mark-mismatch::before { background:var(--amber) }
-.legend .mark-unavailable::before { background:var(--slate) }
-.track { position:relative; height:26px; margin-top:7px; background:var(--well); border-radius:4px }
+.legend .mark-matched::before { background:var(--matched) }
+.legend .mark-mismatch::before { background:var(--mismatch) }
+.legend .mark-unavailable::before { background:var(--unavailable) }
+.track { position:relative; height:26px; margin-top:7px; background:var(--wash); border-radius:4px }
 .track button { position:absolute; top:0; bottom:0; min-width:8px; border:1px solid transparent; border-radius:4px;
-  color:var(--card); background:var(--blue); font-weight:700; padding:0 }
+  color:var(--on-d3); background:var(--matched); font-weight:700; padding:0 }
 .track button[aria-pressed=true] { border:2px solid var(--ink); z-index:1 }
 .axis { display:flex; justify-content:space-between; font-size:.78rem; margin:3px 0 5px }
 #interval { font-size:.88rem }
 .flags { display:flex; gap:8px 24px; flex-wrap:wrap; padding:9px 12px; margin-top:10px; border:1px solid var(--border);
-  background:var(--well); border-radius:8px }
+  background:var(--surface); border-radius:8px }
 .workspace { display:grid; grid-template-columns:minmax(0,1.24fr) minmax(0,1fr); gap:12px; margin-top:15px; align-items:start }
 .controls { justify-content:flex-start; margin:10px 0 }
 .table { overflow:auto }
-table { width:100%; border-collapse:collapse; text-align:left; font-variant-numeric:tabular-nums }
-th,td { padding:6px 8px; border-bottom:1px solid var(--border) }
-th { color:var(--muted); font-size:.82rem; white-space:nowrap }
+table { width:100%; text-align:left }
+th,td { padding:6px 8px }
+th { color:var(--ink2); font-size:.82rem; white-space:nowrap }
 td { font-size:.88rem }
 th:first-child,td:first-child { padding-left:4px }
 td:last-child { white-space:nowrap }
 .sort { font-weight:650; font-size:inherit }
-.sort,.link-button { color:var(--accent); border:0; background:transparent; padding:0; text-align:left }
+.sort,.link-button { color:var(--link); border:0; border-radius:0; background:transparent; padding:0; text-align:left }
 .link-button:hover,.sort:hover { text-decoration:underline }
-.is-selected { background:var(--well) }
+.is-selected { background:color-mix(in srgb, var(--d2) 14%, var(--surface)) }
 .is-selected .link-button { font-weight:750 }
 .status { font-size:.78rem; white-space:nowrap }
-.status-matched { color:var(--accent) }
-.status-mismatch { color:var(--amber) }
-.status-unavailable { color:var(--muted) }
+.status-matched { color:var(--link) }
+.status-mismatch { color:var(--mismatch-text) }
+.status-unavailable { color:var(--ink2) }
 .pager { justify-content:flex-end; font-size:.8rem; margin-top:8px }
-#name { overflow-wrap:anywhere; font:11px/1.4 ui-monospace,monospace; color:var(--muted); margin:5px 0 }
+#name { overflow-wrap:anywhere; font:11px/1.4 var(--mono); color:var(--ink2); margin:5px 0 }
 #selection-lede { margin-top:7px }
 #selection-lede strong { font-size:1.13rem }
-#selection-filter { margin-top:7px; padding:5px 8px; border-left:2px solid var(--amber);
-  background:var(--well); color:var(--amber); font-size:.83rem; font-weight:650 }
+#selection-filter { margin-top:7px; padding:5px 8px; border-left:3px solid var(--mismatch);
+  background:var(--wash); color:var(--mismatch-text); font-size:.83rem; font-weight:650 }
 dl { margin:8px 0; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.6fr); gap:3px 9px }
-dt { color:var(--muted); font-size:.84rem }
+dt { color:var(--ink2); font-size:.84rem }
 dd { margin:0; font-size:.84rem; overflow-wrap:anywhere }
 #links { display:flex; flex-wrap:wrap; gap:4px 15px; margin:8px 0; font-size:.82rem }
 #reason,#scope { font-size:.83rem }
 #replay-evidence { margin-top:12px; border:1px solid var(--border); border-radius:8px; padding:9px 11px;
-  background:var(--well); overflow-wrap:anywhere }
+  background:var(--wash); overflow-wrap:anywhere }
 #replay-scope-label { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:6px }
 #replay-context { font-size:.85rem }
 #receipt-links { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:.82rem; margin-top:5px }
 #diagnostic-runs { padding-left:20px; font-size:.82rem }
 #diagnostic-runs li { margin:5px 0 }
-details { border-top:1px solid var(--border); margin-top:9px; padding-top:7px }
-summary { color:var(--accent); font-weight:650 }
+details { border-top:1px solid var(--grid); margin-top:9px; padding-top:7px }
 #deps { margin:6px 0; padding:0; list-style:none }
 #deps li { margin:3px 0; font-size:.83rem }
 #interval-log .table { max-height:300px }
-footer { color:var(--muted); margin-top:17px; font-size:.79rem; overflow-wrap:anywhere }
-[hidden] { display:none !important }
+footer { color:var(--ink2); margin-top:17px; font-size:.79rem; overflow-wrap:anywhere }
 @media (max-width:850px) {
-  main { padding:17px 14px 32px }
   .workspace,.summary { grid-template-columns:minmax(0,1fr) }
-  .metric { font-size:2rem }
   .desktop { display:none }
 }
 </style>
 </head>
 <body>
-<main>
-<header>
+<header class="dbtp-head">
   <div>
     <h1>Metal kernel evidence</h1>
-    <p id="capture-label"></p>
+    <p id="capture-label" class="dbtp-sub"></p>
   </div>
   <label>Command buffer <select id="step"></select></label>
 </header>
+<main>
 <section class="summary" aria-label="Capture and replay coverage">
   <article class="panel">
     <h2 id="coverage-heading">Replay coverage for this capture</h2>

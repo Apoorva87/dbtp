@@ -4,11 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>@TITLE@ · code flame chart</title>
+@THEME@
 <link rel="stylesheet" href="flame.css">
 <body>
-<main>
-<h1>@TITLE@ · code flame chart</h1>
-<p class="links"><a href="index.html">Report</a> · <a href="timeline.html">Timeline</a> · <a href="flame-graph.html">Merged flame graph →</a></p>
+@HEADER@<main>
 <p class="lead">Which CPU code launched each GPU kernel, in the order the GPU ran them. Each row is one level of the call path, from the outermost function down to the kernel. Click a bar to zoom into it; the table lists what is inside.</p>
 <div class="controls">
   <label>Step <select id="step"></select></label>

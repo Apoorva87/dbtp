@@ -1368,6 +1368,7 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
     import shlex
     from datetime import datetime, timezone
     from .report import metal_reproduction
+    from .theme import header, page_start, report_pages
 
     model = load_model(pack)
     config = model.data
@@ -1397,9 +1398,10 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
             "Check coverage before using the graph for those workloads.</li></ul>"
         )
     if not steps:
-        output.write_text(f'<!doctype html><meta charset="utf-8"><title>{escape(title)} · dependencies</title>'
-                          '<p>No complete command-buffer launch sequences.</p>'
-                          + ('<h2>Limits</h2>' + capture_limits if capture_limits else ""))
+        output.write_text(page_start(f"{title} · dependencies", PAGE_STYLE)
+                          + header(f"{title} · compute graph", ("Program: dependencies", "Frida", capture.name))
+                          + '<p>No complete command-buffer launch sequences.</p>'
+                          + ('<h2>Limits</h2>' + capture_limits if capture_limits else "") + "</body></html>")
         return
     records = [step_analysis(cb, measured, launches, config, withdrawn, ridge) for cb, measured, launches in steps]
     structural, timing, failure_details, banner, missing = step_checks(records, calibration, config, withdrawn, noun)
@@ -1517,7 +1519,9 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
     command = shlex.join(["framework/bin/dbtp", "report", str(output.parent.parent)] if timeline else
                          ["framework/bin/dbtp", "graph", str(capture), str(replay or "-"), str(output), "--top", top]
                          + (["--model", pack] if pack else []))
-    links = '<a href="timeline.html">Machine: execution (timeline)</a> · <a href="index.html">Report</a>' if timeline else ""
+    # Rendered inside a run report: the header links the run's other pages (the flame pages come first).
+    pages = report_pages(flame=(output.parent / "flame.html").is_file(), dependencies=output.name) if timeline else ()
+    links = '<a href="timeline.html">Machine: execution (timeline)</a>' if timeline else ""
     callout = (f'<p class="callout">Dependencies and critical-path metrics {WITHDRAWN}. '
                'The launch order and independent reference timings remain available.</p>' if withdrawn else "")
     stamp = datetime.fromtimestamp(capture.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
@@ -1539,10 +1543,9 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
                + f',"ridge":{ridge!r}' + "}")
     timeline_limit = "" if timeline else " Timeline links await the live rebuild."
     output.write_text(
-        '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-        f'<title>{escape(title)} · dependencies</title><style>{PAGE_STYLE}</style>'
-        f'<h1>{escape(title)}</h1><p class="kicker">Program: dependencies · Frida · {escape(capture.name)} · '
-        f'capture file dated {stamp}</p>'
+        page_start(f"{title} · dependencies", PAGE_STYLE)
+        + header(f"{title} · compute graph", ("Program: dependencies", "Frida", capture.name,
+                                              f"capture file dated {stamp}"), pages, "Compute graph")
         + (f"<p>{links}</p>" if links else "") + callout
         + f'<p>{escape(step_note)}</p><div class="controls"><label>Step <select id="buffer-picker">{options}</select></label>'
         f'<label>Show top <select id="top-picker">{top_options}</select></label>'
@@ -1563,7 +1566,7 @@ def write_capture_report(capture, replay, output, *, timeline=False, top="25", p
         + f'<details><summary>Graph library manifest</summary><pre>{escape(json.dumps(libraries, sort_keys=True, indent=2))}</pre></details>'
         '<aside id="node-card" hidden></aside>' + templates
         + '<script type="application/json" id="graph-data">' + payload.replace("<", "\\u003c") + "</script>"
-        + f"<script>{PAGE_SCRIPT}</script></html>")
+        + f"<script>{PAGE_SCRIPT}</script></body></html>")
 
 
 def withdrawn_step(record):
@@ -1753,23 +1756,11 @@ def launch_table(record, annotations, sections, missing, ridge, timeline, edges)
             '</thead><tbody>' + "".join(rows) + "</tbody></table></div></details>" + "".join(cards))
 
 
-PAGE_STYLE = (
-    ':root{color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;'
-    '--axis:#c2c2c2;--deemph:#c2c2c2;--border:rgba(11,11,11,.10);--tool:#257de0;'
-    '--d1:#84b9f3;--d2:#519ced;--d3:#257de0;--d4:#1b64be;--d5:#0f4a96;'
-    '--on-d1:#191919;--on-d2:#191919;--on-d3:#fff;--on-d4:#fff;--on-d5:#fff;--on-axis:#191919;--on-none:#191919}'
-    '@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;'
-    '--grid:#303030;--axis:#474747;--deemph:#474747;--border:rgba(255,255,255,.10);--tool:#338ced;'
-    '--d1:#1757ac;--d2:#2370cd;--d3:#338ced;--d4:#6aabf1;--d5:#9dc8f7;'
-    '--on-d1:#fff;--on-d2:#fff;--on-d3:#fff;--on-d4:#191919;--on-d5:#191919;--on-axis:#efefef;--on-none:#efefef}}'
-    'body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;max-width:1050px;margin:1rem auto;'
-    'padding:0 16px;background:var(--page);color:var(--ink);font-variant-numeric:tabular-nums}'
-    'a{color:var(--tool)}h1{font-size:1.6rem;margin:.4rem 0 .1rem}h2{font-size:1.25rem;margin:1.1rem 0 .4rem}'
-    'h3{font-size:1rem;margin:.9rem 0 .3rem}p{margin:.45rem 0}p,li{overflow-wrap:break-word}'
-    '.kicker,.note{color:var(--ink2)}.note{font-size:.9rem}'
-    '.controls{display:flex;flex-wrap:wrap;gap:.5rem 1.2rem;align-items:center;margin:.5rem 0}'
-    '.callout{background:var(--surface);border:1px solid var(--border);border-radius:6px;padding:10px 12px}'
-    '.diagram{overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:6px;margin:.4rem 0}'
+PAGE_STYLE = (  # on top of the dbtp theme (viewer/theme.css), which holds the tokens and the base styles
+    ':root{--tool:var(--tool-frida);--on-axis:var(--ink);--on-none:var(--ink)}'
+    'body{font-variant-numeric:tabular-nums}p,li{overflow-wrap:break-word}'
+    '.callout{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 12px}'
+    '.diagram{overflow-x:auto;background:var(--surface);border:1px solid var(--border);border-radius:8px;margin:.4rem 0}'
     '.diagram svg{display:block;min-width:1000px;width:100%}'
     'svg text{fill:var(--ink);font-size:13px}svg .label{pointer-events:none}'
     'svg .edge-label{font-size:12px;fill:var(--ink2);paint-order:stroke;stroke:var(--surface);stroke-width:3px;pointer-events:none}'
@@ -1788,18 +1779,16 @@ PAGE_STYLE = (
     '.bar{height:10px;background:var(--tool);border-radius:2px;flex:none}.bar-value{white-space:nowrap;font-size:.9rem}'
     '.swatch{display:inline-block;width:10px;height:10px;margin-right:.4rem;border-radius:2px}'
     '@media(max-width:600px){.bars li{grid-template-columns:minmax(0,1fr)}}'
-    'table{border-collapse:collapse;width:100%;background:var(--surface)}'
-    'td,th{text-align:left;padding:.3rem .45rem;border-bottom:1px solid var(--grid);vertical-align:top}'
-    'th{font-weight:600}.num{text-align:right;white-space:nowrap}td.deps,th[scope=row]{overflow-wrap:anywhere}'
-    '.table-wrap{overflow-x:auto}.table-wrap table{min-width:560px}tr:target{outline:2px solid var(--ink)}'
-    'summary{cursor:pointer;padding:.4rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,Menlo,monospace}'
+    'table{width:100%;background:var(--surface)}'
+    'td,th{padding:.3rem .45rem}td.deps,th[scope=row]{overflow-wrap:anywhere}'
+    '.table-wrap table{min-width:560px}tr:target{outline:2px solid var(--ink)}'
+    'summary{padding:.4rem 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}'
     'aside{position:fixed;top:16px;right:16px;width:min(420px,calc(100vw - 32px));max-height:75vh;overflow:auto;'
-    'background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 2px 18px #0004;'
+    'background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);'
     'padding:12px;pointer-events:none;z-index:2;overflow-wrap:break-word}aside.pinned{pointer-events:auto}'
-    'aside code{font:12px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}aside .close{float:right}'
+    'aside code{font:12px var(--mono);overflow-wrap:anywhere}aside .close{float:right}'
     'aside h3{font-size:.95rem}aside ul{padding-left:1.1rem}'
     '@media(max-width:700px){aside{top:auto;bottom:8px;left:8px;right:8px;width:auto;max-height:45vh}}'
-    '[hidden]{display:none!important}'
 )
 
 PAGE_SCRIPT = r"""(()=>{

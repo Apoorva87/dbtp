@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Cross-tool counts with explicit scope and explanations for differences."""
 from collections import defaultdict
-from html import escape
+from html import escape, unescape
 from itertools import combinations
 import json
 from math import ceil, floor, log2
@@ -12,6 +12,7 @@ from .backends.frida import _parse_stalker_report
 from .backends.qemu_support import report as qemu_report
 from .report import command_line, relative_href, short_name
 from .run import ROOT
+from .theme import WIDE, header, page_start
 from .trace import load
 
 TOOL_NAMES = {"frida": "Frida", "dynamorio": "DynamoRIO", "qemu": "QEMU"}
@@ -189,7 +190,7 @@ def spread(values, columns, baseline, metric, scale):
         x = axis_position(log2(value / baseline), scale)
         for depth, column in enumerate(reversed(tools)):
             radius = min(3 + 2 * (len(tools) - depth - 1), 9)
-            svg.append(f'<circle cx="{x:.3f}" cy="11" r="{radius}" fill="var(--{column["tool"]})">'
+            svg.append(f'<circle cx="{x:.3f}" cy="11" r="{radius}" fill="var(--tool-{column["tool"]})">'
                        f'<title>{escape(column["label"])} {value:,}</title></circle>')
     if any(value == 0 for _, value in changed):
         text += '<small>Zero counts appear in the table.</small>'
@@ -342,14 +343,13 @@ def compare(paths, spec, output):
             if index.is_file():
                 label = f'<a href="{relative_href(index, output)}">{label}</a>'
         source = "unsupported" if "unsupported" in column else "counted"
-        headers.append(f'<th class="number" style="--tool:var(--{column["tool"]})">{label} · {source}</th>')
+        headers.append(f'<th class="number" style="--tool:var(--tool-{column["tool"]})">{label} · {source}</th>')
     if frida is not None:
         headers.append(f'<th class="spread" scope="col">Spread vs Frida {spread_axis(scale)}</th>')
     elif any(column["tool"] == "frida" for column in columns):
         scope_note_extra = " Frida has no counts for this workload, so the ratio scale is unavailable."
     else:
         scope_note_extra = " A Frida run is needed for the ratio scale."
-    title = f"{escape(workload)} · cross-tool counts"
     expected_head = ('<th class="number" title="Printed by the workload itself">Program prints</th>'
                      if expectations else "")
     notes = "".join(f"<li><b>{escape(key)}</b>: {escape(text)}</li>" for key, text in expected_notes.items())
@@ -361,24 +361,22 @@ def compare(paths, spec, output):
                + '</p>')
     scope_note = "Scope: " + ", ".join(map(escape, scope)) + "." if scope else ""
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{title}</title><style>
-:root{{color-scheme:light dark;--frida:#257de0;--dynamorio:#f47230;--qemu:#00b894;--line:#8888;--wash:#8881}}
-@media(prefers-color-scheme:dark){{:root{{--frida:#338ced;--dynamorio:#e76624;--qemu:#00a888}}}}
-body{{font:16px/1.5 system-ui;max-width:76rem;margin:2rem auto;padding:0 1rem}}
-pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--wash);padding:1rem}}
-table{{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}}
-th,td{{padding:.45rem .6rem;text-align:left;border-bottom:1px solid var(--line)}}
-thead th{{border-top:3px solid var(--tool,transparent)}}
-.number{{text-align:right;white-space:nowrap}}
-.spread{{min-width:180px}} .spread svg{{display:block;overflow:visible}}
-.spread text{{font:11px system-ui;fill:currentColor}} .reference{{stroke:var(--line)}}
-.delta,.spread small{{font-size:.8rem;display:block}}
- .table{{overflow-x:auto}} .tile{{display:inline-block;padding:.75rem;background:var(--wash)}}
-.lead{{font-size:1.1rem;max-width:60rem}} .expected{{color:var(--ink2,#666)}} .off{{font-size:.75rem;display:block}}
-.tiles{{display:flex;gap:1rem;flex-wrap:wrap}}
-</style><body><h1>{title}</h1>{summary}<h2>Function counts</h2><p>{scope_note}{scope_note_extra if frida is None else ""}
+    style = """table{width:100%}th,td{padding:.45rem .6rem}thead th{border-top:3px solid var(--tool,transparent)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+.spread{min-width:180px} .spread svg{display:block;overflow:visible}
+.spread text{font:11px var(--sans);fill:currentColor} .reference{stroke:var(--axis)}
+.delta,.spread small{font-size:.8rem;display:block}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))}.tile strong{display:inline;margin-right:.3rem}
+.expected{color:var(--ink2)} .off{font-size:.75rem;display:block}"""
+    run_links = [(output.name, "Cross-tool counts")]
+    for column in columns:
+        index = column["path"].resolve() / "report/index.html" if "path" in column else None
+        if index and index.is_file():
+            run_links.append((unescape(relative_href(index, output)), f'{column["label"]} report'))
+    tools = " vs ".join(column["label"] for column in columns)
+    output.write_text(page_start(f"{workload} · cross-tool counts", style, width=WIDE)
+                      + header(f"{workload} · cross-tool counts", (workload, tools), run_links, "Cross-tool counts")
+                      + f"""{summary}<h2>Function counts</h2><p>{scope_note}{scope_note_extra if frida is None else ""}
 {" The Program prints column is the workload's own expected count" + (f" (from {escape(expectation_log.name)})" if expectation_log else "") + "." if expectations else ""}</p>
 <div class="tiles"><p class="tile"><strong>{identical} / {total}</strong> counts identical across all tools shown</p>{expectation_tile}</div>
 {f"<ul class='notes'>{notes}</ul>" if notes else ""}

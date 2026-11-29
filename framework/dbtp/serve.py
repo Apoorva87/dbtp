@@ -11,6 +11,7 @@ LOOPBACK_V6 = ":" * 2 + "1"
 
 
 from .report import run_guide
+from .theme import THEME
 
 
 def serve(root, port):
@@ -31,6 +32,8 @@ def serve(root, port):
     config = json.dumps({"perfettoUrl": ui}, sort_keys=True).encode()
     guide = run_guide()
     guide_url = "/" + guide.relative_to(Path(__file__).resolve().parents[2]).as_posix()
+    # The guide links the shared theme stylesheet by its place in the checkout.
+    theme_url = "/" + THEME.relative_to(Path(__file__).resolve().parents[2]).as_posix()
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args, **kwargs):
@@ -50,12 +53,13 @@ def serve(root, port):
                 self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 return BytesIO(config)
-            if path == guide_url and guide.is_file():
+            served = {guide_url: guide, theme_url: THEME}.get(path)
+            if served is not None and served.is_file():
                 self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(guide.stat().st_size))
+                self.send_header("Content-Type", "text/html; charset=utf-8" if served is guide else "text/css; charset=utf-8")
+                self.send_header("Content-Length", str(served.stat().st_size))
                 self.end_headers()
-                return guide.open("rb")
+                return served.open("rb")
             destination = Path(self.translate_path(self.path))
             if not destination.resolve().is_relative_to(root):
                 self.send_error(404)

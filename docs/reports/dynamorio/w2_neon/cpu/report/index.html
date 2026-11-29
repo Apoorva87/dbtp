@@ -1,38 +1,173 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>w2_neon report</title><style>body{max-width:89rem;margin:2rem auto;padding:0 1rem;font:16px/1.5 system-ui;color-scheme:light dark}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#8882;padding:1rem}td,th{text-align:left;padding:.4rem;border-bottom:1px solid #8885}svg{max-width:100%;font:12px system-ui;fill:currentColor}
-:root{color-scheme:light dark;background:Canvas;color:CanvasText;--ink2:#555;--axis:#c2c2c2;--d3:#257de0;--tool-frida:#257de0;--tool-dynamorio:#f47230;--tool-qemu:#00b894}
-@media(prefers-color-scheme:dark){:root{--ink2:#bbb;--axis:#474747;--d3:#338ced;--tool-frida:#338ced;--tool-dynamorio:#e76624;--tool-qemu:#00a888}}
-.table-wrap{max-width:100%;overflow-x:auto}.table-wrap:focus-visible{outline:2px solid currentColor}td{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}th[scope=row]{min-width:15rem}.full-name{display:block;font: .75rem ui-monospace, monospace;color:var(--ink2);overflow-wrap:anywhere}
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>w2_neon report</title>
+<style id="dbtp-theme">
+/* dbtp theme: the shared look of every page dbtp produces, local and published.
+   Tokens are explainer/viz-guide.html §1. Every rule other than the tokens and the published site bar
+   sits inside :where(), so it has zero specificity and any page's own component CSS wins over it.
+   Pages inline this file through dbtp.theme as one style block, so single-file pages stay single
+   files. Pages set --page-width on :root: 1100px for documents, 1400px for viewers. */
+:root { color-scheme: light;
+  --surface:#ffffff; --page:#f9f9f9; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2;
+  --border:rgba(11,11,11,.10); --wash:rgba(127,127,127,.08);
+  --tool-frida:#257de0; --tool-dynamorio:#f47230; --tool-qemu:#00b894;
+  --d1:#84b9f3; --d2:#519ced; --d3:#257de0; --d4:#1b64be; --d5:#0f4a96; --deemph:#c2c2c2;
+  --on-d1:#191919; --on-d2:#191919; --on-d3:#ffffff; --on-d4:#ffffff; --on-d5:#ffffff;
+  --good:#0aac23; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d;
+  --link:var(--d4); --shadow:0 2px 10px rgba(0,0,0,.14);
+  --sans:system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:ui-monospace, SFMono-Regular, Menlo, monospace;
+  --page-width:1100px;
+  accent-color:var(--link); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { color-scheme: dark;
+  --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+  --border:rgba(255,255,255,.10);
+  --tool-frida:#338ced; --tool-dynamorio:#e76624; --tool-qemu:#00a888;
+  --d1:#1757ac; --d2:#2370cd; --d3:#338ced; --d4:#6aabf1; --d5:#9dc8f7; --deemph:#474747;
+  --on-d1:#ffffff; --on-d2:#ffffff; --on-d3:#ffffff; --on-d4:#191919; --on-d5:#191919;
+  --shadow:0 2px 14px rgba(0,0,0,.55); } }
+:root[data-theme="dark"] { color-scheme: dark;
+  --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747;
+  --border:rgba(255,255,255,.10);
+  --tool-frida:#338ced; --tool-dynamorio:#e76624; --tool-qemu:#00a888;
+  --d1:#1757ac; --d2:#2370cd; --d3:#338ced; --d4:#6aabf1; --d5:#9dc8f7; --deemph:#474747;
+  --on-d1:#ffffff; --on-d2:#ffffff; --on-d3:#ffffff; --on-d4:#191919; --on-d5:#191919;
+  --shadow:0 2px 14px rgba(0,0,0,.55); }
+
+/* Page: full-width body, content held to --page-width by the side gutter, so the site bar can span. */
+:where(*, *::before, *::after) { box-sizing: border-box; }
+:where(html) { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+:where(body) { --gutter: max(16px, calc((100vw - var(--page-width)) / 2));
+  margin: 0; padding: 0 var(--gutter) 3rem; background: var(--page); color: var(--ink);
+  font: 15px/1.5 var(--sans); overflow-wrap: break-word; }
+:where(h1, h2, h3, h4) { line-height: 1.25; color: var(--ink); }
+:where(h1) { font-size: 1.6rem; font-weight: 700; letter-spacing: -.01em; margin: 0 0 .25rem; }
+:where(h2) { font-size: 1.2rem; font-weight: 650; margin: 1.6rem 0 .5rem; }
+:where(h3) { font-size: 1rem; font-weight: 650; margin: 1.1rem 0 .35rem; }
+:where(p) { margin: .5rem 0; }
+:where(a) { color: var(--link); text-underline-offset: .15em; text-decoration-thickness: 1px; }
+:where(a:hover) { text-decoration-thickness: 2px; }
+:where(code, kbd, samp, pre) { font-family: var(--mono); font-size: .88em; }
+:where(code) { overflow-wrap: anywhere; }
+:where(kbd) { padding: 0 .3em; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px;
+  background: var(--surface); }
+:where(pre) { margin: .5rem 0; padding: .65rem .85rem; overflow-x: auto; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; line-height: 1.45; }
+:where(hr) { border: 0; border-top: 1px solid var(--grid); margin: 1.25rem 0; }
+:where(summary) { cursor: pointer; font-weight: 600; }
+:where(details > summary + *) { margin-top: .4rem; }
+:where(:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+:where([hidden]) { display: none !important; }
+:where(svg text) { font-family: var(--sans); }
+
+/* Tables: rows on hairlines, headings in --ink2, numbers in tabular figures. */
+:where(table) { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+:where(th, td) { padding: .35rem .5rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--grid); }
+:where(thead th) { color: var(--ink2); font-size: .85rem; font-weight: 600; vertical-align: bottom; }
+:where(th[scope="row"]) { font-weight: 600; }
+:where(.num, td.number, th.number) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:where(.table-wrap, .table) { max-width: 100%; overflow-x: auto; }
+
+/* Form controls. */
+:where(button, select, input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), textarea) {
+  font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 6px; padding: .3rem .55rem; max-width: 100%; }
+:where(button) { cursor: pointer; }
+:where(button:hover:not(:disabled), select:hover) { border-color: var(--axis); }
+:where(button:disabled) { cursor: not-allowed; color: var(--ink2); }
+:where(button[aria-pressed="true"]) { border-color: var(--ink); font-weight: 600; }
+
+/* Shared pieces. */
+:where(.tag) { color: var(--ink2); font-weight: 400; font-size: .75rem; white-space: nowrap; margin-left: .25rem; }
+:where(th small.tag) { display: block; margin: 0; white-space: normal; }
+:where(.note) { color: var(--ink2); font-size: .88rem; }
+:where(.lead) { font-size: 1.08rem; max-width: 62rem; }
+:where(.panel) { background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  padding: .8rem 1rem; min-width: 0; }
+:where(.tiles) { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem; margin: 1rem 0; }
+:where(.tile) { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: .7rem .9rem;
+  margin: 0; min-width: 0; }
+:where(.tile strong) { display: block; font-size: 1.3rem; line-height: 1.25; font-variant-numeric: tabular-nums; }
+:where(.tile small) { display: block; color: var(--ink2); font-size: .8rem; }
+:where(.banner, .coverage) { color: var(--ink2); font-size: .9rem; border-left: 3px solid var(--axis); padding: .15rem 0 .15rem .75rem; }
+/* Source listings: one span per line; the newlines between the spans collapse so lines are not doubled. */
+:where(pre.listing) { overflow-x: auto; white-space: normal; }
+:where(pre.listing span) { display: block; white-space: pre; }
+:where(pre.listing span:target) { background: color-mix(in srgb, var(--d2) 22%, var(--surface)); }
+:where(pre.listing a) { color: var(--ink2); text-decoration: none; }
+:where(.controls) { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin: .75rem 0; }
+
+/* Page header: title, one line naming workload · tool · run, and the sibling pages. */
+:where(.dbtp-head) { padding: 1.25rem 0 .9rem; margin: 0 0 1rem; border-bottom: 1px solid var(--grid); }
+:where(.dbtp-head h1) { margin: 0; }
+:where(.dbtp-sub) { margin: .2rem 0 0; color: var(--ink2); font-size: .9rem; font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere; }
+:where(.dbtp-links) { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; font-size: .875rem; }
+:where(.dbtp-links > a, .dbtp-links > span) { padding: .2rem .65rem; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--ink); text-decoration: none; white-space: nowrap; }
+:where(.dbtp-links > a:hover) { border-color: var(--axis); }
+:where(.dbtp-links > [aria-current="page"]) { border-color: var(--ink); font-weight: 600; }
+
+/* Site bar on the published pages: dbtp / All reports / this page. publish_pages injects it into pages
+   it did not render too, so it has ordinary specificity: a page's bare nav or a rules cannot move it. */
+nav.dbtp-site { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem;
+  margin: 0 calc(-1 * var(--gutter, 16px)); padding: .5rem var(--gutter, 16px);
+  background: var(--surface); border: 0; border-bottom: 1px solid var(--border); color: var(--ink2);
+  font: .82rem/1.5 var(--sans); }
+nav.dbtp-site a { color: var(--ink); text-decoration: none; font-weight: 400; }
+nav.dbtp-site a:hover { text-decoration: underline; }
+nav.dbtp-site .dbtp-brand { font: 700 .95rem var(--mono); letter-spacing: -.04em; }
+nav.dbtp-site .dbtp-brand::before { content: ""; display: inline-block; width: .6em; height: .6em; margin-right: .45em;
+  border: .15em solid var(--link); border-radius: 50%; }
+nav.dbtp-site .dbtp-sep { color: var(--axis); }
+nav.dbtp-site [aria-current="page"] { color: var(--ink2); overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  :where(body) { font-size: 14.5px; }
+  :where(h1) { font-size: 1.35rem; }
+}
+@media print {
+  nav.dbtp-site { display: none; }
+}
+</style>
+<style>
+:root{--page-width:1400px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+svg{max-width:100%;height:auto;font:12px var(--sans);fill:currentColor}
+.table-wrap:focus-visible{outline:2px solid var(--ink)}td{text-align:right;white-space:nowrap}th[scope=row]{min-width:15rem}
+.full-name{display:block;font:.75rem var(--mono);color:var(--ink2);overflow-wrap:anywhere}
 .share{display:block;width:100%;height:8px;accent-color:var(--series)} .share::-webkit-meter-optimum-value{background:var(--series)}
 .ranked{padding:0;list-style:none}.ranked li{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(3rem,1fr) minmax(12rem,2fr);gap:.6rem;align-items:center;margin:.4rem 0;overflow-wrap:anywhere}
-.calibration-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem;margin:1rem 0}
-.calibration-tiles div{background:#8881;padding:.75rem 1rem}.calibration-tiles small{display:block;color:var(--ink2)}
 .range-bar{display:block;position:relative;height:14px;margin-right:.5rem}
 .range-body,.whisker,.isolated-cap{position:absolute;top:50%;transform:translateY(-50%)}
 .range-body{height:6px;background:var(--tool-frida)}.whisker{height:1px;background:var(--ink2)}
 .isolated-cap{height:10px;border-left:1px solid var(--ink2)}
 @media(max-width:680px){.ranked.calibrated li{grid-template-columns:minmax(7rem,1fr) 1fr}.calibrated li>span:last-child{grid-column:1 / -1}}
-#report-tabs{display:flex;gap:.45rem;margin:.5rem 0;border-bottom:1px solid var(--axis)}
-#report-tabs button{background:transparent;color:inherit;border:0;padding:.45rem .75rem;cursor:pointer;font:inherit;border-bottom:2px solid transparent}
-#report-tabs [aria-selected=true]{border-bottom-color:currentColor;font-weight:bold}
-.point:focus-visible{outline:2px solid currentColor}
-.lead{font-size:1.15rem;max-width:62rem}.note{color:var(--ink2);font-size:.9rem}.tag{color:var(--ink2);font-weight:normal;font-size:.75rem}th small.tag{display:block}
-.glossary{margin:1rem 0;padding:.5rem 1rem;background:#8881}.glossary summary{cursor:pointer;font-weight:600}.glossary dt{font-weight:600;margin-top:.6rem}.glossary dd{margin:0 0 0 1rem;max-width:62rem}
-.coverage{font-size:.9rem;color:var(--ink2);border-left:3px solid var(--axis);padding-left:.75rem}
+#report-tabs{display:flex;gap:.45rem;margin:1rem 0 .5rem;border-bottom:1px solid var(--grid)}
+#report-tabs button{background:transparent;color:var(--ink2);border:0;border-radius:0;padding:.45rem .75rem;border-bottom:2px solid transparent}
+#report-tabs [aria-selected=true]{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}
+.point:focus-visible{outline:2px solid var(--ink)}
+.glossary{margin:1rem 0;padding:.6rem 1rem;background:var(--surface);border:1px solid var(--border);border-radius:8px}.glossary dt{font-weight:600;margin-top:.6rem}.glossary dd{margin:0 0 0 1rem;max-width:62rem}
 .roofline .rank{font-weight:bold;font-size:12px}.roofline-key{font-size:.9rem;columns:3 16rem}
-.segmented{display:grid;grid-template-columns:4rem 1fr;gap:.5rem;align-items:center;margin:.35rem 0}.segmented div{display:flex;height:1.6rem;gap:2px}
+.segmented{display:grid;grid-template-columns:4rem 1fr;gap:.5rem;align-items:center;margin:.35rem 0}.segmented div{display:flex;height:1.6rem;gap:2px;min-width:0}
 .segmented span{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75rem;line-height:1.6rem;padding:0 .3rem;color:#fff;background:color-mix(in srgb,var(--tool-dynamorio,var(--d3)) calc(100% - var(--shade) * 18%),#777)}
-.stages,.roles{list-style:none;padding:0;margin:.5rem 0}.stages>li>details>summary,.stages>li.head{display:grid;grid-template-columns:8rem 1fr 1fr minmax(18rem,2.2fr);gap:.6rem;align-items:center;padding:.2rem 0;cursor:pointer}
+.stages,.roles{list-style:none;padding:0;margin:.5rem 0}.stages>li>details>summary,.stages>li.head{display:grid;grid-template-columns:8rem 1fr 1fr minmax(18rem,2.2fr);gap:.6rem;align-items:center;padding:.2rem 0;cursor:pointer;font-weight:400}
 .stages>li.head,.roles li.head{font-size:.8rem;color:var(--ink2);cursor:default}.stage-values{font-size:.85rem;font-variant-numeric:tabular-nums}
-.bar{display:block;height:10px;background:linear-gradient(to right,var(--c) var(--w),#8882 var(--w))}.bar.time{--c:var(--series)}.bar.work{--c:var(--ink2)}
-.roles{margin:0 0 .6rem 8.6rem;font-size:.85rem}.roles li{display:grid;grid-template-columns:minmax(9rem,1.3fr) minmax(12rem,2fr) 6rem 6rem 6rem;gap:.5rem;border-bottom:1px solid #8883;font-variant-numeric:tabular-nums}
-@media(max-width:680px){.stages>li>details>summary,.stages>li.head{grid-template-columns:6rem 1fr 1fr}.stage-values{grid-column:1 / -1}.roles{margin-left:0}.roles li{grid-template-columns:1fr 1fr}}
+.bar{display:block;height:10px;background:linear-gradient(to right,var(--c) var(--w),var(--grid) var(--w))}.bar.time{--c:var(--series)}.bar.work{--c:var(--ink2)}
+.roles{margin:0 0 .6rem 8.6rem;font-size:.85rem}.roles li{display:grid;grid-template-columns:minmax(9rem,1.3fr) minmax(12rem,2fr) 6rem 6rem 6rem;gap:.5rem;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums}
+@media(max-width:680px){.stages>li>details>summary,.stages>li.head{grid-template-columns:6rem 1fr 1fr}.stage-values{grid-column:1 / -1}.roles{margin-left:0}.roles li{grid-template-columns:1fr 1fr}.roofline-key{columns:1}}
 </style>
-<nav class="dbtp-site" style="font:13px/1.5 system-ui,sans-serif;padding:6px 16px;border-bottom:1px solid #8884"><a href="../../../../../index.html">dbtp</a> · <a href="../../../../../reports/index.html">All reports</a> · DynamoRIO · w2_neon · CPU functions</nav>
-<h1>w2_neon</h1><p>w2_neon · DynamoRIO · 20261129T101702.810016Z</p>
+</head>
+<body>
+<nav class="dbtp-site" aria-label="Site"><a class="dbtp-brand" href="../../../../../index.html">dbtp</a><span class="dbtp-sep" aria-hidden="true">/</span><a href="../../../../../reports/index.html">All reports</a><span class="dbtp-sep" aria-hidden="true">/</span><span aria-current="page">DynamoRIO · w2_neon · CPU functions</span></nav>
+<header class="dbtp-head"><h1>w2_neon</h1><p class="dbtp-sub">w2_neon · DynamoRIO · 20261129T101702.810016Z</p><nav class="dbtp-links" aria-label="Pages of this run"><span aria-current="page">Report</span><a href="timeline.html">Timeline</a></nav></header>
+
 <p class="lead">443 functions were profiled. dot does the most floating-point work: 8,199,000 FLOPs (50% of the total, counted).</p>
 <p class="coverage">This trace shows totals from the first profiled trial. The timing summary includes startup and covers interleaved native and profiled trials. CPU bytes are decoded operand sizes multiplied by execution counts. Metal timing is per command buffer; kernel aggregates have no timestamps or recorded command-buffer membership.</p>
-<p><a href="timeline.html">Open timeline</a> · <a href="#reproduce">Reproduce this run</a></p><details class="glossary"><summary>How to read this page</summary><dl><dt id="g-step">Step</dt><dd>One unit of repeated GPU work. In TensorFold each command buffer is a step: one prompt pass (prefill), one generated token (decode) or a startup warm-up.</dd><dt id="g-launch">Launch</dt><dd>One GPU kernel dispatch issued by the CPU, with its grid (how many threads) and threadgroup size.</dd><dt id="g-counted-measured-modeled-bound-replayed">counted · measured · modeled · bound · replayed</dt><dd>Where a number came from. Counted: the instrumentation saw every event. Measured: a hardware clock. Modeled: the model pack&#x27;s formula for this exact launch. Bound: an upper limit from the bound buffer sizes. Replayed: the launch was re-run on the GPU on its own and timed.</dd><dt id="g-isolated-vs-back-to-back-replay">Isolated vs back-to-back replay</dt><dd>Isolated replay times one launch at a time, so it includes start-up cost and cold caches. Back-to-back replay repeats the launch in a batch and divides, which is closer to steady state.</dd><dt id="g-placement-estimated">Placement estimated</dt><dd>Metal reports one start and end time per command buffer. Kernel positions inside it split that measured interval in proportion to the replay times, so they are estimates.</dd><dt id="g-flop-b">FLOP/B</dt><dd>Arithmetic intensity: floating-point operations per byte read or written.</dd><dt id="g-roofline-and-ridge">Roofline and ridge</dt><dd>The fastest a kernel can run is limited either by memory (bytes ÷ peak GB/s) or by arithmetic (FLOPs ÷ peak FLOP/s). The ridge is the FLOP/B where the two limits meet; kernels below it are memory-bound.</dd><dt id="g-ablation">Ablation</dt><dd>Remove one kernel from a replayed sequence and measure how much faster the sequence gets: that kernel&#x27;s marginal cost.</dd><dt id="g-density-d1-d5">Density D1–D5</dt><dd>Five FLOP/B bins relative to the ridge (below 1/64, 1/64–1/8, 1/8–1/2, 1/2–2, above 2× the ridge), light to dark.</dd><dt id="g-clocks">Clocks</dt><dd>Measured command-buffer times come from the GPU clock during the profiled run (graph-mode times include the recording overhead). The regular-capture median is the same measurement without the profiler. Replay times come from re-running launches on their own.</dd></dl></details><p><button type="button" id="open-perfetto" disabled>Open in Perfetto</button>
+<p class="note"><a href="#reproduce">Reproduce this run</a> · <a href="#activity">Kernel and function table</a></p><details class="glossary"><summary>How to read this page</summary><dl><dt id="g-step">Step</dt><dd>One unit of repeated GPU work. In TensorFold each command buffer is a step: one prompt pass (prefill), one generated token (decode) or a startup warm-up.</dd><dt id="g-launch">Launch</dt><dd>One GPU kernel dispatch issued by the CPU, with its grid (how many threads) and threadgroup size.</dd><dt id="g-counted-measured-modeled-bound-replayed">counted · measured · modeled · bound · replayed</dt><dd>Where a number came from. Counted: the instrumentation saw every event. Measured: a hardware clock. Modeled: the model pack&#x27;s formula for this exact launch. Bound: an upper limit from the bound buffer sizes. Replayed: the launch was re-run on the GPU on its own and timed.</dd><dt id="g-isolated-vs-back-to-back-replay">Isolated vs back-to-back replay</dt><dd>Isolated replay times one launch at a time, so it includes start-up cost and cold caches. Back-to-back replay repeats the launch in a batch and divides, which is closer to steady state.</dd><dt id="g-placement-estimated">Placement estimated</dt><dd>Metal reports one start and end time per command buffer. Kernel positions inside it split that measured interval in proportion to the replay times, so they are estimates.</dd><dt id="g-flop-b">FLOP/B</dt><dd>Arithmetic intensity: floating-point operations per byte read or written.</dd><dt id="g-roofline-and-ridge">Roofline and ridge</dt><dd>The fastest a kernel can run is limited either by memory (bytes ÷ peak GB/s) or by arithmetic (FLOPs ÷ peak FLOP/s). The ridge is the FLOP/B where the two limits meet; kernels below it are memory-bound.</dd><dt id="g-ablation">Ablation</dt><dd>Remove one kernel from a replayed sequence and measure how much faster the sequence gets: that kernel&#x27;s marginal cost.</dd><dt id="g-density-d1-d5">Density D1–D5</dt><dd>Five FLOP/B bins relative to the ridge (below 1/64, 1/64–1/8, 1/8–1/2, 1/2–2, above 2× the ridge), light to dark.</dd><dt id="g-clocks">Clocks</dt><dd>Measured command-buffer times come from the GPU clock during the profiled run (graph-mode times include the recording overhead). The regular-capture median is the same measurement without the profiler. Replay times come from re-running launches on their own.</dd></dl></details><p><button type="button" id="open-perfetto" disabled>Open in Perfetto</button>
 <a href="../perfetto.json" download>Download trace JSON</a></p>
 <p>Hosted Perfetto is a Google web app with usage analytics. It opens this trace in your browser.</p>
 <nav aria-label="Report views" role="tablist" id="report-tabs">
@@ -309,3 +444,4 @@ cd workloads &amp;&amp; git -C dynamorio/src rev-parse HEAD</pre>
   },
   &quot;version&quot;: &quot;drrun version 11.92.20784 -- build 0&quot;
 }</pre></details>
+</body></html>

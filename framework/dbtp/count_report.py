@@ -12,6 +12,7 @@ from urllib.parse import quote
 from . import count_aarch64 as arm
 from .counts import BLOCKS, normalize, summarize
 from .report import json_text
+from .theme import WIDE, header, inline_theme, page_start
 
 GROUPS = ("integer", "fp", "load", "store", "branch", "other")
 
@@ -66,11 +67,10 @@ def source_link(path, line, folder, copied):
             for i, content in enumerate(text.splitlines(), 1)
         ]
         (folder / target).write_text(
-            '<!doctype html><html lang="en"><meta charset="utf-8"><title>'
-            + escape(path.name) + '</title><style>body{font:16px system-ui;margin:2em;'
-            'color-scheme:light dark}pre span{display:block}pre span:target{background:Highlight;'
-            'color:HighlightText}a{color:inherit}</style><a href="index.html">Instruction profile</a>'
-            '<h1>' + escape(path.name) + '</h1><pre>' + '\n'.join(lines) + '</pre></html>')
+            page_start(path.name, width=WIDE)
+            + header(path.name, ("Source listing",), [("index.html", "Instruction profile"), (target, path.name)],
+                     path.name)
+            + '<pre class="listing">' + '\n'.join(lines) + '</pre></body></html>')
         copied[path] = target, len(lines)
     target, length = copied[path]
     if 1 <= line <= length:
@@ -150,7 +150,7 @@ def report_counts(path, profile, spec, root):
     run = {k: profile["run"][k] for k in ("id", "tool", "workload", "binary_sha256")}
     payload = dict(run=run, modules=modules, blocks=items, functions=functions, coverage=coverage,
                    classifier=profile["classifier"], cross_check=profile["cross_check"])
-    template = (Path(__file__).parent / "viewer" / "counts.html").read_text()
+    template = inline_theme((Path(__file__).parent / "viewer" / "counts.html").read_text())
     result = folder / "index.html"
     result.write_text(template.replace("@DATA@", json_text(payload).replace("<", "\\u003c")))
     return result

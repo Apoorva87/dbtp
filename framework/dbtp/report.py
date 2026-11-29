@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 from .gpu.model import load_model, short_name
 from .symbols import vscode
+from .theme import WIDE, header, inline_theme, page_start, report_pages
 
 def relative_href(target, page):
     return escape(quote(relpath(Path(target).resolve(), Path(page).resolve().parent)))
@@ -84,7 +85,7 @@ def roofline(rows, peaks, tool):
                  + (" · above the measured copy peak" if above else ""))
         fill = "none" if above else f"var(--tool-{tool},var(--d3))"
         marks.append(f'<g tabindex="0" class="point" aria-label="{label}"><title>{label}</title>'
-                     f'<circle cx="{px:.2f}" cy="{py:.2f}" r="5" fill="{fill}" stroke="{"var(--tool-" + tool + ",var(--d3))" if above else "Canvas"}" stroke-width="2"/>'
+                     f'<circle cx="{px:.2f}" cy="{py:.2f}" r="5" fill="{fill}" stroke="{"var(--tool-" + tool + ",var(--d3))" if above else "var(--surface)"}" stroke-width="2"/>'
                      f'<circle cx="{px:.2f}" cy="{py:.2f}" r="12" fill="transparent"/></g>')
         if i < 3:
             # Numbered markers never collide; the key below names them.
@@ -305,10 +306,10 @@ def calibrated_opportunities(rows, slices, peaks, calibration, model):
         (f'{len(dispatches)/round_count:g} launches/round', f"{round_count:,} fully timed steps"),
         (f'{coverage:,} / {len(dispatches):,}', "Launches with rate estimates"),
     )
-    tiles = "".join(f'<div><strong>{value}</strong><small>{label}</small></div>' for value, label in stats)
+    tiles = "".join(f'<div class="tile"><strong>{value}</strong><small>{label}</small></div>' for value, label in stats)
     fast, slow = (value / 1000 for value in calibration["floor_ns"])
     fraction = calibration["batched_sum_ns"] / calibration["sequence_ns"]
-    return f'<div class="calibration-tiles">{tiles}</div>', (f'<section id="where-to-look"><h2>Where to look first</h2>'
+    return f'<div class="tiles calibration-tiles">{tiles}</div>', (f'<section id="where-to-look"><h2>Where to look first</h2>'
             '<p>Estimated time above the modeled roofline bound per round. Bars use the smaller replay estimate or the '
             'tagged sequence ablation delta. Whiskers extend to the largest displayed estimate. '
             'Ablation measures marginal cost in the synthetic sequence.</p>'
@@ -630,8 +631,9 @@ def report(path, trace, manifest):
     model = load_model(manifest.get("spec", {}).get("model"))
     config = model.data
     metal = any(row["kind"] == "gpu_kernel" for row in slices)
-    title = escape(config.get("title", manifest.get("spec", {}).get("description", trace["run"]["workload"]))
+    plain_title = (config.get("title", manifest.get("spec", {}).get("description", trace["run"]["workload"]))
                    if metal else trace["run"]["workload"])
+    title = escape(plain_title)
     intro = f'<p>{escape(config["intro"])}</p>' if "intro" in config else ""
     commands = manifest.get("commands", [])
     if metal and not commands:
@@ -643,7 +645,6 @@ def report(path, trace, manifest):
     aggregates = aggregate(slices)
     table = activity_table(aggregates, trace["peaks"], tool)
     dependency_report = manifest.get("dependency_report", "")
-    dependency_link = (f' · <a href="{escape(dependency_report)}">Compute graph</a>' if dependency_report else "")
     calibration = manifest.get("calibration")
     tiles = ""
     ranked_rows, ranked_slices = aggregates, slices
@@ -669,63 +670,65 @@ def report(path, trace, manifest):
         from .backends.qemu_support import report as qemu_report
         reproduction_detail = qemu_report.reproduction(manifest, directory / "index.html")
         findings = qemu_report.findings(trace, manifest, directory / "index.html")
-    flame_link = ""
+    has_flame = False
+    pages = report_pages(dependencies=dependency_report)
+    identity = (trace["run"]["workload"], display_name, path.name)
     if metal:
         from .flame import flame_payload, write_flame_pages
         flame = flame_payload(slices, trace.get("call_sites", {}), trace["peaks"],
                               frame_limit=trace.get("call_site_frame_limit"))
         if flame:
-            write_flame_pages(directory, flame, title)
-            flame_link = ' · <a href="flame.html">Code flame chart</a>'
+            has_flame = True
+            pages = report_pages(flame=True, dependencies=dependency_report)
+            write_flame_pages(directory, flame, title, identity=identity, pages=pages)
     perfetto = (Path(__file__).parent / "viewer" / "perfetto.html").read_text()
-    index = f'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>{title} report</title><style>body{{max-width:{'1100px' if metal else '89rem'};margin:2rem auto;padding:0 1rem;font:16px/1.5 system-ui;color-scheme:light dark}}pre{{white-space:pre-wrap;overflow-wrap:anywhere;background:#8882;padding:1rem}}td,th{{text-align:left;padding:.4rem;border-bottom:1px solid #8885}}svg{{max-width:100%;font:12px system-ui;fill:currentColor}}
-:root{{color-scheme:light dark;background:Canvas;color:CanvasText;--ink2:#555;--axis:#c2c2c2;--d3:#257de0;--tool-frida:#257de0;--tool-dynamorio:#f47230;--tool-qemu:#00b894}}
-@media(prefers-color-scheme:dark){{:root{{--ink2:#bbb;--axis:#474747;--d3:#338ced;--tool-frida:#338ced;--tool-dynamorio:#e76624;--tool-qemu:#00a888}}}}
-.table-wrap{{max-width:100%;overflow-x:auto}}.table-wrap:focus-visible{{outline:2px solid currentColor}}td{{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}}th[scope=row]{{min-width:15rem}}.full-name{{display:block;font: .75rem ui-monospace, monospace;color:var(--ink2);overflow-wrap:anywhere}}
+    note = manifest.get("note", "")
+    style = f"""pre{{white-space:pre-wrap;overflow-wrap:anywhere}}
+svg{{max-width:100%;height:auto;font:12px var(--sans);fill:currentColor}}
+.table-wrap:focus-visible{{outline:2px solid var(--ink)}}td{{text-align:right;white-space:nowrap}}th[scope=row]{{min-width:15rem}}
+.full-name{{display:block;font:.75rem var(--mono);color:var(--ink2);overflow-wrap:anywhere}}
 .share{{display:block;width:100%;height:8px;accent-color:var(--series)}} .share::-webkit-meter-optimum-value{{background:var(--series)}}
 .ranked{{padding:0;list-style:none}}.ranked li{{display:grid;grid-template-columns:minmax(8rem,1fr) minmax(3rem,1fr) minmax(12rem,2fr);gap:.6rem;align-items:center;margin:.4rem 0;overflow-wrap:anywhere}}
-.calibration-tiles{{display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:1rem;margin:1rem 0}}
-.calibration-tiles div{{background:#8881;padding:.75rem 1rem}}.calibration-tiles small{{display:block;color:var(--ink2)}}
 .range-bar{{display:block;position:relative;height:14px;margin-right:.5rem}}
 .range-body,.whisker,.isolated-cap{{position:absolute;top:50%;transform:translateY(-50%)}}
 .range-body{{height:6px;background:var(--tool-frida)}}.whisker{{height:1px;background:var(--ink2)}}
 .isolated-cap{{height:10px;border-left:1px solid var(--ink2)}}
 @media(max-width:680px){{.ranked.calibrated li{{grid-template-columns:minmax(7rem,1fr) 1fr}}.calibrated li>span:last-child{{grid-column:1 / -1}}}}
-#report-tabs{{display:flex;gap:.45rem;margin:.5rem 0;border-bottom:1px solid var(--axis)}}
-#report-tabs button{{background:transparent;color:inherit;border:0;padding:.45rem .75rem;cursor:pointer;font:inherit;border-bottom:2px solid transparent}}
-#report-tabs [aria-selected=true]{{border-bottom-color:currentColor;font-weight:bold}}
-.point:focus-visible{{outline:2px solid currentColor}}
-.lead{{font-size:1.15rem;max-width:62rem}}.note{{color:var(--ink2);font-size:.9rem}}.tag{{color:var(--ink2);font-weight:normal;font-size:.75rem}}th small.tag{{display:block}}
-.glossary{{margin:1rem 0;padding:.5rem 1rem;background:#8881}}.glossary summary{{cursor:pointer;font-weight:600}}.glossary dt{{font-weight:600;margin-top:.6rem}}.glossary dd{{margin:0 0 0 1rem;max-width:62rem}}
-.coverage{{font-size:.9rem;color:var(--ink2);border-left:3px solid var(--axis);padding-left:.75rem}}
+#report-tabs{{display:flex;gap:.45rem;margin:1rem 0 .5rem;border-bottom:1px solid var(--grid)}}
+#report-tabs button{{background:transparent;color:var(--ink2);border:0;border-radius:0;padding:.45rem .75rem;border-bottom:2px solid transparent}}
+#report-tabs [aria-selected=true]{{border-bottom-color:var(--ink);color:var(--ink);font-weight:600}}
+.point:focus-visible{{outline:2px solid var(--ink)}}
+.glossary{{margin:1rem 0;padding:.6rem 1rem;background:var(--surface);border:1px solid var(--border);border-radius:8px}}.glossary dt{{font-weight:600;margin-top:.6rem}}.glossary dd{{margin:0 0 0 1rem;max-width:62rem}}
 .roofline .rank{{font-weight:bold;font-size:12px}}.roofline-key{{font-size:.9rem;columns:3 16rem}}
-.segmented{{display:grid;grid-template-columns:4rem 1fr;gap:.5rem;align-items:center;margin:.35rem 0}}.segmented div{{display:flex;height:1.6rem;gap:2px}}
+.segmented{{display:grid;grid-template-columns:4rem 1fr;gap:.5rem;align-items:center;margin:.35rem 0}}.segmented div{{display:flex;height:1.6rem;gap:2px;min-width:0}}
 .segmented span{{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:.75rem;line-height:1.6rem;padding:0 .3rem;color:#fff;background:color-mix(in srgb,var(--tool-{tool},var(--d3)) calc(100% - var(--shade) * 18%),#777)}}
-.stages,.roles{{list-style:none;padding:0;margin:.5rem 0}}.stages>li>details>summary,.stages>li.head{{display:grid;grid-template-columns:8rem 1fr 1fr minmax(18rem,2.2fr);gap:.6rem;align-items:center;padding:.2rem 0;cursor:pointer}}
+.stages,.roles{{list-style:none;padding:0;margin:.5rem 0}}.stages>li>details>summary,.stages>li.head{{display:grid;grid-template-columns:8rem 1fr 1fr minmax(18rem,2.2fr);gap:.6rem;align-items:center;padding:.2rem 0;cursor:pointer;font-weight:400}}
 .stages>li.head,.roles li.head{{font-size:.8rem;color:var(--ink2);cursor:default}}.stage-values{{font-size:.85rem;font-variant-numeric:tabular-nums}}
-.bar{{display:block;height:10px;background:linear-gradient(to right,var(--c) var(--w),#8882 var(--w))}}.bar.time{{--c:var(--series)}}.bar.work{{--c:var(--ink2)}}
-.roles{{margin:0 0 .6rem 8.6rem;font-size:.85rem}}.roles li{{display:grid;grid-template-columns:minmax(9rem,1.3fr) minmax(12rem,2fr) 6rem 6rem 6rem;gap:.5rem;border-bottom:1px solid #8883;font-variant-numeric:tabular-nums}}
-@media(max-width:680px){{.stages>li>details>summary,.stages>li.head{{grid-template-columns:6rem 1fr 1fr}}.stage-values{{grid-column:1 / -1}}.roles{{margin-left:0}}.roles li{{grid-template-columns:1fr 1fr}}}}
-</style>
-<h1>{title}</h1><p>{escape(trace["run"]["workload"])} · {escape(display_name)} · {escape(path.name)}</p>{intro}
+.bar{{display:block;height:10px;background:linear-gradient(to right,var(--c) var(--w),var(--grid) var(--w))}}.bar.time{{--c:var(--series)}}.bar.work{{--c:var(--ink2)}}
+.roles{{margin:0 0 .6rem 8.6rem;font-size:.85rem}}.roles li{{display:grid;grid-template-columns:minmax(9rem,1.3fr) minmax(12rem,2fr) 6rem 6rem 6rem;gap:.5rem;border-bottom:1px solid var(--grid);font-variant-numeric:tabular-nums}}
+@media(max-width:680px){{.stages>li>details>summary,.stages>li.head{{grid-template-columns:6rem 1fr 1fr}}.stage-values{{grid-column:1 / -1}}.roles{{margin-left:0}}.roles li{{grid-template-columns:1fr 1fr}}.roofline-key{{columns:1}}}}"""
+    index = (page_start(f"{plain_title} report", style, width="1100px" if metal else WIDE)
+             + header(plain_title, identity, pages, "Report")
+             + f'''{intro}
 {lead(aggregates, slices, metal)}{tiles}
-<p class="coverage">{escape(manifest.get("note", ""))}</p>
-<p><a href="timeline.html">Open timeline</a>{flame_link}{dependency_link} · <a href="#reproduce">Reproduce this run</a></p>{glossary(model)}{perfetto}
+{f'<p class="coverage">{escape(note)}</p>' if note else ""}
+<p class="note"><a href="#reproduce">Reproduce this run</a> · <a href="#activity">Kernel and function table</a></p>{glossary(model)}{perfetto}
 <div id="report-body" role="tabpanel" aria-labelledby="report-tab">{findings}{stage_view(slices, model, tool) if metal else ""}{ranking}
 <h2>Roofline</h2>{roofline(ranked_rows, trace["peaks"], tool)}
 <h2 id="activity">Kernel and function activity</h2>
 <p>GPU kernel times are summed over the available captures. Replay durations estimate kernel cost.</p>{table}</div>
 <h2 id="reproduce">Reproduce this by hand</h2><pre>{escape(recipe or "The manifest has no recorded command.")}</pre>{reproduction_detail}
 <details><summary>Manifest, versions and hashes</summary><pre>{escape(json.dumps({k:v for k,v in manifest.items() if k != "identity"}, indent=2, sort_keys=True))}</pre></details>
-'''
+</body></html>
+''')
     (directory / "index.html").write_text(index)
     payload = timeline_payload(trace, display_name, path.name, manifest.get("coverage_note", ""),
                                dependency_report, manifest.get("rate_mode", ""),
                                median_round_ns=(calibration or {}).get("median_round_ns"),
-                               flame_report="flame.html" if flame_link else "")
-    template = (Path(__file__).parent / "viewer" / "timeline.html").read_text()
-    timeline = template.replace("@TITLE@", title).replace("@PAYLOAD@", payload.replace("<", "\\u003c"))
+                               flame_report="flame.html" if has_flame else "")
+    template = inline_theme((Path(__file__).parent / "viewer" / "timeline.html").read_text())
+    timeline = (template.replace("@HEADER@", header(f"{plain_title} · timeline", identity, pages, "Timeline"))
+                .replace("@TITLE@", title).replace("@PAYLOAD@", payload.replace("<", "\\u003c")))
     (directory / "timeline.html").write_text(timeline)
 
     tracks = {t["id"]: i + 1 for i, t in enumerate(trace["tracks"])}

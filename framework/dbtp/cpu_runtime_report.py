@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 from urllib.parse import quote
 from .cpu_samples import import_run
+from .theme import header, page_start
 
 
 def build(count_path, output, folders):
@@ -55,16 +56,19 @@ def build(count_path, output, folders):
             if b['source']:
                 src = b['source']
                 links += f' · <a href="{rel(report.parent)}/{escape(src["html"])}">{escape(src["text"])}</a> · <a href="{escape(src["editor"])}">VS Code</a>'
-            body.append(f'<tr data-weight="{weight}"><td>{escape(b["name"])} +0x{b["offset"]:x}</td><td>{weight:,}</td><td>{weight/total:.1%}</td><td>{cutoff}</td><td>{links}</td></tr>')
+            body.append(f'<tr data-weight="{weight}"><td>{escape(b["name"])} +0x{b["offset"]:x}</td><td class="num">{weight:,}</td><td class="num">{weight/total:.1%}</td><td>{cutoff}</td><td>{links}</td></tr>')
         sections.append(f'<section><h2>{escape(folder.name)}</h2><p>{len(rows)} on-CPU samples · {total:,} ns sampled weight · {unresolved:,} ns unresolved · {sum(imported["excluded"].values())} excluded raw observations</p>'
                         f'<p><a href="{rel(folder/"identity.json")}">Capture identity</a> · Binary SHA-256 <code>{escape(identity["binary_sha256"])}</code> · argv <code>{escape(json.dumps(identity["argv"]))}</code></p>'
                         f'<p>{coverage_note}</p><p><a href="{rel(folder/"samples.xml")}">Raw samples</a> · <a href="{rel(folder/"profile.xml")}">Weights</a></p>'
-                        '<table><thead><tr><th>Block</th><th><button>Weight (ns) ↓</button></th><th>Share</th><th>Observed 50% set</th><th>Inspect</th></tr></thead><tbody>'+''.join(body)+'</tbody></table></section>')
+                        '<div class="table-wrap"><table><thead><tr><th>Block</th><th class="num"><button>Weight (ns) ↓</button></th><th class="num">Share</th><th>Observed 50% set</th><th>Inspect</th></tr></thead><tbody>'+''.join(body)+'</tbody></table></div></section>')
     mapping = output.with_suffix('.json')
     mapping.write_text(json.dumps(dict(count_run=run, runs=evidence),indent=2))
-    output.write_text('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Sampled CPU blocks</title>'
-        '<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui;max-width:64rem;margin:3rem auto;padding:0 1rem}section{overflow:auto;border-top:1px solid GrayText;padding-bottom:2em}th,td{text-align:left;padding:.5em}button{font:inherit;cursor:pointer}p{overflow-wrap:anywhere}a{color:LinkText}</style>'
-        f'<h1>{escape(run["workload"])} · Sampled CPU blocks</h1><p>Each short recording has few samples. Adjacent timer samples may be correlated. Shares describe the observed sample weights and can vary substantially between runs.</p>'
+    tool = {'dynamorio': 'DynamoRIO', 'frida': 'Frida', 'qemu': 'QEMU'}.get(run.get('tool'), run.get('tool', ''))
+    pages = [(os.path.relpath(report, output.parent), 'Instruction profile'), (output.name, 'Sampled CPU blocks')]
+    output.write_text(page_start('Sampled CPU blocks', 'section{border-top:1px solid var(--grid);padding-bottom:2em}p{overflow-wrap:anywhere}'
+                                 'table{width:100%}th button{padding:0 .3rem;font-weight:600}')
+        + header(f'{run["workload"]} · Sampled CPU blocks', (run['workload'], tool, run['id']), pages, 'Sampled CPU blocks')
+        + f'<p>Each short recording has few samples. Adjacent timer samples may be correlated. Shares describe the observed sample weights and can vary substantially between runs.</p>'
         f'<p>Assembly links open the exact instruction counts from DynamoRIO run {escape(run["id"])}. <a href="{rel(mapping)}">Sample mapping and input hashes</a></p>'
         +''.join(sections)+"""<script>
 for (const button of document.querySelectorAll('th button')) {
@@ -78,7 +82,7 @@ for (const button of document.querySelectorAll('th button')) {
     button.textContent = descending ? 'Weight (ns) ↓' : 'Weight (ns) ↑';
   };
 }
-</script></html>""")
+</script></body></html>""")
 
 
 if __name__ == '__main__':

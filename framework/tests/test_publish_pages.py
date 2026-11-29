@@ -68,6 +68,42 @@ class SiteNavigation(unittest.TestCase):
         self.assertEqual(pub.add_nav("<body>\n<main>x", nav), "<body>\n" + nav + "<main>x")
         self.assertEqual(pub.add_nav("<style>s</style>\n<h1>T</h1>", nav), "<style>s</style>\n" + nav + "<h1>T</h1>")
 
+    def test_site_bar_uses_theme_classes_and_replaces_an_earlier_bar(self):
+        nav = pub.site_nav(Path("reports/a/index.html"), "A <b>")
+        self.assertNotIn("style=", nav)
+        self.assertIn('class="dbtp-brand"', nav)
+        self.assertIn('<span aria-current="page">A &lt;b&gt;</span>', nav)
+        old = '<nav class="dbtp-site" style="font:13px"><a href="x">dbtp</a></nav>\n'
+        self.assertEqual(pub.strip_nav("<body>\n" + old + "<h1>T</h1>"), "<body>\n<h1>T</h1>")
+        # The theme's own CSS names the bar; that alone does not count as a bar on the page.
+        self.assertIn(nav, pub.add_nav(pub.theme_style() + "<body>\n<h1>T</h1>", nav))
+
+    def test_earlier_pages_get_the_theme_after_their_own_styles_once(self):
+        html = "<style>:root{--page:#eee}</style>\n<h1>Old</h1>"
+        themed = pub.theme_legacy(html)
+        self.assertEqual(themed.count('<style id="dbtp-theme">'), 1)
+        self.assertLess(themed.index("--page:#eee"), themed.index('<style id="dbtp-theme">'))
+        self.assertEqual(pub.theme_legacy(themed), themed)
+
+    def test_hub_is_themed(self):
+        page = pub.hub([], {}, "")
+        self.assertEqual(page.count('<style id="dbtp-theme">'), 1)
+        self.assertIn('<nav class="dbtp-site"', page)
+        self.assertIn(pub.GENERATOR, page)
+
+    def test_exported_guides_and_landing_page_inline_the_theme(self):
+        sys.path.insert(0, str(TOOLS))
+        from export_release import DOCS, ROOT as CHECKOUT, TEMPLATES, source_text
+        pages = {source: CHECKOUT / source for source in DOCS}
+        pages["docs/index.html"] = TEMPLATES / "pages/index.html"
+        for relative, path in pages.items():
+            with self.subTest(page=relative):
+                text = path.read_text()
+                self.assertRegex(text, r'<link rel="stylesheet" href="[^"]*dbtp/viewer/theme\.css">')
+                exported = source_text(relative, text, {})
+                self.assertEqual(exported.count('<style id="dbtp-theme">'), 1)
+                self.assertNotIn("theme.css", exported)
+
     def test_kind_comes_from_the_run(self):
         with tempfile.TemporaryDirectory() as directory:
             run = Path(directory)

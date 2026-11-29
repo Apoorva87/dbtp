@@ -11,6 +11,7 @@ from .gpu.model import short_name
 from .insight_supplement import load_replay_supplement
 from .report import json_text
 from .symbols import vscode
+from .theme import WIDE, header, inline_theme, page_start
 
 
 def shader_links(output, shaders, pipeline, written):
@@ -32,21 +33,11 @@ def shader_links(output, shaders, pipeline, written):
     if target not in written:
         listing = "\n".join(f'<span id="L{i}"><a href="#L{i}">{i:4}</a>  {escape(value)}</span>'
                             for i, value in enumerate(lines, 1))
-        path.write_text(f"""<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Metal shader · dbtp</title>
-<style>
-:root {{ color-scheme:light dark }}
-body {{ margin:24px; font-family:system-ui }}
-pre {{ overflow:auto }}
-pre span {{ display:block }}
-span:target {{ background:Highlight; color:HighlightText }}
-a {{ color:inherit }}
-</style>
-<h1>Metal shader</h1><p>Verified SHA-256 <code>{fingerprint}</code></p>
-<pre>{listing}</pre>
-</html>
-""", encoding="utf-8")
+        path.write_text(page_start("Metal shader · dbtp", width=WIDE)
+                        + header("Metal shader", (source.name,),
+                                 [("index.html", "Metal kernel evidence"), (target, "Metal shader")], "Metal shader")
+                        + f'<p>Verified SHA-256 <code>{fingerprint}</code></p>\n'
+                        f'<pre class="listing">{listing}</pre>\n</body></html>\n', encoding="utf-8")
         written.add(target)
     return {"line": line, "html": f"{target}#L{line}",
             "editor": vscode({"file": str(source), "line": line})}
@@ -108,7 +99,7 @@ def render_insight(input_path, output, shaders=None, replay_supplement=None):
         "replay": [{key: replay[key] for key in ("role", "layer", "key", "footprint", "footprint_basis",
                                                 "budget", "signature")} for replay in actual["replay"]],
     }
-    text = (Path(__file__).parent / "viewer/insight.html").read_text()
+    text = inline_theme((Path(__file__).parent / "viewer/insight.html").read_text())
     path = output / "index.html"
     path.write_text(text.replace("@DATA@", json_text(payload).replace("<", "\\u003c")), encoding="utf-8")
     return path

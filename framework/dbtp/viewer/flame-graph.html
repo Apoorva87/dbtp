@@ -4,16 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>@TITLE@ · merged flame graph</title>
+@THEME@
 <link rel="stylesheet" href="flame.css">
 <style>
 .crumbs { font-size: .85rem; margin: .4rem 0; overflow-wrap: anywhere; }
-.crumbs button { border: 0; background: none; padding: 0; text-decoration: underline; font-size: inherit; }
-input[type=search] { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: .3rem .55rem; width: 14rem; max-width: 100%; }
+.crumbs button { border: 0; border-radius: 0; background: none; padding: 0; text-decoration: underline; font-size: inherit; color: var(--link); }
+input[type=search] { width: 14rem; }
 </style>
 <body>
-<main>
-<h1>@TITLE@ · merged flame graph</h1>
-<p class="links"><a href="flame.html">← Code flame chart</a> · <a href="timeline.html">Timeline</a> · <a href="index.html">Report</a></p>
+@HEADER@<main>
 <p class="lead">Where the cost goes, with every identical call path added up. Width is the share of the chosen cost; the top row is everything in scope and each row below splits its parent. Click a block to zoom into it.</p>
 <div class="controls">
   <span class="segmented" role="group" aria-label="Width by">Width by

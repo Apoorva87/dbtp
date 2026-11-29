@@ -187,11 +187,19 @@ def flame_payload(slices, call_sites, peaks, frame_limit=None):
 VIEWER = Path(__file__).parent / "viewer"
 
 
-def write_flame_pages(directory, payload, title):
-    """Write flame-data.js, flame-core.js and the flame pages into a report directory."""
+def write_flame_pages(directory, payload, title, identity=(), pages=None):
+    """Write flame-data.js, flame-core.js and the flame pages into a report directory.
+
+    title is HTML-escaped already; identity is the header's workload · tool · run line and pages the
+    run's sibling pages (dbtp.theme.report_pages)."""
+    from .theme import header, inline_theme, report_pages
     data = json.dumps(payload, separators=(",", ":"), ensure_ascii=False).replace("<", "\\u003c")
     (directory / "flame-data.js").write_text(f"const FLAME = {data};\n")
     for name in ("flame-core.js", "flame.css"):
         shutil.copyfile(VIEWER / name, directory / name)
-    for name in ("flame.html", "flame-graph.html"):
-        (directory / name).write_text((VIEWER / name).read_text().replace("@TITLE@", title))
+    pages = pages or report_pages(flame=True)
+    for name, view, label in (("flame.html", "code flame chart", "Code flame chart"),
+                              ("flame-graph.html", "merged flame graph", "Merged flame graph")):
+        top = header("", identity, pages, label, title_html=f"{title} · {view}")
+        page = inline_theme((VIEWER / name).read_text()).replace("@HEADER@", top)
+        (directory / name).write_text(page.replace("@TITLE@", title))
