@@ -370,8 +370,8 @@
           <figcaption><h3>Timeline</h3><p>Select a command buffer and zoom into launches. Compare the modeled FLOP/s and bandwidth estimates with the command-buffer averages.</p></figcaption>
         </figure>
         <figure class="frame figure-card">
-          <a href="assets/compute-graph.png" aria-label="Open the full-size compute graph screenshot"><img loading="lazy" src="assets/compute-graph.png" width="1440" height="900" alt="Clean compute graph with five validation checks and readiness withheld for a command buffer with possible dependencies"></a>
-          <figcaption><h3>Compute graph</h3><p>Inspect producer–consumer links within a step. Check the validation panel and edge labels before interpreting connectivity or readiness.</p></figcaption>
+          <a href="assets/compute-graph.png" aria-label="Open the full-size compute graph screenshot"><img loading="lazy" src="assets/compute-graph.png" width="1440" height="900" alt="CB 0 dependency graph inside a GDN layer, with named Qwen roles from the input projections through MLP down-projection and the next residual norm"></a>
+          <figcaption><h3>Compute graph</h3><p>In CB 0, follow the named Qwen roles from the GDN projections through MLP down-proj and into the next residual norm. Check the validation panel and edge labels before interpreting connectivity or readiness.</p></figcaption>
         </figure>
         <figure class="frame figure-card">
           <a href="assets/perfetto.png" aria-label="Open the full-size Perfetto screenshot"><img loading="lazy" src="assets/perfetto.png" width="1440" height="900" alt="Perfetto with GPU command-buffer tracks and the counters for a selected output head kernel"></a>
