@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+name = "w6_mlx"
+description = "MLX attention and MLP"
+cwd = "workloads"
+command = [".venv/bin/python", "src/w6_mlx.py"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+gpu = "metal"
+
+qemu_unsupported = "the Linux guest has no Metal"

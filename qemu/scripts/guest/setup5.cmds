@@ -1,0 +1,3 @@
+sh /mnt/host/build_workloads.sh 2>&1 | grep -v "^/usr/bin/ld: \|^/mnt/host/src\|std_thread.h\|^(.text\|-no-pie"
+cd /mnt/host && clang -O2 tools/timeit.c -o tools/timeit && echo built timeit
+cd /mnt/host && grep -E " (dot|axpy|copy|fib|main)$" syms/w1_scalar_static.syms syms/w2_neon_static.syms

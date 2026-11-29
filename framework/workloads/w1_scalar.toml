@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+name = "w1_scalar"
+description = "Scalar C kernels"
+cwd = "workloads"
+command = ["bin/w1_scalar"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+compare = { cpu_functions = ["dot", "axpy", "copy", "fib"] }
+
+[qemu]
+guest_binary = "w1_scalar_weak_static"
+symbols = "qemu/build/share/syms/w1_scalar_weak_static.syms"
+default_binary = "w1_scalar_static"
+default_symbols = "qemu/build/share/syms/w1_scalar_static.syms"
+hoisted_function = "dot"
+hoisting_log = "qemu/logs/22_codegen_check.log"
+
+[qemu.comparison]
+binary_evidence = { "Mach-O" = "framework/build/compare/w1_scalar/mach-o.disassembly.log", "ELF" = "framework/build/compare/w1_scalar/elf.disassembly.log" }

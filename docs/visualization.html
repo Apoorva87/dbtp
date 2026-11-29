@@ -1,0 +1,222 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Visualization guide — dbtp reports and the dbtp timeline</title>
+<style>
+  :root { color-scheme: light dark; --surface:#ffffff; --page:#f9f9f9; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,.10); --wash:rgba(127,127,127,.08); }
+  @media (prefers-color-scheme: dark) { :root { --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10); } }
+  body { font: 14px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; margin: 0 auto; padding: 20px 24px 60px; max-width: 1050px; color: var(--ink); background: var(--page); }
+  h1 { font-size: 22px; margin: 0; } h2 { font-size: 15px; margin: 30px 0 8px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink2); } h3 { font-size: 14px; margin: 18px 0 6px; }
+  .meta { color: var(--ink2); margin: 2px 0 14px; } code, pre { font: 12px ui-monospace, Menlo, monospace; }
+  pre { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; background: var(--surface); } th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
+  th { font-size: 12px; color: var(--ink2); font-weight: 600; }
+  .box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; background: var(--surface); }
+  .sw { display:inline-block; width:14px; height:14px; border-radius:3px; vertical-align:-2px; margin-right:6px; }
+  .note { color: var(--ink2); font-size: 12px; }
+  .num { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<h1>Visualization guide</h1>
+
+<div class="box">
+  <ol>
+    <li><b>Before building</b> a page, chart or viewer, post a short sketch in the thread. For each chart: the question it answers, its form, its encodings and its interactions.</li>
+    <li>I sign off, or adjust it.</li>
+    <li><b>Before acceptance</b>, I render it in light and dark and review it against the checklist at the end.</li>
+  </ol>
+  <p>The color values below were <b>checked with the palette validator</b> (OKLab ΔE, colorblind simulation, contrast), not chosen by eye. Use only these tokens.</p>
+</div>
+
+<h2>1. Tokens: copy this block</h2>
+<pre>.viz-root { color-scheme: light;
+  --surface:#ffffff; --page:#f9f9f9; --ink:#191919; --ink2:#666666; --grid:#e7e7e7; --axis:#c2c2c2; --border:rgba(11,11,11,.10);
+  --tool-frida:#257de0; --tool-dynamorio:#f47230; --tool-qemu:#00b894;          /* categorical slots 1–3 */
+  --d1:#84b9f3; --d2:#519ced; --d3:#257de0; --d4:#1b64be; --d5:#0f4a96;            /* compute density, low → high */
+  --deemph:#c2c2c2;
+  --good:#0aac23; --warning:#fbb315; --serious:#f18a59; --critical:#dc3c3d; }     /* status: always icon + label */
+@media (prefers-color-scheme: dark) { :root:where(:not([data-theme="light"])) .viz-root { color-scheme: dark;
+  --surface:#191919; --page:#0b0b0b; --ink:#efefef; --ink2:#9c9c9c; --grid:#303030; --axis:#474747; --border:rgba(255,255,255,.10);
+  --tool-frida:#338ced; --tool-dynamorio:#e76624; --tool-qemu:#00a888;
+  --d1:#1757ac; --d2:#2370cd; --d3:#338ced; --d4:#6aabf1; --d5:#9dc8f7;            /* dark: low recedes, high is lighter */
+  --deemph:#474747; } }
+:root[data-theme="dark"] .viz-root { /* same dark values, for a theme toggle */ }</pre>
+
+<h2>2. What each visual channel means</h2>
+<table>
+  <tr><th>Meaning</th><th>Encoding</th><th>Validation and rule</th></tr>
+  <tr><td><b>Which tool</b></td><td>
+    <span class="sw" style="background:#257de0"></span>Frida &nbsp;
+    <span class="sw" style="background:#f47230"></span>DynamoRIO &nbsp;
+    <span class="sw" style="background:#00b894"></span>QEMU<br>Fixed per tool. A filter never repaints them.</td>
+    <td>Passes all-pairs in light (worst CVD ΔE 12.6, normal 23.0) and dark (12.8 / 19.4). In light mode, orange and aqua sit below 3:1 contrast, so <b>every tool-colored chart needs direct labels or a table view</b>. Always show a legend. A 4th tool would need a new decision.</td></tr>
+  <tr><td><b>Compute density</b> (FLOPs per byte), on timeline slices and table meters</td><td>
+    <span class="sw" style="background:#84b9f3"></span><span class="sw" style="background:#519ced"></span><span class="sw" style="background:#257de0"></span><span class="sw" style="background:#1b64be"></span><span class="sw" style="background:#0f4a96"></span>
+    Five bins, light → dark = memory-bound → compute-bound. The bins sit relative to this Mac's <b>measured ridge point</b>, peak FLOP/s ÷ peak GB/s (currently 13.31 TFLOP/s ÷ 450.4 GB/s ≈ <b>29.6 FLOP/B</b>, FP32 FMA):
+    <span class="num">&lt;1/64 · 1/64–1/8 · 1/8–1/2 · 1/2–2 · &gt;2×</span> ridge.</td>
+    <td>The ramp passes the order checks in both modes (monotone, every step ≥0.06 apart, light end ≥2:1). It's one hue, never a rainbow. The scale legend marks the ridge, with "memory-bound ←→ compute-bound" written on it. Labels inside a fill are near-black on d1–d2 and white on d3–d5 (light mode); in dark mode they are white on d1–d3 and near-black on d4–d5.</td></tr>
+  <tr><td><b>Where a number came from</b></td><td>A <b>text tag</b> after every number: <i>measured</i>, <i>counted</i>, <i>modeled</i> or <i>replayed</i>. Never color.</td>
+    <td>Color is already spent on tool or density. A number without a tag isn't allowed.</td></tr>
+  <tr><td><b>Estimated position</b> (a kernel's place inside a measured command buffer)</td><td>Shown <b>at track level</b>: the track header reads "≈ placement estimated", and the hover card says so. Slices keep their <b>solid density color</b>, because fading or hatching them would distort the density lightness, which is the thing being encoded.</td>
+    <td>Per-slice 45° tone-on-tone texture is allowed <b>only</b> on a track that mixes measured and estimated slices, and always in print and forced-colors. Never as decoration.</td></tr>
+  <tr><td><b>Report state</b> (accepted, in review, blocked)</td><td>Status palette <b>plus icon plus word</b>: ✓ accepted, ◐ in review, ✕ blocked.</td>
+    <td>Status colors never stand in for a series, and a series color never stands in for a state. Older pages migrate their pills the next time they're edited.</td></tr>
+  <tr><td><b>Focus, search, selection</b></td><td>Emphasis: matching marks keep their color, and everything else turns <code>--deemph</code> gray.</td>
+    <td>This is the honest way to show "this one". Never add more hues.</td></tr>
+</table>
+
+<h2>3. Which chart for which question</h2>
+<table>
+  <tr><th>Question</th><th>Form</th><th>Not</th></tr>
+  <tr><td>Where does the time go during a run, and what runs where?</td><td><b>Timeline</b> (section 4)</td><td>A stacked bar of totals</td></tr>
+  <tr><td>Which kernels or functions cost the most?</td><td><b>Ranked horizontal bars</b>, largest first, one hue (Frida blue, or the tool's color), with the value at the bar tip and a table beside</td><td>Pie or donut; one color per kernel</td></tr>
+  <tr><td>Is it memory-bound or compute-bound, and how far from peak?</td><td><b>Roofline</b>: log–log, x = FLOP/B, y = FLOP/s, with two ceilings <i>measured on this Mac</i> drawn as solid 1px <code>--ink2</code> lines and labelled. Dots ≥8px with a 2px surface ring. Label only the top 3 by time; hover targets ≥24px.</td><td>Vendor "peak" numbers; labels on every dot</td></tr>
+  <tr><td>Do the tools agree?</td><td>When identical: a <b>stat tile</b> ("97 / 97 launches identical"). When not: a <b>dumbbell</b> per kernel in tool colors, plus a difference table.</td><td>Grouped bars of equal heights</td></tr>
+  <tr><td>How much slower with the profiler?</td><td><b>Stat tiles</b>, e.g. "21× decode", each with its baseline named</td><td>A bar chart with one bar</td></tr>
+  <tr><td>How does a number change across runs or commits?</td><td><b>Line</b>, 2px, with the latest value labelled at the end</td><td>Two y-axes</td></tr>
+  <tr><td>One whole split into a few parts, e.g. per-token GPU time by kernel family</td><td><b>Tall segmented bar</b> (≤6 parts, the rest folded into "Other"), or ranked bars when parts must be compared</td><td>Donut</td></tr>
+</table>
+<p class="note">Never: dual y-axes, rainbow ramps, 3-D, a number on every mark, dashed gridlines, borders drawn around marks (use a 2px surface gap), or a tooltip as the only way to reach a value. Every chart has a table twin.</p>
+
+<h2>4. dbtp timeline viewer spec</h2>
+<h3>Layout, top to bottom</h3>
+<ol>
+  <li><b>Header:</b> workload · tool · run stamp · the line "<i>times: measured per command buffer; kernel positions estimated</i>" (when that applies) · search box · round picker (‹ round 112 of 235 ›, plus "all rounds" summary).</li>
+  <li><b>Overview strip</b> (32px): the whole run, launch density per pixel column in the density ramp, with a brush showing the current zoom window. Drag to move it, and drag its edges to zoom.</li>
+  <li><b>Tracks</b>, each with a sticky left label (160px, <code>--ink2</code>):
+    <ul>
+      <li>CPU · phases (prefill, decode round, startup), <code>--deemph</code> bars labelled inside when they fit</li>
+      <li>CPU · launch call sites: one slice per launch site span, density color when known, otherwise <code>--axis</code> gray</li>
+      <li>GPU · command buffers: <b>measured</b> start and end, <code>--axis</code> gray bars</li>
+      <li>GPU · kernels: solid density color, nested inside their command buffer. When the whole track is estimated, the header says "≈ placement estimated".</li>
+    </ul></li>
+  <li><b>Time axis</b> at the bottom: hairline grid, tabular numbers, auto units (µs or ms).</li>
+  <li><b>Density scale legend</b>, with the ridge mark.</li>
+  <li><b>Table twin</b>, kernels × (launches, time, FLOPs, bytes, FLOP/B, GB/s, FLOP/s, % of peak, source), sorted by time.</li>
+</ol>
+<h3>Marks</h3>
+<p>Kernel slice height 36px, track row 44px, 8px between tracks. These were 18px and 24px until the owner's 18:24 review, which found the 18px slices too small to read. 3px corner radius. A 2px surface-color gap between touching slices, and no strokes. Slices narrower than 1px at the current zoom merge into a density-colored run, which can be hovered for a count. Never hatch slices on a track that is entirely estimated.</p>
+<h3>Annotation: what is running when (owner, 18:24)</h3>
+<ul>
+  <li><b>Cursor readout:</b> a vertical line follows the pointer across the kernel track and every rate strip. A floating label reads "3.214 ms · qmm 6144×2048 · L7 GDN · MLP gate". It shows on hover, with no click.</li>
+  <li><b>Layer row</b> above the kernel track, with bands "Prologue | L0 GDN | L1 GDN | L2 GDN | L3 Attn | … | Epilogue". It uses the same layer segmentation as the compute graph's layer-detail view.</li>
+  <li><b>Role names</b> for each launch, from its position in the layer, e.g. "GDN in-proj", "MLP gate/up", "MLP down", "output head". The card marks them "position-derived". The graph's layer view uses the same names.</li>
+  <li><b>Names inside slices, by level of detail:</b> the full short name at ≥90px, the family ("qmm", "norm") at 28–90px, and nothing narrower. More names appear as you zoom.</li>
+  <li><b>Range selection:</b> shift-drag on the track, or drag on the time axis. It shows Δt, the launch count, summed FLOPs and bytes, and mean FLOP/s and GB/s for the range, each with its source tag.</li>
+</ul>
+<h3>Hover card (also on keyboard focus)</h3>
+<p>The value leads and the label follows. Rows, in order:</p>
+<ol>
+  <li>kernel name, with its type and plain-language purpose</li>
+  <li><b>duration</b> + source tag</li>
+  <li><b>FLOPs</b> + tag</li>
+  <li><b>bytes read / written</b> + tag</li>
+  <li><b>compute density</b> FLOP/B, with "memory-bound (0.12× ridge)"</li>
+  <li><b>GB/s</b> and <b>% of measured peak</b></li>
+  <li><b>FLOP/s</b> and % of peak</li>
+  <li>grid × group</li>
+  <li>command buffer #</li>
+  <li><code>file:line</code> of the kernel source and of the launch call site</li>
+</ol>
+<p>Names come from tool output, so they are inserted with <code>textContent</code>, never <code>innerHTML</code>.</p>
+<h3>Click and links</h3>
+<ul>
+  <li><b>Click</b> a slice to pin its card. The card has two links: <b>Kernel source ↗</b> (<code>vscode://file/&lt;abs&gt;:&lt;line&gt;</code>) and <b>Launched from ↗</b> (the CPU call site).</li>
+  <li><b>Double-click</b> a slice to zoom it to fit, as Perfetto does. <b>Enter</b> on a focused slice opens the kernel source directly.</li>
+  <li>The pinned slice shows its <b>launch arrow</b>: a 1px <code>--ink2</code> curve from the CPU call site to the GPU kernel. Arrows appear only for the hovered or pinned slice, never all at once.</li>
+  <li><b>Esc</b> unpins.</li>
+</ul>
+<h3>Navigation</h3>
+<ul>
+  <li><b>Zoom and pan:</b> the wheel or a trackpad pinch zooms around the pointer, and drag pans. <kbd>W</kbd>/<kbd>S</kbd> zoom and <kbd>A</kbd>/<kbd>D</kbd> pan, the same keys as Perfetto. <kbd>F</kbd> fits the current round, and <kbd>0</kbd> fits the whole run. There are no zoom sliders and no arrow buttons. The view opens zoomed so kernel slices are at least 8px wide, with the overview brush showing where you are.</li>
+  <li><b>Keyboard:</b> <kbd>←</kbd>/<kbd>→</kbd> step between slices on a track, and <kbd>↑</kbd>/<kbd>↓</kbd> change track.</li>
+  <li><b>Search</b> uses emphasis: matching slices keep their color, everything else goes gray, and a count of matches is shown.</li>
+</ul>
+<h3>Build</h3>
+<ul>
+  <li><b>One self-contained file</b> with inline CSS and JS, no external resources, that works from <code>file://</code>.</li>
+  <li><b>Rendering:</b> SVG up to about 5,000 visible slices, canvas above that, with the same hit areas. The hit area is at least the slice plus its gap, and at least 24px tall.</li>
+  <li><b>Data</b> is embedded as JSON, and the page is <b>byte-identical</b> when regenerated from the same run.</li>
+  <li><b>Light and dark</b> via the tokens above.</li>
+  <li><b>Perfetto:</b> an "Open in Perfetto" button and a Perfetto tab hand the same trace to the Perfetto UI through its <code>postMessage</code> open-trace protocol, never as a file the reader has to load by hand. <code>dbtp serve</code> serves the report on <code>localhost</code> only. The Perfetto origin, either <code>ui.perfetto.dev</code> or a pinned local copy, is a single setting chosen by the owner.</li>
+</ul>
+
+<h3>Untimed aggregates (signed off 15:50 PST)</h3>
+<p>When a tool records totals and no times (for example DynamoRIO's CPU functions and w6 kernels), put a <b>"Totals without timing"</b> section below the timeline. Never draw these on the time axis.</p>
+<ul>
+  <li><b>Rows:</b> a ranked bar list, one row per kernel or function, largest first by the best available measure (instructions, FLOPs, launches). Each row has a name, an 8px one-hue bar on a shared scale, and the value with its source tag.</li>
+  <li><b>Density swatch:</b> a 10px swatch in the density bin color, shown only when FLOPs and bytes are known.</li>
+  <li><b>Length:</b> anything past the top 30 folds into a "+N more" row.</li>
+  <li><b>Hover:</b> reuses the slice card, with time fields reading "not measured".</li>
+  <li><b>Search:</b> applies as emphasis.</li>
+  <li><b>Round picker:</b> uses per-round counts when the tool has them. Otherwise the section says "totals across the run" and doesn't change when the picker moves.</li>
+</ul>
+
+<h2>4b. Analysis views (owner request 15:50 PST)</h2>
+<p>The timeline shows <b>how the machine ran</b> the program. These views add the <b>rates</b>, <b>where to look first</b>, and <b>what the program itself requires</b>. Comparing the last of these with the timeline separates program limits from machine limits.</p>
+
+<h3>A. Rate strips: FLOP/s, read GB/s, write GB/s</h3>
+<ul>
+  <li><b>Layout:</b> three small charts stacked directly under the timeline, on the <b>same time axis</b>, each with its own y-axis and units. Never two scales on one chart.</li>
+  <li><b>Lines:</b> each strip has a 2px step line of the per-kernel rate (modeled work ÷ that kernel's time) in the page's tool color, over a 10% wash. A thin <code>--ink2</code> step line shows the <b>measured</b> average for each command buffer (work in the buffer ÷ its measured GPU time). A legend and direct end labels name both lines.</li>
+  <li><b>Ceilings:</b> each strip has a solid 1px reference line at the measured peak. FMA peak 13.31 TFLOP/s on the FLOP/s strip. The copy peak of 450.4 GB/s counts reads and writes together, so draw it on both bandwidth strips, labelled "combined read+write peak".</li>
+  <li><b>Crosshair:</b> one crosshair across the timeline and all three strips. The readout lists the kernel name, then FLOP/s, read GB/s and write GB/s, each with % of peak and its source tag.</li>
+  <li><b>Subtitle:</b> each strip says where its numbers come from, for example "modeled work ÷ replayed time; command-buffer average measured".</li>
+</ul>
+
+<h3>B. Where to look: recoverable time</h3>
+<ul>
+  <li><b>Recoverable time per kernel, per token:</b> actual time minus roofline-attainable time. Attainable time is the larger of FLOPs ÷ peak FLOP/s and bytes ÷ peak GB/s.</li>
+  <li><b>Which "actual time":</b> where an ablation delta exists, it is the bar, tagged <code>ablation</code>. Otherwise the bar is the <b>smaller</b> of back-to-back and isolated replay, and a thin whisker runs out to the larger one, with both values printed. Neither is always the lower bound. Back-to-back runs warm, which favors small kernels. A large kernel can slow down under sustained back-to-back load: for w7, the output head is 0.190 ms above roofline isolated and 0.322 ms back-to-back. A whisker never sits inside its bar. A kernel whose modeled minimum time exceeds its measured time is left out of the ranking. It appears in a separate "model check" note, because the cost model or cache residency needs a look. Isolated replay alone inflates small kernels with launch overhead. For w7, <code>gdn_post</code> is 8.00 µs isolated against 1.43 µs back-to-back, a factor of 5.6 (<code>gpumetrics/w7-replay.json</code>, <code>w7-batched.json</code>). Tag the value <code>replayed − modeled</code>, and state what "% of token" divides by.</li>
+  <li><b>Chart:</b> ranked horizontal bars, largest first, one hue, with no background track (a track reads as a meter out of 100%). The value at the tip reads "0.92 ms · 14% of token". Each row also says <i>memory-bound</i> or <i>compute-bound</i> and its efficiency, actual ÷ attainable.</li>
+  <li><b>Tiny-work suspects:</b> a second short list for kernels whose time sits near the per-launch floor (≈2–3 µs) while doing negligible work. These are merge candidates, the way the 36 tiny matmuls were.</li>
+  <li><b>Placement:</b> this goes at the top of each report's <code>index.html</code>, under the stat tiles. It answers "where do I look first?".</li>
+</ul>
+
+<h3>C. Compute graph: what depends on what</h3>
+<ul>
+  <li><b>Data:</b> one decode round's full launch sequence, with every bound buffer (buffer id, offset, length, argument index). Each argument's <b>access</b> comes from the captured kernel source: <code>const device</code> and <code>constant</code> are reads, non-const <code>device</code> is a write.</li>
+  <li><b>Edges:</b> an edge A→B means B reads a byte range that A wrote most recently (read-after-write). Write-after-read and write-after-write edges are recorded but drawn only on request.</li>
+  <li><b>Layout:</b> left to right, layered by dependency depth, one node per launch. The unit that repeats in the program folds into one box named after what it holds, for example "block × 6 (3 GDN + 1 attention layers)" for Qwen3.5-2B, with one copy expanded. The launches before the first block and after the last one (embedding, final norm, output head) are drawn unfolded on each side. If any copy differs from the expanded one, the box says which and how. An expanded block fits the page width (about 1,050px). Use one horizontal scroll only if it can't fit, and never a scroll box nested inside the page.</li>
+  <li><b>Edges:</b> when several buffers link the same pair, draw one edge and give the count on hover. An edge that skips levels arcs above the chain, so it is never hidden under the chain's straight edges.</li>
+  <li><b>Nodes:</b> rounded rectangles. Width follows time, with a minimum width so small kernels stay visible. Fill is the density bin, with a short name when it fits. Hover shows the same card as the timeline, and clicking opens the source.</li>
+  <li><b>Critical path:</b> marked by a 2px <code>--ink</code> outline on its nodes and 2px <code>--ink2</code> edges. Every other edge drops to <code>--deemph</code>. <b>Node fills always keep their density bin</b>: graying a node would erase its density, for the same reason estimated placement is labelled per track rather than faded. Use only the tokens from section 1, never system colors such as <code>Highlight</code>, which follow the reader's macOS accent color. A summary line reads like "critical path 5.1 ms of 6.4 ms GPU time · average available parallelism 1.3×". When a bound's two ends round to the same value, print one number.</li>
+  <li><b>Validation:</b> a one-line PASS/FAIL summary above the graph, with the full list folded underneath. The list covers the residual chain through all layers, critical path ≤ measured round time, identical rounds agreeing within 1%, and one hand-checked edge with its buffer, offset and source lines. A FAIL links to the launch that causes it. The graph comes first on the page, and one command buffer is shown at a time, picked from a list.</li>
+  <li><b>Layer detail (18:24 audit):</b> one layer of each kind is drawn large, for example one GDN and one attention layer. Nodes are at least 28px tall, labels sit inside at 12px or more, and edges are labelled with the Metal argument names they connect (<code>XO → X</code>). No diagram text is smaller than 12px.</li>
+  <li><b>Top-N mode (owner, 18:26):</b> "Show the top N launches by replayed time", with N = 10, 25, 50 or all (default 25). A second ranking option is "on the critical path". Hidden launches are contracted: a dependency that passes through them is drawn as a dashed <code>--ink2</code> edge labelled "via k launches · x µs", and parallel paths merge into one edge. A summary reads "showing 25 of 357 launches · 78% of replayed time". At N ≤ 50, every node is labelled with its short name, role and layer. Graph math uses networkx, installed in a project venv at a pinned version, approved by the owner at 18:26. Rendering stays our own interactive SVG.</li>
+  <li><b>Parallelism profile:</b> a step chart beneath, with dependency depth on x and the number of launches ready at that depth on y. It sits next to a line for what actually ran at once (1 on a single serial encoder). A gap between them is a <b>machine or runtime limit</b>. No gap means the <b>program itself is serial</b>.</li>
+  <li><b>Labels:</b> the page heads these two views <b>"Program: dependencies"</b> and <b>"Machine: execution"</b>, and links each node to its slice on the timeline.</li>
+</ul>
+
+<h2>5. Tables and pages</h2>
+<ul>
+  <li><b>Tables:</b> numbers right-aligned with <code>tabular-nums</code>, units in the header (µs, MB, GB/s), and a source tag on each number or a source column. A thin one-hue meter can show "share of time". Default sort is by cost.</li>
+  <li><b>Page order:</b>
+    <ol>
+      <li>title and meta line (the time comes from <code>date</code>, never estimated)</li>
+      <li>"Reproduce this by hand"</li>
+      <li>headline stat tiles</li>
+      <li>charts</li>
+      <li>tables</li>
+      <li>limits</li>
+    </ol>
+    Pages use the system sans, max width about 1,050px, and no external resources. Only interactive viewers may carry a script.</li>
+</ul>
+
+<h2>6. Review checklist (what I check before accepting)</h2>
+<ol>
+  <li>Each chart answers a named question, and its form matches section 3.</li>
+  <li>Only tokens from section 1 are used, with tool colors fixed per tool.</li>
+  <li>Every number has a unit and a source tag.</li>
+  <li>A legend is shown for 2 or more series, direct labels are selective, and a table twin exists.</li>
+  <li>The hover layer is present, with the same content on keyboard focus.</li>
+  <li>Links open the right file and line.</li>
+  <li>I render it and take a screenshot in <b>light and dark</b>: no clipped labels, no nested scrollbars, no overflow.</li>
+  <li>Nothing matches the anti-patterns list (dual axis, rainbow, labels on every mark, borders, color-only meaning).</li>
+  <li>Regenerating the page gives a byte-identical file (for generated pages).</li>
+</ol>
+</body>
+</html>

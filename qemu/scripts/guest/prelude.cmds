@@ -1,0 +1,1 @@
+mkdir -p /tmp/w && cp /mnt/host/bin/* /mnt/host/tools/timeit /tmp/w/ && echo 64 > /proc/sys/abi/sme_default_vector_length && findmnt -n -o FSTYPE /tmp && cat /proc/sys/abi/sme_default_vector_length

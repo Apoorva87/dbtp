@@ -1,0 +1,16 @@
+diff --git a/core/arch/asm_aux.c b/core/arch/asm_aux.c
+index 5e5fef51b..999f5c115 100644
+--- a/core/arch/asm_aux.c
++++ b/core/arch/asm_aux.c
+@@ -366,6 +366,11 @@ new_bsdthread_setup(priv_mcontext_t *mc)
+     *(reg_t *)(mc->xsp + sizeof(reg_t)) = (reg_t)func_arg;
+ #        elif defined(AARCH64)
+     mc->r0 = (reg_t)func_arg;
++    /* dbtp local fix: dynamo_thread_init() already copied *mc into the
++     * dcontext, so the assignment above is not seen by d_r_dispatch.  Without
++     * this, the app thread function receives the clone record as its argument.
++     */
++    get_mcontext(dcontext)->r0 = (reg_t)func_arg;
+ #        endif
+ 
+     call_switch_stack(dcontext, dcontext->dstack, (void (*)(void *))d_r_dispatch,

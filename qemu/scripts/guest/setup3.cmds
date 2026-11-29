@@ -1,0 +1,4 @@
+DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libclang-rt-19-dev 2>&1 | tail -2
+nm -A /usr/lib/llvm-19/lib/clang/19/lib/linux/libclang_rt.builtins-aarch64.a 2>/dev/null | grep -E " T __arm_(get_current_vg|sme_state|tpidr2_save|za_disable)"
+sh /mnt/host/build_workloads.sh 2>&1 | grep -v "^/usr/bin/ld: /tmp\|^/mnt/host/src\|std_thread.h"
+uname -r; df -h / | tail -1

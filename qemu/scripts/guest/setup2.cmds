@@ -1,0 +1,6 @@
+clang --print-supported-cpus 2>&1 | grep -c apple-m4; echo | clang -mcpu=apple-m4 -dM -E - | grep -E "__ARM_FEATURE_(SME|SVE)[A-Z0-9_]* " | sort
+DEBIAN_FRONTEND=noninteractive apt-get install -y -t trixie-backports --no-install-recommends linux-image-arm64 2>&1 | tail -4
+ls /boot; for f in /boot/config-*; do echo "== $f"; grep -E "CONFIG_ARM64_(SME|SVE)" $f || echo "(no CONFIG_ARM64_SME/SVE lines)"; done
+grep -E "^menuentry|^\s+menuentry|set default" /boot/grub/grub.cfg | head -5
+sh /mnt/host/build_workloads.sh 2>&1
+df -h / | tail -1

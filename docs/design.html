@@ -1,0 +1,150 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dbtp — reusable profiling framework: design</title>
+<style>
+  :root { color-scheme: light dark; --muted: #6b7280; --line: #d1d5db; --ok: #15803d; --run: #b45309; --bad: #b91c1c; --bg2: rgba(127,127,127,.08); }
+  body { font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; margin: 0 auto; padding: 20px 24px 60px; max-width: 1050px; }
+  h1 { font-size: 22px; margin: 0; } h2 { font-size: 15px; margin: 28px 0 8px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  h3 { font-size: 14px; margin: 18px 0 6px; }
+  .meta { color: var(--muted); margin: 2px 0 14px; } code, pre { font: 12px ui-monospace, Menlo, monospace; }
+  pre { background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; } th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .box { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--bg2); }
+  .note { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>dbtp: one reusable profiling framework, three tool backends</h1>
+
+<div class="box">
+  <p><b>What you asked for (15:36):</b></p>
+  <ul>
+    <li>Deterministic scripts and a framework you can run yourself, on <b>any workload</b>, with documentation.</li>
+    <li>It should know which tool it is running on (Frida, DynamoRIO, QEMU), and each tool can add its own extras.</li>
+    <li>Generated HTML that shows the computation as a <b>timeline</b>:
+      <ul>
+        <li>hovering an element shows its <b>compute density</b> and the <b>bytes fetched</b></li>
+        <li>clicking it opens the <b>source lines in VS Code</b></li>
+      </ul></li>
+  </ul>
+  <p><b>Design in one line:</b> each run of one tool on one workload goes through four steps:</p>
+  <ol>
+    <li><b>Workload spec:</b> one file that says how to run the program.</li>
+    <li><b>Backend:</b> the tool-specific collector.</li>
+    <li><b>Common trace file.</b></li>
+    <li><b>Shared analysis and HTML report:</b> the same code for every tool.</li>
+  </ol>
+  <p class="note">Decisions I made are marked <b>[decision]</b>. Any of them can be overridden.</p>
+</div>
+
+<h2>1. Commands you run</h2>
+<pre># From the repository root
+./framework/dbtp list                                  # workloads, tools, and what each tool can measure
+./framework/dbtp run w7_qwen2b --tool frida            # run + collect → framework/build/runs/w7_qwen2b/frida/&lt;stamp&gt;/
+./framework/dbtp run w1_scalar --tool dynamorio --mode cpu
+./framework/dbtp analyze framework/build/runs/w7_qwen2b/frida/&lt;stamp&gt;   # FLOPs, bytes, time, density per element
+./framework/dbtp report  framework/build/runs/w7_qwen2b/frida/&lt;stamp&gt;   # → report/index.html + report/timeline.html
+./framework/dbtp check   &lt;run&gt;                         # identical outputs, schema valid, counts add up
+./framework/dbtp compare &lt;runA&gt; &lt;runB&gt;                 # e.g. Frida vs DynamoRIO on the same workload</pre>
+<p><code>run</code> calls <code>analyze</code> and <code>report</code> at the end, so a single command is enough. Every step can also be re-run on its own from the run folder.</p>
+
+<h2>2. Layout</h2>
+<pre>framework/
+  dbtp                    entry script (bash → python3.11 -I -m dbtp)
+  dbtp/                   Python, standard library only                 [decision]
+    cli.py run.py trace.py (schema + validator) analyze.py report.py symbols.py
+    backends/frida.py
+    backends/dynamorio.py
+    backends/qemu.py
+    gpu/                  cost model (A) + Metal replay (B), moved from gpumetrics/
+    viewer/               timeline template: one HTML file, inline CSS/JS, no external resources
+  workloads/              w1_scalar.toml … w6_mlx.toml, w7_qwen2b.toml   (TOML, readable by hand)  [decision]
+  docs/                   run, design and visualization guides
+  build/runs/&lt;workload&gt;/&lt;tool&gt;/&lt;UTC stamp&gt;/   (git-ignored by the existing */build/ rule)
+      manifest.json  raw/  trace.json  analysis.json  perfetto.json  report/index.html  report/timeline.html</pre>
+<p class="note">Tool collectors such as <code>fprof</code> and the DynamoRIO client stay in their tool folders. The backend modules only build them, run them and convert their output.</p>
+
+<h2>3. Workload spec (the same for every tool)</h2>
+<pre># framework/workloads/w7_qwen2b.toml
+name = "w7_qwen2b"
+description = "TensorFold serving Qwen3.5-2B 4-bit on Metal, one greedy 48-token request"
+cwd = "tensorfold"
+command = ["install/build/native/bin/tensorfold-native", "serve", "install/models/qwen35-2b", "--host", "localhost", "--port", "{port}", "..."]
+ready = { http = "http://localhost:{port}/health", timeout_s = 120 }
+driver = { http_post = "http://localhost:{port}/v1/chat/completions", body = "framework/workloads/w7_request.json", reps = 5 }
+identity = { json_path = "choices[0].token_ids" }   # outputs that must match with and without the profiler
+source_roots = ["tensorfold/src"]                     # where click-to-source links point
+phases = ["prefillStepFn", "verifyFn"]                # optional CPU functions that mark phases
+gpu = "metal"</pre>
+<p>A CPU workload such as <code>w1_scalar</code> needs only <code>command</code>, <code>identity</code> (its stdout) and <code>source_roots</code>.</p>
+
+<h2>4. The common trace file (<code>trace.json</code>, schema v1)</h2>
+<pre>{ "schema": "dbtp.trace/1", "run": { "workload": "w7_qwen2b", "tool": "frida", "manifest": "manifest.json" },
+  "tracks":  [ { "id": "cpu:main", "kind": "cpu_thread" }, { "id": "gpu:q0", "kind": "gpu_queue" } ],
+  "slices":  [ { "id": 17, "track": "gpu:q0", "kind": "gpu_kernel" | "command_buffer" | "cpu_function" | "phase",
+                 "name": "custom_kernel_qwen35_qmm_6144_2048_…", "start_ns": 123456, "dur_ns": 29040,
+                 "time_source": "measured" | "replayed" | "estimated_placement" | "none",
+                 "counters": { "flops": 25165824, "bytes_read": 7081984, "bytes_written": 12288, "instructions": null },
+                 "counter_source": { "flops": "modeled", "bytes_read": "modeled" },   # measured | counted | modeled
+                 "source":    { "file": "/abs/…/qwen3_5/qmm.metal", "line": 12, "end_line": 80 },
+                 "call_site": { "file": "/abs/…/qwen3_5/forward.zig", "line": 341, "function": "verifyFn" },
+                 "args": { "grid": [49152,1,1], "group": [256,1,1], "command_buffer": 212 } } ],
+  "flows":   [ { "from": 9, "to": 17, "kind": "launch" } ],          # CPU launch → GPU kernel
+  "aggregates": [ … per-kernel / per-function totals … ] }</pre>
+<ul>
+  <li><b>Every number carries its source.</b> <i>measured</i> means a clock or counter in the real run. <i>counted</i> means instrumentation counted it exactly. <i>modeled</i> means the cost model computed it. <i>replayed</i> means it was timed in isolation. The viewer shows the source next to each number.</li>
+  <li><b>GPU kernel placement.</b> On the M4 Max we measure each command buffer's real start and end, but not each kernel's. So kernels are placed inside their command buffer in proportion to their replay times, and drawn hatched as <i>estimated placement</i>. That limitation is the hardware's, and the viewer says so.</li>
+  <li><b>Perfetto export.</b> <code>perfetto.json</code> is the same trace in Chrome Trace Event format, so huge traces can be opened in a standard timeline viewer. That's the existing wheel; our viewer adds the density and source links.</li>
+</ul>
+
+<h2>5. The timeline viewer (<code>report/timeline.html</code>)</h2>
+<ul>
+  <li><b>Tracks:</b> CPU threads (phases, then functions or launch call sites), and the GPU queue (command buffers, with kernels inside). Arrows link each CPU launch to its GPU kernel.</li>
+  <li><b>Hover card:</b>
+    <ul>
+      <li>name, type and what it does</li>
+      <li>duration, with its time source</li>
+      <li>FLOPs, bytes read and written</li>
+      <li><b>compute density</b> (FLOPs per byte), FLOP/s, GB/s, and % of this Mac's measured peaks</li>
+    </ul></li>
+  <li><b>Color</b> encodes compute density: memory-bound runs toward compute-bound.</li>
+  <li><b>Click</b> opens <code>vscode://file/&lt;absolute path&gt;:&lt;line&gt;</code>, which is the kernel's source, or the CPU source line that launched it. VS Code is installed here. A second link opens the launching call site.</li>
+  <li><b>Zoom and pan</b>, a round picker (w7 has 235 identical decode rounds; show one in detail plus a summary of all), and a search box.</li>
+  <li><b>Self-contained.</b> One HTML file with inline CSS and JS, opened from disk, with no network. <b>[decision]</b> This page needs a script to zoom, hover and click, so it is the one exception to "no scripts". The tables and summary pages stay plain HTML.</li>
+  <li><b>Also generated:</b> <code>report/index.html</code>, with a "Reproduce this by hand" section built automatically from the manifest (exact commands, versions, hashes). It also has the per-kernel and per-function tables and the roofline.</li>
+</ul>
+
+<h2>6. Deterministic by construction</h2>
+<ul>
+  <li><b>The manifest records:</b> tool versions and commits, binary and model SHA-256s, exact argv and environment, port, repetitions, and the host load at the start, since other jobs skew timings.</li>
+  <li><b><code>report</code> is a pure function of the run folder.</b> Regenerating it gives byte-identical HTML. <code>dbtp check</code> verifies the output identity, the schema, and that counts add up across levels.</li>
+  <li><b>Fixed environment:</b> runs use fixed seeds, greedy decoding and a fixed request. Timing repetitions are interleaved with the baseline, and both minimum and median are reported.</li>
+</ul>
+
+<h2>7. Backends: common core plus each tool's extras</h2>
+<table>
+  <tr><th>Backend</th><th>Common core it provides</th><th>Its extra (what it does best)</th><th>Limits (from accepted reports)</th></tr>
+  <tr><td>Frida</td><td>CPU per-function counts (instructions, FLOPs, bytes) via Stalker; Metal launches, kernel source, buffer sizes, per-command-buffer GPU time via the hook</td><td>Python-frame attribution (w5); low-overhead Metal capture</td><td>Stalker crashes in SME streaming mode; Stalker on MLX/w7 timed out</td></tr>
+  <tr><td>DynamoRIO</td><td>CPU per-function counts (the scalar/NEON reference); Metal launches on MLX</td><td>Memory traces and cache simulation (<code>drcachesim</code>) for <i>real</i> bytes, compared with the model's logical bytes. To be evaluated.</td><td>w7 doesn't start under DynamoRIO; SME times out</td></tr>
+  <tr><td>QEMU</td><td>CPU per-function counts on Linux rebuilds</td><td>The only exact SME FLOP counter (in the Linux guest)</td><td>Can't run macOS binaries or Metal</td></tr>
+</table>
+<p><code>dbtp list</code> prints this matrix from the backends themselves. A view a backend can't fill says so instead of staying silently empty.</p>
+
+<h2>8. Implementation phases</h2>
+<table>
+  <tr><th>Phase</th><th>Scope</th><th>Done when</th></tr>
+  <tr><td>1. Vertical slice</td><td>Core: CLI, schema, validator, analyze (A+B moved in), report, timeline viewer, workload specs w1–w7, docs</td><td>The w7 timeline works end to end with Frida data: hover density and bytes, click to VS Code, byte-identical regeneration</td></tr>
+  <tr><td>1. Vertical slice</td><td>Frida backend: hook v2 output to trace v1, CPU via Stalker for CPU workloads, symbols to file:line</td><td><code>dbtp run</code> works for w1, w6 and w7 with no workload-specific code</td></tr>
+  <tr><td>2. Second backend</td><td>DynamoRIO backend: CPU and Metal (w6), plus an evaluation of <code>drcachesim</code> for real bytes</td><td>w1 and w6 run; <code>dbtp compare</code> with Frida shows identical counts</td></tr>
+  <tr><td>2. Third backend</td><td>QEMU backend for the scalar and NEON Linux workloads</td><td>w1 and w2 run and compare against Frida and DynamoRIO</td></tr>
+  <tr><td>3. Coverage</td><td>Every applicable workload × tool, a cross-tool compare page, and the run guide</td><td>Each supported workload and tool pairing produces a report</td></tr>
+</table>
+
+<h2>9. Report hosting</h2>
+<p>The CLI uses Python’s standard library. Graph rendering uses NetworkX. The local report server listens on loopback.</p>
+</body>
+</html>

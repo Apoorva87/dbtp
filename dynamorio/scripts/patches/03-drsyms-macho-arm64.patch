@@ -1,0 +1,25 @@
+diff --git a/ext/drsyms/drsyms_macho.c b/ext/drsyms/drsyms_macho.c
+index 1db0fa545..85a715745 100644
+--- a/ext/drsyms/drsyms_macho.c
++++ b/ext/drsyms/drsyms_macho.c
+@@ -135,7 +135,9 @@ is_macho_header(byte *base)
+      * have symbols as well.
+      */
+ #ifdef X64
+-    return (hdr->magic == MH_MAGIC_64 && hdr->cputype == CPU_TYPE_X86_64);
++    /* dbtp local fix: accept arm64 Mach-O on AArch64 hosts. */
++    return (hdr->magic == MH_MAGIC_64 &&
++            hdr->cputype == IF_AARCH64_ELSE(CPU_TYPE_ARM64, CPU_TYPE_X86_64));
+ #else
+     return (hdr->magic == MH_MAGIC && hdr->cputype == CPU_TYPE_X86);
+ #endif
+@@ -162,7 +164,8 @@ find_macho_in_fat_binary(byte *base, size_t *arch_size)
+     num = OSSwapInt32(hdr->nfat_arch);
+     for (i = 0; i < num; i++) {
+         arch = ((struct fat_arch *)(hdr + 1)) + i;
+-        if (OSSwapInt32(arch->cputype) == IF_X64_ELSE(CPU_TYPE_X86_64, CPU_TYPE_X86)) {
++        if (OSSwapInt32(arch->cputype) ==
++            IF_X64_ELSE(IF_AARCH64_ELSE(CPU_TYPE_ARM64, CPU_TYPE_X86_64), CPU_TYPE_X86)) {
+             if (arch_size != NULL)
+                 *arch_size = OSSwapInt32(arch->size);
+             return base + OSSwapInt32(arch->offset);

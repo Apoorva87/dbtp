@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+name = "w5_python"
+description = "Python functions"
+cwd = "workloads"
+command = [".venv/bin/python", "src/w5_python.py"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+
+qemu_unsupported = "TCG counts guest instructions without Python frame attribution"

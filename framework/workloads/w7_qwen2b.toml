@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: MIT
+name = "w7_qwen2b"
+description = "TensorFold serving Qwen3.5-2B on Metal"
+cwd = "tensorfold"
+command = ["install/build/native/bin/tensorfold-native", "serve", "install/models/qwen35-2b", "--name", "w7", "--host", "localhost", "--port", "{port}", "--parallel", "1", "--context", "2048", "--no-thinking", "--no-drafts", "--prompt-cache-gib", "0", "--snapshot-dir", "none", "--max-snapshots", "0", "--no-update-check"]
+ready = { http = "http://localhost:{port}/health", timeout_s = 120 }
+driver = { http_post = "http://localhost:{port}/v1/chat/completions", body = "framework/workloads/w7_request.json", reps = 5 }
+identity = { json_path = "tensorfold.token_ids" }
+source_roots = ["tensorfold/src"]
+phases = ["prefillStepFn", "verifyFn"]
+gpu = "metal"
+step_boundary = "cb"
+
+qemu_unsupported = "the Linux guest has no Metal"
+
+model = "qwen35"

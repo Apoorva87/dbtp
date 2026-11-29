@@ -1,0 +1,100 @@
+<!-- SPDX-License-Identifier: MIT -->
+<p><button type="button" id="open-perfetto" disabled>Open in Perfetto</button>
+<a href="../perfetto.json" download>Download trace JSON</a></p>
+<p>Hosted Perfetto is a Google web app with usage analytics. It opens this trace in your browser.</p>
+<nav aria-label="Report views" role="tablist" id="report-tabs">
+<button type="button" role="tab" id="report-tab" aria-controls="report-body" aria-selected="true">Overview</button>
+<button type="button" role="tab" id="perfetto-tab" aria-controls="perfetto-panel" aria-selected="false" tabindex="-1">Perfetto</button>
+</nav>
+<p role="status" id="perfetto-status" hidden></p>
+<section id="perfetto-panel" role="tabpanel" aria-labelledby="perfetto-tab" hidden>
+<iframe id="perfetto-frame" title="Perfetto trace viewer" hidden style="width:100%;height:75vh;border:1px solid var(--axis)"></iframe>
+</section>
+<script>
+(() => {
+  const button=document.getElementById('open-perfetto');
+  const tab=document.getElementById('perfetto-tab');
+  const frame=document.getElementById('perfetto-frame');
+  const status=document.getElementById('perfetto-status');
+  const reportTab=document.getElementById('report-tab');
+  const panel=document.getElementById('perfetto-panel');
+  let ui, opened=false;
+  function tell(message){
+    status.hidden=false;
+    status.textContent=message;
+  }
+  function pickPerfetto(active){
+    for(const [node,selected] of [[tab,active],[reportTab,!active]]){
+      node.setAttribute('aria-selected',String(selected));
+      node.tabIndex=selected?0:-1;
+    }
+    document.getElementById('report-body').hidden=active;
+    panel.hidden=!active;
+    if(!active){status.hidden=true;return;}
+    if(!ui){tell('Serve this report with dbtp to open Perfetto.');return;}
+    if(opened) return;
+    opened=true;
+    frame.hidden=false;
+    frame.src=ui.href;
+    sendTrace(frame.contentWindow,'inline');
+  }
+  reportTab.onclick=()=>pickPerfetto(false);
+  tab.onclick=()=>pickPerfetto(true);
+  for(const [node,other] of [[tab,reportTab],[reportTab,tab]]){
+    node.addEventListener('keydown',event=>{
+      if(event.key!=='ArrowLeft' && event.key!=='ArrowRight') return;
+      event.preventDefault();
+      other.click();
+      other.focus();
+    });
+  }
+  if(location.protocol!=='http:' && location.protocol!=='https:') return;
+  async function sendTrace(recipient, mode){
+    const ping=()=>recipient.postMessage('PING',ui.origin);
+    function whenReady(){
+      return new Promise((resolve,reject)=>{
+        const interval=setInterval(ping,200);
+        const timeout=setTimeout(()=>{stop();reject(new Error('Perfetto did not answer. Open it in a separate window or verify the configured UI URL.'));},15000);
+        function stop(){
+          clearInterval(interval);
+          clearTimeout(timeout);
+          window.removeEventListener('message',onMessage);
+        }
+        function onMessage(event){
+          if(event.source!==recipient || event.origin!==ui.origin || event.data!=='PONG') return;
+          stop();
+          resolve();
+        }
+        window.addEventListener('message',onMessage);
+        ping();
+      });
+    }
+    tell('Waiting for Perfetto…');
+    try{
+      const [response]=await Promise.all([fetch('../perfetto.json'),whenReady()]);
+      if(!response.ok) throw new Error('Trace JSON could not be read from this run.');
+      const buffer=await response.arrayBuffer();
+      recipient.postMessage({perfetto:{buffer,title:document.title,fileName:'perfetto.json'}},ui.origin,[buffer]);
+      tell('Trace sent to Perfetto '+(mode==='window'?'in a separate window.':'in this tab.'));
+    }catch(error){
+      if(mode==='inline') opened=false;
+      tell(error.message);
+    }
+  }
+  fetch('/dbtp-config.json').then(response=>{
+    if(!response.ok) throw new Error();
+    return response.json();
+  }).then(config=>{
+    if(!config.perfettoUrl) return;
+    ui=new URL(config.perfettoUrl,location.href);
+    if(!['http:','https:'].includes(ui.protocol)) return;
+    button.disabled=false;
+    if(tab.getAttribute('aria-selected')==='true') pickPerfetto(true);
+    button.onclick=()=>{
+      const popup=window.open(ui.href,'_blank');
+      if(popup) sendTrace(popup,'window');
+      else tell('Allow pop-ups to open Perfetto in a separate window.');
+    };
+  }).catch(()=>{});
+})();
+</script>

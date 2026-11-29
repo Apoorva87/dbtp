@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+name = "w2_neon"
+description = "NEON C kernels"
+cwd = "workloads"
+command = ["bin/w2_neon"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+
+[qemu]
+guest_binary = "w2_neon_weak_static"
+symbols = "qemu/build/share/syms/w2_neon_weak_static.syms"
+default_binary = "w2_neon_static"
+default_symbols = "qemu/build/share/syms/w2_neon_static.syms"
+hoisted_function = "dot"
+hoisting_log = "qemu/logs/22_codegen_check.log"
+
+[qemu.comparison]
+binary_evidence = { "Mach-O" = "framework/build/compare/w2_neon/mach-o.disassembly.log", "ELF" = "framework/build/compare/w2_neon/elf.disassembly.log" }
+functions = ["dot", "axpy", "copy", "fib"]
+codegen = { "dot.flops" = "Linux Clang emits three reduction FLOPs per call. Apple Clang emits seven." }
+codegen_evidence = { "dot.flops" = "framework/build/compare/w2_neon/apple-clang-dot.otool.log" }
+binary_notes = { "copy.bytes_written" = "The QEMU evaluation also recorded seven extra store callbacks totaling 112 B. Their cause is unresolved." }

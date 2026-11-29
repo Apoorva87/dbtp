@@ -1,0 +1,267 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dbtp technical run guide</title>
+<style>
+:root {color-scheme:light dark;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7}
+@media(prefers-color-scheme:dark){:root{--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030}}
+body {max-width:1050px;margin:auto;padding:1.5rem clamp(1rem,3vw,2rem) 4rem;background:var(--page);color:var(--ink);font:16px/1.58 system-ui}
+h1 {font-size:clamp(1.9rem,4vw,2.55rem);line-height:1.1;margin:.55rem 0}
+h2 {border-top:1px solid var(--grid);padding-top:1.2rem;margin:2rem 0 .5rem;font-size:1.45rem}
+h3 {margin:1.5rem 0 .4rem;font-size:1.1rem} p {margin:.5rem 0 .8rem}
+a {color:inherit;text-underline-offset:.18em} a:focus-visible,summary:focus-visible {outline:2px solid}
+nav {display:flex;flex-wrap:wrap;gap:.25rem 1rem;color:var(--ink2);margin:.8rem 0}
+.meta,.source,figcaption {color:var(--ink2);font-size:.85rem}
+code,samp {font: .88em ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+pre {margin:.35rem 0 .65rem;background:var(--surface);border:1px solid var(--grid);border-radius:5px;padding:.7rem .85rem;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.97rem}
+figure {margin:.8rem 0} figcaption {padding-bottom:.1rem}
+.tiles {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:.75rem}
+.tiles a {display:block;padding:.75rem 1rem;background:var(--surface);border:1px solid var(--grid);border-radius:5px}
+.tiles small {display:block;color:var(--ink2)}
+dt {font-weight:650;margin-top:.5rem} dd {margin:.15rem 0 .55rem .85rem}
+details {margin:.65rem 0;padding:.55rem .7rem;background:var(--surface);border:1px solid var(--grid);border-radius:5px}
+summary {cursor:pointer;font-weight:600}
+</style>
+</head>
+<body>
+<header>
+<h1>dbtp technical run guide</h1>
+<nav aria-label="On this page"><a href="#setup">Setup</a><a href="#own-model">Your own model</a><a href="#commands">Commands</a><a href="#frida">Frida</a><a href="#dynamorio">DynamoRIO</a><a href="#qemu">QEMU</a><a href="#replay">Metal replay</a><a href="#data">Report data</a><a href="#limits">Troubleshooting</a></nav>
+</header>
+<main>
+<section>
+<h2>Reproduce this by hand</h2>
+<p>Start at the repository root with the built workload and backend artifacts. This run launches the scalar benchmark natively and under Frida Stalker, compares stdout, and writes a report. The printed path identifies that run.</p>
+<p>On macOS 26 the stock Frida Gum devkit can stall in CPU Stalker mode.</p><pre><code>framework/bin/dbtp run w1_scalar --tool dynamorio --mode cpu</code></pre>
+<figure><figcaption>Output from the verified run</figcaption><pre><samp>Schema and output identity passed for 40 slices
+framework/build/runs/w1_scalar/frida/RUN_STAMP/report/index.html</samp></pre></figure>
+<div class="tiles">
+<a href="#frida">Frida <small>Native CPU counters and Metal capture</small></a>
+<a href="#dynamorio">DynamoRIO <small>Independent native CPU cross-check</small></a>
+<a href="#qemu">QEMU TCG <small>Static Linux workloads</small></a>
+</div>
+</section>
+<section id="setup">
+<h2>Setup and file layout</h2>
+<p><code>framework/bin/dbtp</code> invokes Python 3.11 with <code>-I</code>, which ignores <code>PYTHONPATH</code> and user-site packages. The launcher uses Python from <code>framework/.venv</code> when present and otherwise uses <code>python3.11</code> from <code>PATH</code>. <code>entry.py</code> puts the framework directory on <code>sys.path</code> and calls <code>dbtp.cli.main</code>. The baseline CLI uses the standard library. The graph and w7 preview use pinned NetworkX in the project venv. </p>
+<pre><code>uv venv --no-python-downloads --python python3.11 framework/.venv
+uv pip install --require-hashes --python framework/.venv/bin/python -r framework/requirements-graph.txt</code></pre>
+<pre><samp>Using CPython 3.11.14 interpreter at: /opt/homebrew/opt/python@3.11/bin/python3.11
+Creating virtual environment at: framework/.venv
+Using Python 3.11.14 environment at: framework/.venv
+Audited 1 package in 3ms</samp></pre>
+<p class="source"><a href="../framework/bin/dbtp">framework/bin/dbtp:2</a> · <a href="../framework/entry.py">framework/entry.py:4</a> · <a href="../framework/dbtp/cli.py">cli.py:31</a> · <a href="../framework/requirements-graph.txt">NetworkX wheel pin and SHA-256</a></p>
+<dl>
+<dt><code>command</code> and <code>cwd</code></dt><dd>An argv list and repository-relative working directory. dbtp resolves the executable from that directory. Service arguments can substitute <code>{port}</code>.</dd>
+<dt><code>identity</code></dt><dd>Choose stdout for finite workloads or a dotted JSON field for a service response. For w7, <code>ready</code> supplies the health URL and timeout, and <code>driver</code> supplies the POST URL, request file and repetitions.</dd>
+<dt><code>source_roots</code> and <code>compare</code></dt><dd>Search roots for source lookup and the scope of cross-tool comparison, such as <code>cpu_functions = ["dot", "axpy", "copy", "fib"]</code>.</dd>
+<dt><code>[qemu]</code></dt><dd>Guest ELF name, symbol map, optional guest arguments and default comparison binary. <code>[qemu.comparison]</code> supplies function names, aliases, unsupported backends and evidence for differences. <code>gpu</code> makes bare <code>run</code> choose <code>metal</code>; other workloads default to <code>cpu</code>.</dd>
+</dl>
+<p>Each new collection writes under <code>framework/build/runs/&lt;workload&gt;/&lt;tool&gt;/&lt;UTC stamp&gt;/</code>. <code>raw/</code> holds backend artifacts, <code>manifest.json</code> holds the spec and saved run metadata, <code>trace.json</code> holds normalized events, and <code>analysis.json</code> adds derived values. <code>report/</code> holds the HTML views. <code>perfetto.json</code> is the accompanying trace.</p>
+<p class="source"><a href="../framework/dbtp/run.py">run.py:13 and :27</a> · <a href="../framework/workloads/w1_scalar.toml">Scalar spec</a> · <a href="../framework/workloads/w7_qwen2b.toml">w7 service spec</a></p>
+</section>
+<section id="commands">
+<h2>Commands and output</h2>
+<p><code>-h</code> or <code>--help</code> prints the global or selected command’s syntax and exits. A <code>RUN</code> operand is the directory containing <code>trace.json</code> and <code>manifest.json</code>. Keep the actual run paths printed on your machine.</p>
+<h3 id="list"><code>list</code> · Find workloads and backends</h3>
+<p>Reads workload TOMLs and checks for backend modules. It writes no files. “Backend present” confirms the module exists, while a successful <code>run</code> verifies the runtime and artifacts. No command-specific flags.</p>
+<pre><code>framework/bin/dbtp list</code></pre>
+<pre><samp>w1_scalar          Scalar C kernels · QEMU supported
+w7_qwen2b          TensorFold serving Qwen3.5-2B on Metal · QEMU unsupported: the Linux guest has no Metal
+frida              backend present
+dynamorio          backend present
+qemu               backend present</samp></pre>
+<p class="source"><a href="../framework/dbtp/cli.py">cli.py:66</a></p>
+<h3 id="run"><code>run WORKLOAD --tool TOOL [--mode MODE]</code> · Collect and report</h3>
+<p><code>WORKLOAD</code> is the TOML stem. <code>--tool</code> is required and accepts <code>frida</code>, <code>dynamorio</code> or <code>qemu</code>. <code>--mode</code> overrides the spec default. Frida accepts <code>cpu</code>, <code>metal</code> or <code>gpu</code> (alias for <code>metal</code>); DynamoRIO accepts <code>cpu</code> or <code>metal</code>; QEMU accepts <code>cpu</code>. The w7 Frida service branch uses Metal v2. The command collects <code>raw/</code>, writes the manifest and trace, checks identity, then analyzes and renders the report. See the opening run and the backend examples.</p>
+<p class="source"><a href="../framework/dbtp/cli.py">cli.py:76</a> · <a href="../framework/dbtp/run.py">run.py:16</a></p>
+<h3 id="check"><code>check RUN</code> · Validate a saved run</h3>
+<pre><code>framework/bin/dbtp check framework/build/runs/w1_scalar/frida/RUN_STAMP</code></pre>
+<pre><samp>Schema and output identity passed for 40 slices</samp></pre>
+<p>Read-only. Loads and validates the trace and checks the recorded baseline and profiled samples against the first baseline. Counts GPU launches by declared command-buffer membership only when that membership is marked complete. No command-specific flags.</p>
+<p class="source"><a href="../framework/dbtp/cli.py">cli.py:13</a> · <a href="../framework/dbtp/trace.py">trace.py:21</a></p>
+<h3 id="analyze"><code>analyze RUN</code> · Recompute derived metrics</h3>
+<pre><code>framework/bin/dbtp analyze framework/build/runs/w1_scalar/frida/RUN_STAMP</code></pre>
+<pre><samp>analysis.json inspection: schema=dbtp.trace/1 · 40 slices</samp></pre>
+<p>The command exits silently on success. It reads the normalized trace and manifest and writes <code>analysis.json</code> with per-slice metrics and provenance. No target process starts, and no HTML is rendered. No command-specific flags.</p>
+<p class="source"><a href="../framework/dbtp/analyze.py">analyze.py:46</a></p>
+<h3 id="report"><code>report RUN</code> · Rebuild the report</h3>
+<pre><code>framework/bin/dbtp report framework/build/runs/w1_scalar/frida/RUN_STAMP</code></pre>
+<pre><samp>framework/build/runs/w1_scalar/frida/RUN_STAMP/report/index.html</samp></pre>
+<p>Reanalyzes the stored trace and manifest in memory and rewrites <code>report/index.html</code>, <code>report/timeline.html</code> and <code>perfetto.json</code>. The command ignores any existing <code>analysis.json</code>. No command-specific flags.</p>
+<p class="source"><a href="../framework/dbtp/report.py">report.py:325</a></p>
+<h3 id="graph"><code>graph CAPTURE REPLAY OUTPUT [--top N] [--model PACK]</code> · Rebuild dependencies</h3>
+<pre><code>framework/bin/dbtp graph frida/results/metal-v2/w7-RUN_STAMP.json gpumetrics/w7-replay.json framework/build/generalization/standalone.html --top 25 --model qwen35</code></pre>
+<pre><samp>Generated page: Showing 25 of 27 roles · 355 of 357 launches · 99.9% of summed replay time</samp></pre>
+<p><code>CAPTURE</code> is a stamped Frida JSON with complete launch sequences and adjacent captured Metal sources. <code>REPLAY</code> supplies time weights and array extents. Pass <code>-</code> for a dependency view without replay. <code>--model</code> selects the optional pack by filename stem. <code>OUTPUT</code> receives standalone HTML. The command exits silently on success. <code>--top</code> accepts <code>10</code>, <code>25</code> (default), <code>50</code> or <code>all</code>. For w7 the default groups launches by kernel and position-derived role, ranked by their summed replay time. Select individual launches to rank each launch by replay time or restrict the ranking to the critical path. Dashed edges preserve dependency routes through omitted roles or launches. The individual-launch labels give the number of omitted launches and the replay weight of the highest-weight hidden route. The all-launch view opens the original block map, and the layer diagrams and raw dependency evidence are available below both rankings.</p>
+<p class="source"><a href="../framework/dbtp/graph.py">graph.py:195, :605, :630 and :824</a></p>
+<h3 id="compare"><code>compare RUN OTHER [OTHER ...] [--output PATH]</code> · Compare tool counts</h3>
+<pre><code>framework/bin/dbtp compare framework/build/runs/w1_scalar/frida/RUN_STAMP framework/build/runs/w1_scalar/dynamorio/RUN_STAMP framework/build/runs/w1_scalar/qemu/RUN_STAMP --output framework/build/run-guide-check/w1-compare.html</code></pre>
+<pre><samp>19 / 20 counts identical · 1 difference rows
+framework/build/run-guide-check/w1-compare.html</samp></pre>
+<p>All runs must name the same workload. Reads each trace and manifest, the workload’s comparison scope or aliases, and Frida’s Stalker TSV when available. The report classifies differences and shows missing counters separately. <code>--output</code> chooses the HTML path. The default is <code>RUN/report/compare.html</code>.</p>
+<p class="source"><a href="../framework/dbtp/compare.py">compare.py:23 and :220</a> · Verified comparison</p>
+<h3 id="preview-w7"><code>import-metal WORKLOAD CAPTURE OUTPUT [--replay FILE] [--metrics LOG] [--no-model]</code> · Read a saved capture</h3>
+<pre><code>framework/bin/dbtp import-metal w7_qwen2b frida/results/metal-v2/w7-RUN_STAMP.json framework/build/generalization/live-unpacked --no-model</code></pre>
+<pre><samp>framework/build/generalization/live-unpacked/report/index.html
+Generic replay timings and buffer-span bounds withdrawn pending recapture.</samp></pre>
+<p><code>WORKLOAD</code> identifies the workload spec. <code>CAPTURE</code> supplies the stamped metadata and references to adjacent Metal sources. <code>OUTPUT</code> receives the trace, manifest, analysis and reports. <code>--replay</code> uses a saved reference instead of attempting zero-data replay. <code>--metrics</code> overrides the throughput log when a calibration pack uses one. <code>--no-model</code> skips the workload’s pack. Importing preserves the captured data and does not establish output identity.</p>
+<p class="source"><a href="../framework/dbtp/metal.py">metal.py · import and analysis</a> · Verified report without a pack</p>
+<h3 id="serve"><code>serve DIRECTORY [--port N]</code> · Open a report on loopback</h3>
+<pre><code>framework/bin/dbtp serve framework/build/accepted/w7-roles-RUN_STAMP --port 18794</code></pre>
+<pre><samp>http://localhost:18794/report/index.html</samp></pre>
+<p>Reads an existing run or bundle and serves its files on <code>localhost</code>. <code>--port</code> selects the listening port. The default, <code>0</code>, asks the OS for an available port. Stop with Control-C. Perfetto defaults to <code>https://ui.perfetto.dev</code>, a Google-hosted app with usage analytics. The Perfetto button and tab hand the trace to the browser through <code>postMessage</code>. Raw captured constants, binding contents, source links and home paths are excluded from the export. Set <code>DBTP_PERFETTO_URL</code> to override the UI address, or leave the value empty to disable the hand-off.</p>
+<p class="source"><a href="../framework/dbtp/serve.py">serve.py:9</a> · <a href="../framework/dbtp/viewer/perfetto.html">Perfetto tab and open-trace handshake</a></p>
+</section>
+<section id="own-model">
+<h2>Use it on your own model</h2>
+<p>Add <code>framework/workloads/your_workload.toml</code>. Set <code>name</code> to the filename stem, <code>description</code> to a readable label, <code>cwd</code> to a project-relative working directory, and <code>command</code> to the executable and its arguments. Set <code>gpu = "metal"</code>. For a finite command, use <code>identity = { stdout = true }</code> and keep the output deterministic. For a local service, provide the <code>ready</code> health endpoint, the <code>driver</code> request, and the response field to compare in <code>identity</code>. Use <code>source_roots</code> for your project files.</p>
+<pre><code>framework/bin/dbtp run w6_mlx --tool frida --mode metal
+framework/bin/dbtp analyze framework/build/runs/w6_mlx/frida/RUN_STAMP
+framework/bin/dbtp report framework/build/runs/w6_mlx/frida/RUN_STAMP
+framework/bin/dbtp check framework/build/runs/w6_mlx/frida/RUN_STAMP</code></pre>
+<pre><samp>Schema and output identity passed for 27 slices
+3 of 3 command buffers have an ordered launch sequence.
+0 of 97 sequenced launches have replay timing.</samp></pre>
+<p>The timeline always uses measured command-buffer intervals when available. Repeating launch sequences give block and sub-unit labels. The graph gives each launch a position-derived role. Without a cost pack, source qualifiers let the report label buffer spans as <code>bound</code> traffic estimates. The ranking uses available kernel time because FLOP counts and the roofline are unavailable. The MLX example uses an installed precompiled Metal library, so the captured kernels have no source for replay.</p>
+<p>Set <code>step_boundary = "cb"</code> for workloads that commit one command buffer per step. A regular expression such as <code>step_boundary = "^argmax_"</code> ends a step when the named dispatch runs. Leave it unset to look for repeating groups of complete command buffers, with one buffer per step as the fallback. <code>metal_sequence_rounds</code> limits how many command buffers the capture records in detail.</p>
+<p>Replay rebuilds the pipeline from verified shader source or a verified Metal library with its captured function constants. It needs direct dispatch geometry and the captured inline constants. It keeps the binding offsets and small buffer payloads, fills the other GPU buffers with zeros, and labels the timing <code>replayed (zero data)</code>. This estimates cost for the supplied data. A kernel can remain untimed if its pipeline or resources cannot be reconstructed or Metal rejects the dispatch. Archived launch sequences can also be read with <a href="#preview-w7">import-metal</a>.</p>
+<p>Replay rejects captures that record a buffer and inline bytes at the same argument. If a replay command buffer fails or exceeds five seconds, dbtp stops the replay batch, marks the launch <code>untimed: replay hang</code>, and saves its pipeline, geometry and constants fingerprint in the project’s <code>framework/build/replay-skips.json</code>. Later runs skip matching cases.</p>
+<p>A model pack is optional. Set <code>model = "qwen35"</code> in the workload spec to see the worked example. A pack in <code>framework/models/&lt;family&gt;.toml</code> can specify display names, kernel prefixes, repeated layer markers and position-derived roles. A sibling <code>&lt;family&gt;_cost.py</code> can add <code>estimate(kernel_id, grid, bindings)</code>, which returns logical FLOPs, read/write bytes and evidence text for known shapes. The workload selects a separate calibration record from <code>framework/calibrations/</code> for measured peaks, replay artifacts and capture-specific settings.</p>
+<p class="source"><a href="../framework/workloads/w6_mlx.toml">Finite Metal spec</a> · <a href="../framework/models/qwen35.toml">Worked model pack</a> · <a href="../framework/models/qwen35_cost.py">Cost formulas</a> · <a href="../framework/dbtp/gpu/replay.py">Replay recipe</a> · Verified MLX report</p>
+<h3 id="smollm2">SmolLM2 through MLX</h3>
+<pre><code>framework/bin/dbtp run w8_smollm2 --tool frida --mode metal
+framework/bin/dbtp analyze framework/build/runs/w8_smollm2/frida/RUN_STAMP
+framework/bin/dbtp report framework/build/runs/w8_smollm2/frida/RUN_STAMP
+framework/bin/dbtp check framework/build/runs/w8_smollm2/frida/RUN_STAMP</code></pre>
+<p>The runner opens the pinned local SmolLM2 snapshot with <code>HF_HUB_OFFLINE=1</code>, then greedily generates 16 tokens from a fixed prompt. The workload sets <code>MLX_MAX_OPS_PER_BUFFER=2048</code> to keep command-buffer scheduling consistent. <code>check</code> confirmed exact stdout identity across the native and instrumented runs. Without a pack, the report inferred repeated 24-launch blocks from the recorded sequence and labelled the launches by position. Use the timeline’s <strong>Launch order</strong> view to inspect those blocks in buffers with incomplete per-kernel timing.</p>
+<p>The expanded capture records all 71 command buffers and 17 sampling boundaries. The pinned generator computes one sample ahead of its 16 printed tokens. After the first step, each step spans four measured command buffers and contains 30 repeated 17-launch blocks.</p>
+<p class="source"><a href="../framework/workloads/w8_smollm2.toml">Workload spec</a> · <a href="../workloads/src/w8_smollm2.py">Offline runner</a> · <a href="../workloads/w8-mlx-lm.requirements.txt">Pinned dependencies</a> · Initial SmolLM2 report · Verified logical-step capture</p>
+</section>
+<section id="frida">
+<h2>Frida · Native instrumentation</h2>
+<details open><summary>CPU path · Stalker</summary>
+<p>For <code>w1_scalar</code>, the following is the launch sequence with <var>R</var> shortened to the absolute repository path and <var>RAW</var> to this run’s raw directory. Python passes the executable and arguments directly to <code>subprocess.run</code>. The second line shows the profiled environment entries in shell notation.</p>
+<pre><code># Working directory: $R/workloads
+"$R/workloads/bin/w1_scalar"
+DYLD_INSERT_LIBRARIES="$R/frida/build/fprof/fprof.dylib" \
+  FPROF_MODE=stalker FPROF_OUT="$RAW/stalker.log" "$R/workloads/bin/w1_scalar"</code></pre>
+<p>Both runs remove inherited <code>HF_</code>, <code>HUGGING_FACE_</code>, <code>DYLD_</code>, <code>TF_</code>, <code>FPROF_</code> keys and the prefixes in the spec’s <code>env_strip</code>. The profiler variables are then added only to the profiled child. dyld loads the supplied library during process startup. Gum’s constructor replaces <code>main</code> with <code>my_main</code>. The wrapper starts Stalker on the current thread, calls the saved original through a trampoline, stops following and dumps the counters.</p>
+<p>stdout stays in the manifest for identity comparison. <code>baseline-process.log</code> and <code>profiled-process.log</code> receive stderr. <code>stalker.log</code> is a TSV report with instruction counts, entry counts, FLOP classes and operand bytes. The parser reads the function table and emits untimed CPU slices. A recorded scalar example is <code>dot</code> with 1,000 calls, 8,192,000 double-precision FLOPs and 65,536,000 B read.</p>
+<p class="source"><a href="../framework/dbtp/backends/frida.py">frida.py:44, :97, :174 and :359</a> · <a href="../frida/scripts/fprof.c">fprof.c:1898 and :2137</a> · Verified Stalker report</p>
+</details>
+<details open><summary>Metal path · fprof v2</summary>
+<pre><code>framework/bin/dbtp run w6_mlx --tool frida</code></pre>
+<pre><samp>Schema and output identity passed for 27 slices</samp></pre>
+<pre><code># Working directory: $R/workloads. Baseline then instrumented.
+"$R/workloads/.venv/bin/python" src/w6_mlx.py
+DYLD_INSERT_LIBRARIES="$R/frida/build/fprof_v2/fprof_v2.dylib" \
+  FPROF_MODE=metal2 FPROF_OUT="$RAW/fprof.log" FPROF_CAPTURE_JSON="$RAW/capture.json" \
+  FPROF_WORKLOAD=w6_mlx "$R/workloads/.venv/bin/python" src/w6_mlx.py</code></pre>
+<p><code>FPROF_MODE</code> picks the hook family, <code>FPROF_OUT</code> the text log, <code>FPROF_CAPTURE_JSON</code> the structured capture and <code>FPROF_WORKLOAD</code> the capture label. The hook records pipeline bindings, dispatch grids and counts, library sources and GPU command-buffer timestamps. The MLX example recorded 97 launches across three command buffers and 24 kernel variants. Individual launches have no directly measured duration. The raw bundle contains <code>capture.json</code>, <code>kernels/</code>, <code>fprof.log</code> and both process logs. If the v2 dylib is absent, the backend calls its local build script first and captures its output in <code>build-fprof-v2.log</code>.</p>
+<p>Direct hook evaluations can additionally set <code>FPROF_SEQUENCE_ROUNDS=N</code> to record N command buffers’ ordered launches and recorded bindings, and <code>FPROF_SAMPLE=N</code> to sample every Nth dispatch in the text log. <code>0</code> disables either. <code>dbtp run</code> strips inherited <code>FPROF_*</code> settings and does not enable those options. The w7 preview uses a separately stamped graph-mode capture.</p>
+<p class="source"><a href="../framework/dbtp/backends/frida.py">frida.py:80, :267 and :403</a> · <a href="../frida/scripts/fprof_v2.c">fprof_v2.c:1448, :1489 and :1890</a> · Verified MLX manifest</p>
+</details>
+<details><summary>w7 service path · Saved run and source walkthrough</summary>
+<p>The service pipeline below is from the workload spec and the saved live run. The guide verification used that run’s saved outputs and rebuilt its views from a stamped capture.</p>
+<pre><code># Working directory: $R/tensorfold. Identical argv in the two runs.
+"$R/tensorfold/install/build/native/bin/tensorfold-native" serve install/models/qwen35-2b \
+  --name w7 --host localhost --port 18789 --parallel 1 --context 2048 \
+  --no-thinking --no-drafts --prompt-cache-gib 0 --snapshot-dir none \
+  --max-snapshots 0 --no-update-check</code></pre>
+<p><code>serve</code> loads the local Qwen checkpoint. Name, loopback address and port identify the endpoint. Parallelism and context bound serving to one request lane and 2,048 context tokens. The remaining flags disable thinking, draft generation, prompt-cache allocation, snapshots and update checks.</p>
+<p>First, start the baseline with <code>TF_LANE_TRACE=$RAW/baseline-lanes.jsonl</code>. The backend polls <code>GET /health</code> using Python’s HTTP client and sends the contents of <code>framework/workloads/w7_request.json</code> in five <code>POST /v1/chat/completions</code> requests. It saves <code>baseline-1.json</code> through <code>baseline-5.json</code>, reaps the server and extracts <code>tensorfold.token_ids</code>. Then it repeats with <code>TF_LANE_TRACE=$RAW/profiled-lanes.jsonl</code>, the v2 dylib and the Metal variables above with <code>FPROF_WORKLOAD=w7_qwen2b</code>. It compares the extracted IDs and adds the server logs, capture and kernel sources to the run.</p>
+<pre><code>framework/bin/dbtp check framework/build/runs/w7_qwen2b/frida/RUN_STAMP</code></pre>
+<pre><samp>Schema and output identity passed for 305 slices</samp></pre>
+<p class="source"><a href="../framework/dbtp/backends/frida.py">frida.py:108, :158 and :453</a> · <a href="../framework/workloads/w7_qwen2b.toml">w7 argv, health and driver spec</a> · Saved profiled server log</p>
+</details>
+</section>
+<section id="dynamorio">
+<h2>DynamoRIO · Native cross-check</h2>
+<pre><code>framework/bin/dbtp run w1_scalar --tool dynamorio --mode cpu
+framework/bin/dbtp run w6_mlx --tool dynamorio --mode metal</code></pre>
+<pre><samp>Schema and output identity passed for 8 slices
+Schema and output identity passed for 39 slices</samp></pre>
+<p>The backend checks the local binary and client. It obtains the tool version, then interleaves three native/profiled pairs by default. The lines below show the version call and first w1 pair. Further repeats write client data under <code>raw/trial-2/</code> and <code>raw/trial-3/</code>.</p>
+<details open><summary>Host argv · CPU and Metal</summary>
+<pre><code># Working directory: $R/workloads
+"$R/dynamorio/build/release/bin64/drrun" -version
+"$R/workloads/bin/w1_scalar"
+"$R/dynamorio/build/release/bin64/drrun" \
+  -c "$R/dynamorio/build/dbtprof-metal-v2/libdbtprof.dylib" \
+  -out "$RAW/dbtprof.big.log" -- "$R/workloads/bin/w1_scalar"</code></pre>
+<p><code>-version</code> identifies the runner. <code>-c</code> loads the client. <code>-out</code> passes its trace-file destination and <code>--</code> starts workload argv. For w6, the child is <code>$R/workloads/.venv/bin/python src/w6_mlx.py</code> in both runs. The instrumented call adds:</p>
+<pre><code>-out "$RAW/dbtprof.big.log" -nocount -metal "$RAW/metal" -- \
+  "$R/workloads/.venv/bin/python" src/w6_mlx.py</code></pre>
+<p><code>-nocount</code> disables per-block counters. <code>-metal</code> sets the capture prefix. The backend converts <code>metal.raw.tsv</code> to <code>metal.json</code>, checks dispatch totals against the command buffers, and emits measured command buffers plus untimed kernel aggregates.</p>
+<p class="source"><a href="../framework/dbtp/backends/dynamorio.py">dynamorio.py:197, :233 and :254</a> · Verified CPU argv · Verified Metal argv</p>
+</details>
+<p>Each trial writes stdout and stderr separately. Matching stdout is required across the native and profiled trials. The report parses the first client log with <code>aggregate.py</code>, sums execution counts by module and function, counts symbol-entry blocks as calls, and multiplies executed blocks by decoded instructions, FLOPs and operand widths. It invokes <code>xcrun atos -arch arm64 -o IMAGE -l LOAD_ADDRESS PC...</code> where local symbolization is possible. Timing summaries are whole-process measurements across trials. Per-function rows hold untimed counts.</p>
+<p class="source"><a href="../framework/dbtp/backends/dynamorio.py">dynamorio.py:20, :54 and :93</a> · <a href="../dynamorio/scripts/aggregate.py">Raw log parser</a></p>
+</section>
+<section id="qemu">
+<h2>QEMU TCG · Scalar and NEON Linux workloads</h2>
+<p>Build QEMU and its plugin, then prepare the Debian ARM64 guest. The guest setup installs the build tools and compiles the static Linux binaries and their symbol maps. Build the corresponding native binaries for the output comparison.</p>
+<pre><code>sh bootstrap/build.sh qemu
+sh bootstrap/build.sh guest
+make -C workloads bin/w1_scalar bin/w2_neon
+framework/bin/dbtp run w1_scalar --tool qemu --mode cpu
+framework/bin/dbtp run w2_neon --tool qemu --mode cpu</code></pre>
+<p>Open the report path printed by each run. Use <code>framework/bin/dbtp check RUN_DIRECTORY</code> to verify the trace schema and output identity.</p>
+<details><summary>How the guest run is recorded</summary>
+<p>dbtp runs the native baseline, copies the firmware variables and stages the static ELF files and symbol maps. QEMU boots with TCG, a snapshot of the guest disk and networking disabled. A 9p mount exposes the staged files in the guest. The workload runs with <code>setarch -R</code> to keep runtime addresses consistent with the symbol map. Guest stdout and wall time are saved separately.</p>
+<p>The plugin writes per-function instruction, load and store byte, and FLOP counts to <code>raw/counts.log</code>. dbtp reports those counts and checks guest stdout against the native baseline. The guest wall time includes translation overhead.</p>
+</details>
+<p class="source"><a href="../framework/dbtp/backends/qemu.py">QEMU collector</a> · <a href="../qemu/scripts/guest/build_workloads.sh">Guest workload build</a></p>
+</section>
+<section id="replay">
+<h2>Metal replay · Kernel timings and ablations</h2>
+<p>These runs use the prebuilt local replay tool and case lists. Each case defines a Metal source, pipeline name, grid, threadgroup, synthetic buffers and inline parameters. Use a fresh output path to preserve the reference captures.</p>
+<pre><code>gpumetrics/replay gpumetrics/w7-cases.json 7 framework/build/run-guide-check/isolated.json
+gpumetrics/replay gpumetrics/w7-cases.json 21 framework/build/run-guide-check/batched.json 36
+gpumetrics/replay gpumetrics/w7-sequence.json 41 framework/build/run-guide-check/ablation.json sequence</code></pre>
+<pre><samp>Output JSON inspection on Apple M4 Max
+isolated: qmm 6144×2048 median 29.125 µs per launch
+batched:  qmm 6144×2048 median 27.361 µs per launch
+sequence: full 5.77117 ms · omit qmm_16_2048 5.45029 ms · omit norm 5.61442 ms</samp></pre>
+<p>The first argument selects cases, the second is the odd number of measured repetitions (1–101), and the third is the JSON output path. With no fourth argument, replay runs one launch per encoder, plus copy and FMA peak cases. A numeric fourth argument repeats a decode case that many times in one encoder (1–1,024). Divide its encoder median by the repeat count. With <code>sequence</code>, the runner replays the supplied order and repeats it with each of two kernel groups omitted. A difference between medians estimates that group’s contribution on the replay, including effects of the changed launch sequence.</p>
+<p>Metal samples the encoder boundaries, calibrates GPU ticks to seconds and drops one warm-up. The JSON includes encoder and command-buffer timings. The reference files shipped with the report and these fresh timings are separate measurements.</p>
+<p class="source"><a href="../gpumetrics/replay.m">replay.m:52, :107 and :184</a> · <a href="../gpumetrics/model.py">model.py:34</a> · Saved sequence recipes · w7 replay analysis</p>
+</section>
+<section id="data">
+<h2>From raw output to report</h2>
+<ol>
+<li><strong>Normalize.</strong> Each collector builds <code>dbtp.trace/1</code> with run metadata, tracks, slices, flows and aggregates. Timestamps and durations use nanoseconds. Every numeric counter has provenance (<code>measured</code>, <code>counted</code>, <code>modeled</code> or <code>bound</code>). Untimed CPU totals have null times and are omitted from Perfetto intervals.</li>
+<li><strong>Check.</strong> The schema validator checks track and event IDs, supported event kinds and timing sources, finite nonnegative counters, provenance and flow endpoints. <code>check</code> adds output identity and comparison of complete command-buffer member counts. It performs no new workload execution.</li>
+<li><strong>Model work and placement.</strong> Known kernel names and shapes give FLOPs and logical bytes. Where the capture has complete ordering and replay weights, proportional weights distribute launches within the measured GPU command-buffer interval. Timeline positions carry <code>estimated_placement</code>. Rate strips divide modeled work by back-to-back replay duration, and their command-buffer and median reference lines divide covered work by measured GPU time.</li>
+<li><strong>Interpret the roofline.</strong> Density is FLOPs divided by total logical read/write bytes. The roofline bounds rate by the smaller of peak FLOP/s and density × peak bandwidth. “Where to look” compares replay with the modeled minimum time <code>max(FLOPs/peakFLOP/s, bytes/peakB/s)</code>; where the w7 calibration has an ablation, the observed delta supplies the bar. Kernel and range work can have incomplete coverage. The range counts launches that start in the selected time window and sums the full modeled work for the covered starts.</li>
+<li><strong>Regenerate.</strong> Saved traces, manifests, captures and replay inputs drive report files. JSON uses sorted keys and rejects non-finite numbers. The diagram uses deterministic ordering and the capture’s saved file time. Output paths enter reproduction text and relative links. Using the same inputs, input metadata, paths and generator version gives byte-identical renders. New captures may have different timestamps, runtime measurements or host load.</li>
+</ol>
+<p class="source"><a href="../framework/dbtp/trace.py">trace.py:6 and :21</a> · <a href="../framework/dbtp/analyze.py">analyze.py:15 and :46</a> · <a href="../framework/dbtp/report.py">report.py:17, :65 and :205</a> · <a href="../framework/dbtp/graph.py">graph.py:804</a></p>
+</section>
+<section id="limits">
+<h2>Troubleshooting and limits</h2>
+<dl>
+<dt><samp>Baseline/profiled output identity is absent or differs</samp></dt><dd>Inspect manifest identity and raw stdout, response JSON and stderr. A report is usable for comparison only after the same workload output passes validation.</dd>
+<dt><samp>Launch count differs for buffer …</samp> or <samp>Incomplete launch sequence for command buffer …</samp></dt><dd>The declared count and recorded members differ. Use the complete stamped capture and matching sources. A missing <code>sequence</code> means the capture lacks ordered bindings. A kernel source hash mismatch means that file does not match the capture.</dd>
+<dt><samp>fprof_v2 did not write capture JSON …</samp></dt><dd>The Metal run fails if the expected <code>raw/capture.json</code> is missing, even when the profiled process or server succeeds. Check <code>raw/fprof.log</code> and the process or server log. For a direct hook invocation, set <code>FPROF_CAPTURE_JSON</code> to a writable file path.</dd>
+<dt>Metal pipeline identity and coverage</dt><dd><ul>
+<li>If the hook misses function-constant setters, the pipeline ID may use Metal’s description text. Treat that capture as incomplete for binding analysis and replay.</li>
+<li>The hook infers the <code>newDefaultLibrary</code> path beside the executable. Use <code>newLibraryWithURL:error:</code> when replay needs verified library provenance.</li>
+<li>Completion-handler and descriptor creation paths can go uncounted. Check that the expected pipelines and launches appear before using their graph.</li>
+</ul></dd>
+<dt><samp>dbtp: Process exited …</samp></dt><dd>Check <code>profiled-process.log</code> or <code>profiled-server.log</code>. For <code>Server health-check timed out</code> or <code>HTTP … on request …</code>, inspect the server log, health URL, request body and saved response.</dd>
+<dt><samp>Build the project-local DynamoRIO release …</samp> or <samp>No complete DynamoRIO CPU capture …</samp></dt><dd>The release build is absent or the client log lacks a complete summary and executed blocks. Check the first profiled trial’s logs. The service workload w7 is unsupported by this backend after a startup failure.</dd>
+<dt><samp>QEMU does not support …</samp> or <samp>Missing prebuilt QEMU artifacts …</samp></dt><dd>The spec has no supported guest target or a required runner, image, plugin, ELF or symbol map is missing. QEMU has no Metal here. For <samp>Unexpected QEMU source revision …</samp>, check the local source revision. For a serial or guest-command error, read <code>raw/console.log</code> and <code>raw/qemu.stderr.log</code>. A missing plugin header or function region means the counter output is incomplete.</dd>
+<dt><samp>Compare runs must use the same workload</samp> or <samp>Runs have no comparable per-slice counts</samp></dt><dd>Use records from the same workload and compatible capture modes. Read the compare report’s evidence before treating Mach-O and ELF block or memory-operand counts as the same measurement.</dd>
+<dt><samp>Graph rendering requires NetworkX …</samp></dt><dd>Use the project venv and pinned requirement above. The graph records the installed package version and hashes in its manifest.</dd>
+<dt><samp>Perfetto did not answer …</samp></dt><dd>Check the configured UI address. If it blocks frames, use the separate-window button. The report works from disk and can still download the trace.</dd>
+</dl>
+<p class="source">DynamoRIO evaluation and native fallback · <a href="../framework/dbtp/cli.py">CLI validation and error handling</a></p>
+</section>
+</main>
+</body>
+</html>

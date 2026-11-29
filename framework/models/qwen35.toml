@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+workload = "w7_qwen2b"
+aliases = ["preview_w7", "import_w7_v1"]
+title = "TensorFold · Qwen3.5-2B decode on M4 Max · Frida"
+prefixes = ["custom_kernel_qwen35_", "qwen35_"]
+intro = "Find which decode kernels are worth investigating, then inspect their Metal launches and dependencies."
+prologue_roles = ["Token embedding", "Input normalization"]
+epilogue_roles = ["Final normalization", "Output head"]
+layer_input = "previous layer’s norm"
+block_label = " (3 GDN + 1 attention layers)"
+residual_edge_arguments = [4, 0]
+
+[layer]
+marker_pattern = "_qwen35_norm_bfloat16_"
+stride = 2
+size = 59
+count = 6
+offsets = [14, 28, 42, 59]
+kinds = ["GDN", "GDN", "GDN", "Attn"]
+
+[roles]
+GDN = ["GDN in-proj", "GDN gate projection", "GDN A projection", "GDN B projection",
+       "Prepare GDN inputs", "GDN recurrence", "GDN output gate", "Output projection",
+       "Residual + MLP norm", "MLP gate", "MLP up", "MLP activation", "MLP down-proj", "Residual + next norm"]
+Attn = ["Query + gate projection", "Key projection", "Value projection", "Query normalization",
+        "Key normalization", "Rotate queries", "Rotate keys", "Attention scores", "Merge attention",
+        "Attention output gate", "Output projection", "Residual + MLP norm", "MLP gate", "MLP up",
+        "MLP activation", "MLP down-proj", "Residual + next norm"]
+
+[layer_titles]
+GDN = "GDN layer"
+Attn = "Attention layer"

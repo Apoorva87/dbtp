@@ -1,0 +1,1 @@
+{"model": "w7", "messages": [{"role": "user", "content": "Explain in plain English why the Moon looks different over the course of a month."}], "max_tokens": 48, "temperature": 0, "return_token_ids": true, "ignore_eos": true}

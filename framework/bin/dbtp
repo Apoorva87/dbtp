@@ -1,0 +1,7 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+framework_dir=$(dirname "$0")/..
+if [ -x "$framework_dir/.venv/bin/python3.11" ]; then
+    exec "$framework_dir/.venv/bin/python3.11" -I "$framework_dir/entry.py" "$@"
+fi
+exec python3.11 -I "$framework_dir/entry.py" "$@"

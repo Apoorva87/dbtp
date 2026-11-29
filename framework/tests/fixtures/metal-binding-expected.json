@@ -1,0 +1,92 @@
+[
+  {
+    "function": "fixture_first",
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 0, 64, 0], [1, 1, 64, 0], [2, 2, 64, 0], [3, 3, 64, 0], [4, 4, 64, 0], [5, 5, 64, 0]],
+    "constants": [],
+    "cb": 0
+  },
+  {
+    "function": "fixture_overwrite",
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 6, 64, 0], [1, 1, 64, 0], [2, 7, 128, 0]],
+    "constants": [],
+    "cb": 0
+  },
+  {
+    "function": "fixture_offset",
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 8, 64, 0], [1, 1, 64, 0], [2, 7, 128, 16]],
+    "constants": [],
+    "cb": 0
+  },
+  {
+    "function": "fixture_inline",
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 9, 64, 0], [1, 1, 64, 0]],
+    "constants": [{"index": 2, "length": 4, "hex": "2c010000"}],
+    "cb": 0
+  },
+  {
+    "function": "fixture_inline",
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 10, 64, 0], [1, 1, 64, 0]],
+    "constants": [{"index": 2, "length": 4, "hex": "2c010000"}],
+    "cb": 0
+  },
+  {
+    "function": "fixture_inline_reused",
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 11, 64, 0], [1, 1, 64, 0]],
+    "constants": [{"index": 2, "length": 4, "hex": "2c010000"}],
+    "cb": 0
+  },
+  {
+    "function": "s_copybfloat16bfloat16",
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 12, 64, 0], [1, 13, 64, 0]],
+    "constants": [{"index": 2, "length": 4, "hex": "01000000"}],
+    "cb": 0
+  },
+  {
+    "function": "fixture_constants_fresh",
+    "cb": 0,
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 14, 64, 0]],
+    "constants": []
+  },
+  {
+    "function": "fixture_retired",
+    "cb": 1,
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 15, 64, 0]],
+    "constants": []
+  },
+  {
+    "function": "fixture_replacement",
+    "cb": 2,
+    "grid": [1, 1, 1],
+    "group": [1, 1, 1],
+    "dispatch_kind": "threads",
+    "buffers": [[0, 16, 64, 0]],
+    "constants": []
+  }
+]

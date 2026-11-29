@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: MIT
+name = "w4_accelerate"
+description = "Accelerate SGEMM"
+cwd = "workloads"
+command = ["bin/w4_accelerate"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+
+qemu_unsupported = "Accelerate is macOS-only"

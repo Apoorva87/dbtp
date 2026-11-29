@@ -1,0 +1,954 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@TITLE@ timeline</title>
+<style>
+:root {color-scheme:light dark;font:15px/1.5 system-ui;
+  --tool-frida:#257de0;--tool-dynamorio:#f47230;--tool-qemu:#00b894;
+  --d1:#84b9f3;--d2:#519ced;--d3:#257de0;--d4:#1b64be;--d5:#0f4a96;--axis:#c2c2c2;--ink:CanvasText;--ink2:#555;--deemph:#c2c2c2;--surface:Canvas}
+@media(prefers-color-scheme:dark) {
+  :root {--tool-frida:#338ced;--tool-dynamorio:#e76624;--tool-qemu:#00a888;
+    --d1:#1757ac;--d2:#2370cd;--d3:#338ced;--d4:#6aabf1;--d5:#9dc8f7;--axis:#474747;--ink2:#bbb;--deemph:#474747}
+}
+.total {display:grid;grid-template-columns:minmax(8rem,2fr) minmax(2rem,3fr) minmax(8rem,2fr);
+  gap:.75rem;align-items:center;margin:.4rem 0}
+.total {color:var(--ink);overflow-wrap:anywhere}
+.unresolved {color:var(--ink2)}
+#layout {display:grid;gap:1rem}
+#info {position:sticky;bottom:0;align-self:start;background:Canvas;border:1px solid var(--axis);max-height:32vh;overflow:auto}
+@media(min-width:1100px){#layout{grid-template-columns:minmax(0,1fr) 19rem} #info{top:1rem;max-height:85vh}}
+.bar {height:8px}
+.swatch {display:inline-block;width:10px;height:10px;margin-right:.4rem}
+body {margin:1rem auto;padding:0 1rem;max-width:1400px}
+h1 {margin:0}
+#metadata,#coverage,#summary,#legend {margin:.35rem 0}
+#coverage {font-size:.85rem;color:var(--ink2)}
+#legend {font-size:.8rem;color:var(--ink2)}
+#launch-order h2,#rates h2 {margin:.75rem 0 0;font-size:1.15rem}
+#launch-order p {margin:.25rem 0;color:var(--ink2);font-size:.85rem}
+#launch-order .order-bands {display:flex;flex-wrap:wrap;gap:.35rem;margin:.45rem 0}
+#launch-order .order-band {min-width:8em;border:1px solid var(--axis);padding:.3rem .5rem;text-align:left}
+#launch-order .order-band[aria-expanded=true] {outline:2px solid var(--d3)}
+#launch-order .order-rows {display:flex;flex-wrap:wrap;gap:.3rem;font-size:.85rem}
+#rates h3 {margin:.4rem 0 0;font-size:.95rem}
+#info h2 {font-size:1.15rem;margin:0}
+#info .full-name {display:block;color:var(--ink2);font-size:.75rem;margin:.35rem 0}
+#info table {width:100%;border-collapse:collapse;margin:.5rem 0;font-size:.8rem}
+#info th,#info td {padding:.15rem .3rem;text-align:left;border-bottom:1px solid var(--axis)}
+#info th[scope=row] {font-weight:normal}
+#info .metric-value {text-align:right;font-variant-numeric:tabular-nums}
+.node-text {fill:var(--ink);stroke:Canvas;stroke-width:3;paint-order:stroke;pointer-events:none}
+.controls {display:flex;flex-wrap:wrap;gap:1rem;align-items:center}
+#scroll {position:relative;overflow:auto;border:1px solid #8887;margin-top:1rem}
+svg {display:block;min-width:100%;font-variant-numeric:tabular-nums}
+#overview {width:100%;height:32px;touch-action:none;background:color-mix(in srgb,var(--axis),Canvas 75%);cursor:ew-resize}
+#chart {touch-action:pan-y;position:relative;cursor:grab}
+#chart:active {cursor:grabbing}
+#chart [data-axis] {cursor:crosshair}
+#range-summary {background:color-mix(in srgb,var(--d2) 14%,Canvas);padding:.5rem .7rem;font-size:.85rem}
+#cursor-label {position:fixed;z-index:3;pointer-events:none;background:Canvas;color:var(--ink);
+  border:1px solid var(--axis);border-radius:.25rem;padding:.35rem .55rem;font-size:.85rem;
+  max-width:calc(100vw - 1rem);overflow-wrap:anywhere;box-shadow:0 2px 10px #0002}
+#dense-chart {position:absolute;inset:0;pointer-events:none}
+[hidden]{display:none!important}
+#rates h3{margin-bottom:0}
+#rates p{margin:0;color:var(--ink2);font-size:.85rem}
+#rates .rate-legend{display:flex;flex-wrap:wrap;gap:.8rem;margin:.5rem 0}
+#rates .rate-legend span::before{content:"";display:inline-block;width:1.5rem;border-top:2px solid var(--rate-color);margin:0 .35rem .2rem 0}
+#rates .rate-legend .median::before{border-top-style:dashed}
+.print-hatch {display:none}
+@media print, (forced-colors:active) {.print-hatch{display:block}}
+#info {min-height:8rem;padding:1rem;overflow-wrap:anywhere}
+#info p {margin:.3rem 0} rect:focus {stroke:currentColor;stroke-width:2}
+</style>
+<h1>@TITLE@ timeline</h1>
+<p id="metadata"></p><p id="coverage" hidden></p>
+<div id="layout"><main>
+<div class="controls">
+<label><span id="round-label">Round</span> <select id="round"></select></label>
+<label>Search <input id="search" type="search"></label>
+<button id="reset" type="button">Reset view</button>
+<details><summary>Timeline controls</summary><p>Wheel or W/S to zoom. Drag or A/D to pan. Activate a kernel with Space to pin it, or Enter to zoom. Shift-drag, drag the time axis, or use [ and ] on focused kernels to select a range. Reset with 0. Press Esc to clear the selection and unpin.</p></details>
+</div>
+<p id="summary"></p><p id="no-timing" hidden>No timed slices: this tool records totals only</p>
+<svg id="overview" viewBox="0 0 600 32" preserveAspectRatio="none" aria-label="Selected round minimap"></svg>
+<p id="legend" hidden></p>
+<p id="range-summary" role="status" hidden></p>
+<div id="scroll"><canvas id="dense-chart" hidden aria-hidden="true"></canvas><svg id="chart" aria-label="CPU and GPU timeline"></svg></div>
+<section id="launch-order" hidden></section>
+<section id="rates" aria-label="Kernel rates" hidden></section>
+<details id="peak-flags" hidden></details>
+
+<section id="untimed" hidden><h2 id="totals-heading"></h2><p id="totals-caption"></p><div id="totals-list"></div></section>
+<p><a href="index.html">Commands and run manifest</a> · <a href="index.html#activity">Kernel and function table</a><span id="dependencies-link" hidden> · <a>Compute graph</a></span></p></main><div id="info" aria-live="polite">Select a slice to see its counters and source.</div></div>
+<div id="cursor-label" aria-hidden="true" hidden></div>
+<script id="data" type="application/json">@PAYLOAD@</script>
+<script>
+const {rows,tracks,flows,variants,tool,peaks,displayName,stamp,coverageNote,dependencyReport,rateMode,medianRoundNs}=JSON.parse(document.getElementById('data').textContent);
+const ui=id=>document.getElementById(id);
+ui('metadata').textContent=displayName+' · '+stamp;
+ui('coverage').hidden=!coverageNote;
+ui('coverage').textContent=coverageNote??'';
+if(dependencyReport){
+  ui('dependencies-link').querySelector('a').href=dependencyReport;
+  ui('dependencies-link').hidden=false;
+}
+const byRound=new Map();
+const roundLabels=new Map();
+for(const item of rows){
+  const key=String(item[3]??'all');
+  if(!byRound.has(key)) byRound.set(key,[]);
+  byRound.get(key).push(item);
+  const args=variants[item[0]].args;
+  if(args.step_label) roundLabels.set(key,args.step_label);
+  for(const alias of args.step_aliases??[]){
+    const aliasKey=String(alias);
+    if(!byRound.has(aliasKey)) byRound.set(aliasKey,[]);
+    byRound.get(aliasKey).push(item);
+  }
+}
+for(const key of byRound.keys()) ui('round').add(new Option(roundLabels.get(key)??(key==='all'?'Whole run':key),key));
+if(roundLabels.size) ui('round-label').textContent='Step';
+ui('summary').textContent=rows.length.toLocaleString()+' slices in the capture · '+flows.length.toLocaleString()+' flows';
+function node(name, attrs, parent=ui('chart')){
+  const el=document.createElementNS('http://www.w3.org/2000/svg',name);
+  for(const [k,v] of Object.entries(attrs)) el.setAttribute(k,v);
+  parent.append(el);
+  return el;
+}
+const displayLabel=name=>name==='<unresolved>'?'unresolved addresses':name;
+function detail(r){
+  const box=ui('info');
+  box.replaceChildren();
+  const line=text=>append(box,'p',text);
+  const name=r.short_name??displayLabel(r.name);
+  const kind=r.type??({gpu_kernel:'GPU kernel',command_buffer:'Command buffer',cpu_function:'CPU function',phase:'CPU phase'})[r.kind]??r.kind;
+  append(box,'h2',name+' · '+kind);
+  if(name!==r.name) append(box,'code',r.name).className='full-name';
+  if(r.args.layer) line(r.args.layer+' · '+r.args.role+' (position-derived)');
+  if(r.args.untimed_reason) line(r.args.untimed_reason);
+  if(r.description) line(r.description);
+  const table=append(box,'table');
+  const headings=append(append(table,'thead'),'tr');
+  for(const label of ['Metric','Value','Tag']){
+    const cell=append(headings,'th',label);
+    cell.scope='col';
+    if(label==='Value') cell.className='metric-value';
+  }
+  const metrics=append(table,'tbody');
+  function metric(label,value,tag){
+    const row=append(metrics,'tr');
+    append(row,'th',label).scope='row';
+    append(row,'td',value).className='metric-value';
+    append(row,'td',tag);
+  }
+  const replay=r.args.replay_ns;
+  const duration=replay??r.dur_ns;
+  const replayTag=replay!=null?'replayed · '+(r.args.replay_method??'isolated'):r.time_source.replaceAll('_',' ');
+  if(r.args.replay_bounds_ns){
+    const [low,high]=r.args.replay_bounds_ns.map(ns=>(ns/1000).toFixed(2));
+    metric('Duration',low+'–'+high+' µs','replay range for placement');
+  }else{
+    metric('Duration',duration==null||orderOnly(r)?'—':(duration/1000).toFixed(2)+' µs',
+      duration==null||orderOnly(r)?'untimed':replayTag);
+  }
+  if(estimated(r) && !orderOnly(r)) metric('Position','—','estimated');
+  for(const [key,label] of Object.entries({flops:'FLOPs',bytes_read:'Read bytes',bytes_written:'Written bytes',instructions:'Instructions',launches:'Launches',calls:'Calls',tb_exec:'TB executions',tb_distinct:'Distinct TBs'})){
+    const n=r.counters[key];
+    if(n!=null) metric(label,n.toLocaleString(),r.counter_source[key]);
+  }
+  const density=r.metrics['FLOPs/B'];
+  if(density) metric('Density',density[0].toPrecision(3)+' FLOP/B',density[1]+' · '+(density[0]<ridge?'memory-bound':'compute-bound'));
+  for(const [key,label] of [['GB/s','Combined bandwidth'],['GFLOP/s','Compute rate']]){
+    const rate=r.metrics[key];
+    if(rate) metric(label,rate[0].toPrecision(3)+' '+key,rate[1]);
+  }
+  if(rateMode && r.metrics['GB/s']?.[0]>peaks['GB/s']){
+    line('Above combined copy peak · '+r.metrics['GB/s'][0].toFixed(1)+' GB/s modeled read + write. Check the traffic model and cache effects.');
+  }
+  if(duration>0 && !orderOnly(r)){
+    for(const [key,label] of [['bytes_read','Read rate'],['bytes_written','Write rate']]){
+      if(r.counters[key]!=null) metric(label,(r.counters[key]/duration).toPrecision(3)+' GB/s',r.counter_source[key]+' bytes ÷ '+replayTag);
+    }
+  }
+  if(r.args.grid) line(r.args.grid.join(' × ')+' grid / '+(r.args.group??r.args.threadgroup??[]).join(' × ')+' group');
+  if(r.args.command_buffer!=null) line('Command buffer '+r.args.command_buffer);
+  if(r.id!=null) line('Track '+r.track+' · slice '+r.id);
+  if(r.model_basis) line(r.model_basis);
+  for(const [label,url] of [['Kernel source ↗',r.source_url],['Launched from ↗',r.call_url]]){
+    if(!url) continue;
+    const a=document.createElement('a');a.href=url;a.textContent=label;box.append(a,document.createTextNode('  '));
+  }
+  if(dependencyReport && r.args.launch_index!=null){
+    const a=append(box,'a','Graph launch ↗');
+    a.href=dependencyReport+'#cb'+rowRounds.get(r.id)+'-'+r.args.launch_index;
+  }
+}
+const orderOnly=r=>r.kind==='cpu_function' && r.dur_ns===0 && estimated(r);
+const estimated=r=>r.time_source==='estimated_placement';
+const ridge=peaks['GFLOP/s']/peaks['GB/s'] || 29.6;
+function densityColor(density){
+  const bin=[1/64,1/8,1/2,2].findIndex(limit=>density/ridge<limit);
+  return density==null?'var(--axis)':'var(--d'+(bin<0?5:bin+1)+')';
+}
+function append(parent,tag,value){
+  const el=document.createElement(tag);
+  if(value!=null) el.textContent=value;
+  parent.append(el);
+  return el;
+}
+const untimed=rows.filter(([variant,,start])=>{
+  const row=variants[variant];
+  return ['cpu_function','gpu_kernel'].includes(row.kind) && (start==null || row.time_source==='none');
+});
+const globalTotals=untimed.filter(row=>row[3]==null);
+const metricNames={instructions:'instructions',flops:'FLOPs',launches:'launches',calls:'calls'};
+function drawTotals(query){
+  ui('untimed').hidden=!untimed.length;
+  if(!untimed.length) return;
+  ui('totals-heading').textContent=dependencyReport?'Totals without timeline placement':
+    'Totals without timing: '+displayName+' records counts, not times';
+  const round=ui('round').value;
+  const roundTotals=untimed.filter(row=>row[3]!=null && String(row[3])===round);
+  ui('totals-caption').textContent=globalTotals.length===untimed.length
+    ?'totals across the run; round filter not available for this tool':'';
+  const list=ui('totals-list');
+  list.replaceChildren();
+  if(globalTotals.length) addRanking(list,globalTotals,query,roundTotals.length?'Across the run':'');
+  if(roundTotals.length) addRanking(list,roundTotals,query,globalTotals.length?'Selected round':'');
+  if(!globalTotals.length&&!roundTotals.length) append(list,'p','No untimed totals for this selection.');
+}
+function addRanking(list,items,query,label){
+  if(label) append(list,'h3',label);
+  const groups=new Map();
+  for(const [variant] of items){
+    const r=variants[variant];
+    const key=r.kind+'\0'+r.name;
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(r);
+  }
+  const totals=[...groups.values()].map(parts=>{
+    const r={...parts[0],dur_ns:null,time_source:'none',counters:{},counter_source:{},metrics:{}};
+    r.source_url=parts.find(p=>p.source_url)?.source_url;
+    r.call_url=parts.find(p=>p.call_url)?.call_url;
+    for(const key of [...Object.keys(metricNames),'bytes_read','bytes_written']){
+      const origins=new Set();
+      let total=0, complete=true;
+      for(const part of parts){
+        const n=part.counters[key] ?? (key==='calls'?part.args.calls:undefined);
+        if(n==null){complete=false;break;}
+        const origin=part.counter_source[key] || 'counted';
+        origins.add(origin);
+        total+=n*(origin==='modeled'?(part.counters.launches ?? 1):1);
+      }
+      if(complete){
+        r.counters[key]=total;
+        r.counter_source[key]=[...origins].sort().join(' + ');
+      }
+    }
+    const bytes=r.counters.bytes_read+r.counters.bytes_written;
+    if(bytes>0 && r.counters.flops>0)
+      r.metrics['FLOPs/B']=[r.counters.flops/bytes,'derived from aggregate counters'];
+    return r;
+  });
+  const metric=Object.keys(metricNames).find(key=>totals.every(row=>row.counters[key]!=null))
+    || Object.keys(metricNames).find(key=>totals.some(row=>row.counters[key]!=null));
+  totals.sort((a,b)=>(b.counters[metric]??-1)-(a.counters[metric]??-1) || a.name.localeCompare(b.name));
+  const max=totals[0].counters[metric] || 1;
+  function row(parent,r){
+    const el=append(parent,'div');
+    el.className='total';
+    const name=append(el,'div');
+    const label=append(name,'span');
+    if(r.name==='<unresolved>') label.className='unresolved';
+    el.tabIndex=0;
+    const density=r.metrics['FLOPs/B']?.[0];
+    if(density!=null && r.name!=='<unresolved>'){
+      const swatch=append(label,'span');
+      swatch.className='swatch';
+      swatch.style.background=densityColor(density);
+      swatch.setAttribute('aria-hidden','true');
+    }
+    label.title=r.name;
+    (r.short_name??displayLabel(r.name)).split(/(?<=_)/).forEach((part,i)=>{
+      if(i) append(label,'wbr');
+      label.append(document.createTextNode(part));
+    });
+    el.onfocus=el.onmouseenter=()=>detail(r);
+    if(r.source_url){
+      const link=append(name,'a','Source');
+      link.href=r.source_url;
+      link.setAttribute('aria-label','Open source for '+r.name+' in VS Code');
+      name.insertBefore(document.createTextNode(' '),link);
+    }
+    const bar=append(append(el,'div'),'div');
+    bar.className='bar';
+    bar.style.width=((r.counters[metric]??0)/max*100)+'%';
+    bar.style.background=r.name.toLowerCase().includes(query)?'var(--tool-'+tool+',var(--d3))':'var(--deemph)';
+    const n=r.counters[metric];
+    append(el,'span',n==null?'Unavailable':n.toLocaleString()+' '+(n===1 && ['launches','calls','instructions'].includes(metric)?{launches:'launch',calls:'call',instructions:'instruction'}[metric]:metricNames[metric])+' · '+r.counter_source[metric]);
+  }
+  for(const r of totals.slice(0,30)) row(list,r);
+  if(totals.length>30){
+    const more=append(list,'details');
+    append(more,'summary','+'+(totals.length-30)+' more');
+    for(const r of totals.slice(30)) row(more,r);
+  }
+}
+const roundSelect=ui('round');
+const rowRounds=new Map(rows.map(([,id,,round])=>[id,round]));
+const grouped=rows.some(r=>r[3]!=null);
+if(grouped){
+  const initial=roundSelect.value;
+  roundSelect.prepend(new Option('Whole run','*'));
+  roundSelect.value=initial==='all'?String(rows.find(r=>r[3]!=null)[3]):initial;
+  if(rateMode && byRound.has('0')) roundSelect.value='0';
+  if(dependencyReport && !rateMode){
+    const visibleKernel=rows.find(([v,,start])=>start!=null && variants[v].kind==='gpu_kernel');
+    if(visibleKernel) roundSelect.value=String(visibleKernel[3]);
+  }
+}
+const timedRows=rows.filter(([v,,start])=>start!=null && variants[v].time_source!=='none');
+function extent(items){
+  let start=Infinity,end=-Infinity;
+  for(const [v,,t] of items){
+    if(t==null || variants[v].time_source==='none') continue;
+    start=Math.min(start,t);
+    end=Math.max(end,t+(variants[v].dur_ns??0));
+  }
+  return start===Infinity?[0,1]:[start,Math.max(start+1,end)];
+}
+const selected=()=>roundSelect.value==='*'?timedRows:byRound.get(roundSelect.value)??[];
+let domain=extent(selected()), view=domain.slice(), pinned, hovered, focused, marks=[], drawLinks=()=>{};
+let cursor, range, rangeStart;
+const edges=new Map();
+for(const edge of flows){
+  for(const id of [edge.from,edge.to]){
+    if(!edges.has(id)) edges.set(id,[]);
+    edges.get(id).push(edge);
+  }
+}
+const legend=ui('legend');
+if(variants.some(r=>r.metrics['FLOPs/B'])){
+  legend.hidden=false;
+  legend.append('memory-bound ← → compute-bound · ');
+  for(const [i,label] of ['<1/64','1/64–1/8','1/8–1/2','1/2–2','>2'].entries()){
+    append(legend,'span','').className='swatch';
+    legend.lastChild.style.background='var(--d'+(i+1)+')';
+    legend.append(label+'×  ');
+  }
+  legend.append('│ Ridge '+ridge.toFixed(1)+' FLOP/B · measured peaks');
+}
+function activate(r, pin=false){
+  if(pin) pinned=r;
+  hovered=r;
+  detail(r);
+  drawLinks();
+}
+function clearHover(){
+  hovered=undefined;
+  if(pinned) detail(pinned);
+  else ui('info').textContent='Hover, focus or select a slice to inspect it.';
+  drawLinks();
+}
+const overview=ui('overview');
+const overviewMarks=node('g',{},overview);
+overview.style.display=timedRows.some(([v])=>variants[v].kind==='gpu_kernel')?'':'none';
+ui('scroll').hidden=!timedRows.length;
+ui('no-timing').hidden=Boolean(timedRows.length);
+const brush=node('rect',{y:1,height:30,fill:'var(--d1)','fill-opacity':.22,stroke:'currentColor'},overview);
+const plotLeft=54, plotRight=20, trackHeight=36, laneStep=57;
+function bounds(start,end){return start<=end?[start,end]:[end,start]}
+function describeRange(){
+  const summary=ui('range-summary');
+  summary.hidden=!range||range[0]===range[1];
+  if(summary.hidden) return;
+  const [lo,hi]=bounds(...range);
+  const launches=selected().flatMap(([v,,start])=>
+    start>=lo && start<hi && variants[v].kind==='gpu_kernel'?[variants[v]]:[]);
+  const elapsed=hi-lo;
+  const work=launches.filter(r=>['flops','bytes_read','bytes_written'].every(key=>r.counters[key]!=null));
+  const total=key=>work.reduce((sum,r)=>sum+r.counters[key],0);
+  const fmt=n=>n.toLocaleString(undefined,{maximumSignificantDigits:4});
+  const interval=((lo-domain[0])/1e6).toFixed(3)+'–'+((hi-domain[0])/1e6).toFixed(3)+' ms';
+  const coverage=' · '+work.length+'/'+launches.length+' starts with complete counters';
+  const tags=[...new Set(work.flatMap(r=>['flops','bytes_read','bytes_written'].map(key=>r.counter_source[key])))].sort().join(' + ');
+  summary.textContent=interval+' · Δt '+(elapsed/1e6).toFixed(3)+' ms [selected interval] · '+
+    launches.length+' launch starts [counted]'+(work.length?' · '+fmt(total('flops'))+' FLOPs · '+
+    fmt(total('bytes_read'))+' B read · '+fmt(total('bytes_written'))+' B written ['+tags+'] · '+
+    fmt(total('flops')/elapsed)+' GFLOP/s · '+fmt((total('bytes_read')+total('bytes_written'))/elapsed)+
+    ' GB/s ['+tags+' ÷ selected interval]'+coverage:' · work and rates unavailable');
+}
+function drawOverview(span){
+  const bins=new Uint32Array(600);
+  const width=domain[1]-domain[0];
+  for(const [variant,,t] of selected()){
+    if(t!=null && variants[variant].kind==='gpu_kernel')
+      bins[Math.max(0,Math.min(599,Math.floor(600*(t-domain[0])/width)))]++;
+  }
+  overviewMarks.replaceChildren();
+  const max=Math.max(1,...bins);
+  for(const [i,n] of bins.entries()){
+    if(n) node('rect',{x:i,y:32-32*n/max,width:1,height:32*n/max,fill:'var(--d3)'},overviewMarks);
+  }
+  brush.setAttribute('x',600*(view[0]-domain[0])/width);
+  brush.setAttribute('width',Math.max(1,600*span/width));
+}
+function timeTicks(window,origin,width){
+  const nsPerUnit=window[1]-window[0]>=1e6 || rateMode?1e6:1000;
+  const target=(window[1]-window[0])/nsPerUnit/Math.max(1,Math.min(10,Math.floor(width/74)));
+  const decade=10**Math.floor(Math.log10(target));
+  const windowMs=(window[1]-window[0])/1e6;
+  const step=rateMode&&width>=650&&windowMs>=1.4&&windowMs<=2.65?.25:
+    [1,2,2.5,5,10].map(n=>n*decade).find(n=>n>=target);
+  const precision=Math.min(6,Math.max(0,Math.ceil(-Math.log10(step))+(step<1 && step/decade===2.5?1:0)));
+  const ticks=[];
+  for(let i=Math.ceil((window[0]-origin)/nsPerUnit/step);i<=Math.floor((window[1]-origin)/nsPerUnit/step);i++){
+    const value=i*step;
+    ticks.push([origin+value*nsPerUnit,value.toFixed(precision)]);
+  }
+  return [ticks,nsPerUnit===1e6?'ms':'µs'];
+}
+function drawLaunchOrder(query){
+  const section=ui('launch-order');
+  const members=selected().flatMap(([v,id])=>{
+    const r=variants[v];
+    return r.kind==='gpu_kernel' && r.args.launch_index!=null?[{...r,id}]:[];
+  });
+  section.hidden=!members.length || members.every(r=>r.time_source!=='none');
+  if(section.hidden) return;
+  section.replaceChildren();
+  append(section,'h2','Launch order');
+  append(section,'p','Ordered by dispatch index. The measured command-buffer timeline above uses time.');
+  const groups=[];
+  for(const r of members){
+    const name=r.args.layer?.split(' · part ')[0]??'Command buffer';
+    if(groups.at(-1)?.name!==name) groups.push({name,rows:[]});
+    groups.at(-1).rows.push(r);
+  }
+  const bands=append(section,'div');
+  bands.className='order-bands';
+  const detailRows=document.createElement('div');
+  detailRows.className='order-rows';
+  for(const group of groups){
+    const band=append(bands,'button',group.name);
+    band.type='button';
+    band.className='order-band';
+    band.setAttribute('aria-expanded','false');
+    band.title='Launches '+group.rows[0].args.launch_index+'–'+group.rows.at(-1).args.launch_index;
+    band.style.flex=String(group.rows.length);
+    band.onclick=()=>{
+      const open=band.getAttribute('aria-expanded')==='false';
+      for(const peer of bands.children) peer.setAttribute('aria-expanded','false');
+      detailRows.replaceChildren();
+      if(!open) return;
+      band.setAttribute('aria-expanded','true');
+      for(const r of group.rows.filter(row=>row.name.toLowerCase().includes(query))){
+        const launch=append(detailRows,'button','#'+r.args.launch_index+' '+(r.short_name??r.name));
+        launch.type='button';
+        launch.title=r.args.role;
+        launch.onfocus=()=>activate(r);
+        launch.onclick=()=>activate(r,true);
+      }
+    };
+  }
+  section.append(detailRows);
+}
+function draw(){
+  const svg=ui('chart');
+  svg.replaceChildren();
+  const query=ui('search').value.trim().toLowerCase();
+  drawTotals(query);
+  drawLaunchOrder(query);
+  const span=view[1]-view[0];
+  drawOverview(span);
+  const width=Math.max(280,ui('scroll').clientWidth);
+  const plotWidth=width-plotLeft-plotRight;
+  const pixel=t=>plotLeft+(t-view[0])/span*plotWidth;
+  const visible=[];
+  for(const [variant,id,t] of selected()){
+    const r=variants[variant];
+    if(t==null || r.time_source==='none' || t>view[1] || t+(r.dur_ns??0)<view[0]) continue;
+    visible.push({...r,id,start_ns:t});
+  }
+  svg.setAttribute('width',width);
+  const layerRow=visible.some(r=>r.args.layer)?28:0;
+  const trackHeights=new Map(tracks.map(t=>[t.id,t.id==='gpu:command-buffers'?12:trackHeight]));
+  const lanes=new Map();
+  let laneEnd=22+layerRow;
+  for(const track of tracks){
+    lanes.set(track.id,laneEnd);
+    laneEnd+=trackHeights.get(track.id)+laneStep-trackHeight;
+  }
+  const height=visible.length?laneEnd+12:65;
+  svg.setAttribute('height',height);
+  const dense=visible.length>5000;
+  const canvas=ui('dense-chart');
+  canvas.hidden=!dense;
+  let paint, colors;
+  if(dense){
+    const scale=window.devicePixelRatio||1;
+    canvas.width=Math.ceil(width*scale);
+    canvas.height=Math.ceil(height*scale);
+    canvas.style.width=width+'px';
+    canvas.style.height=height+'px';
+    paint=canvas.getContext('2d');
+    paint.scale(scale,scale);
+    colors=getComputedStyle(document.documentElement);
+  }
+  const defs=node('defs',{});
+  const pattern=node('pattern',{id:'estimated',width:5,height:5,patternUnits:'userSpaceOnUse'},defs);
+  node('path',{d:'M0 5 L5 0',stroke:'currentColor','stroke-opacity':.45},pattern);
+  const marker=node('marker',{id:'arrow',markerWidth:6,markerHeight:6,refX:5,refY:3,orient:'auto'},defs);
+  node('path',{d:'M0 0 L6 3 L0 6 Z',fill:'var(--ink2)'},marker);
+  const states=new Map();
+  const axisBottom=laneEnd-17;
+  if(layerRow){
+    const spans=new Map();
+    for(const r of visible){
+      if(!r.args.layer) continue;
+      const key=rowRounds.get(r.id)+'/'+r.args.layer;
+      const [start,end]=spans.get(key)??[Infinity,-Infinity];
+      spans.set(key,[Math.min(start,r.start_ns),Math.max(end,r.start_ns+r.dur_ns)]);
+    }
+    for(const [key,[start,end]] of spans){
+      const label=key.split('/')[1];
+      const x=Math.max(plotLeft,pixel(start));
+      const bandWidth=Math.min(width-plotRight,pixel(end))-x;
+      if(bandWidth<=0) continue;
+      const band=node('rect',{x,y:2,width:bandWidth,height:20,rx:2,
+        fill:label.startsWith('Attention')?'var(--d3)':'var(--d1)','fill-opacity':.28,
+        stroke:'var(--axis)','data-layer':label});
+      node('title',{},band).textContent=label+' · position-derived';
+      const text=node('text',{x:x+4,y:16,fill:'var(--ink)','font-size':12,'pointer-events':'none'});
+      text.textContent=label;
+      if(text.getComputedTextLength()>bandWidth-8){
+        text.textContent=label.replace(/ \(\d+ launches\)/,'');
+        if(text.getComputedTextLength()>bandWidth-8) text.remove();
+      }
+    }
+  }
+  if(visible.length){
+    const [ticks,unit]=timeTicks(view,domain[0],plotWidth);
+    for(const [t,label] of ticks){
+      const x=pixel(t);
+      node('line',{x1:x,x2:x,y1:22,y2:axisBottom,stroke:'var(--axis)','stroke-width':.5});
+      node('text',{x,y:axisBottom+16,fill:'var(--ink2)','text-anchor':x<plotLeft+20?'start':'middle','font-size':12}).textContent=label+' '+unit;
+    }
+  }
+  for(const r of visible) states.set(r.track,(states.get(r.track)||0)|(orderOnly(r)?4:estimated(r)?1:2));
+  for(const t of tracks){
+    if(!states.has(t.id)) continue;
+    const state=states.get(t.id);
+    const caption=state&4?'CPU · launch call sites, order only, not timed':
+      visible.some(r=>r.track===t.id && r.kind==='gpu_kernel')?'GPU · kernels':
+      t.name??(t.kind==='gpu_queue'?'GPU · command buffers':'CPU · phases');
+    node('text',{x:plotLeft,y:lanes.get(t.id)-8,fill:'var(--ink2)','font-size':13}).textContent=
+      caption+(state&1?' ≈ placement estimated'+(state===1 && visible.some(r=>r.track===t.id&&r.args.replay_ns!=null)?' (replayed durations)':''):'');
+  }
+  const positions=new Map(), groups=new Map();
+  for(const r of visible){
+    const x=Math.max(plotLeft,pixel(r.start_ns)), y=lanes.get(r.track);
+    positions.set(r.id,[x,y]);
+    const key=orderOnly(r)?r.track+'|'+r.name:r.track+'|'+Math.floor(x);
+    if(orderOnly(r) || visible.length>5000 && (r.dur_ns??0)*plotWidth/span<1){
+      if(!groups.has(key)) groups.set(key,[]);
+      groups.get(key).push(r);
+    }else groups.set(r.id,[r]);
+  }
+  marks=[];
+  for(const members of groups.values()){
+    const r=members.find(row=>row.name.toLowerCase().includes(query))??members[0];
+    const [x,y]=positions.get(members[0].id);
+    const h=trackHeights.get(r.track);
+    const end=orderOnly(r)?plotLeft+plotWidth:Math.min(plotLeft+plotWidth,pixel(members.reduce((end,e)=>Math.max(end,e.start_ns+(e.dur_ns??0)),0)));
+    const w=Math.max(1,end-x-1);
+    const fill=r.name.toLowerCase().includes(query)?densityColor(r.metrics['FLOPs/B']?.[0]):'var(--deemph)';
+    if(paint){
+      paint.fillStyle=colors.getPropertyValue(fill.slice(4,-1)).trim();
+      paint.fillRect(x,y,w,h);
+    }else node('rect',{x,y,width:w,height:h,rx:3,fill});
+    if(estimated(r)&&!orderOnly(r) && (states.get(r.track)&3)===3)
+      node('rect',{x,y,width:w,height:h,fill:'url(#estimated)'});
+    if(r.kind==='gpu_kernel' && w>=28 && !dense){
+      const name=r.short_name??r.name;
+      const family=name.split(/[ _]/,1)[0];
+      const label=node('text',{x:x+4,y:y+22,class:'node-text','font-size':12});
+      label.textContent=w>=90?name:family;
+      if(label.getComputedTextLength()>w-8){
+        label.setAttribute('textLength',w-8);
+        label.setAttribute('lengthAdjust','spacingAndGlyphs');
+      }
+    }
+    if(orderOnly(r))
+      node('text',{x:x+6,y:y+22,fill:'var(--ink)','font-size':11,'pointer-events':'none'}).textContent=r.name+' · '+members.length.toLocaleString()+' launches';
+    const item=members.length===1||orderOnly(r)?r:{...r,name:r.name+' · '+members.length+' slices'};
+    const hit=node('rect',{x,y:y-3,width:w,height:h+6,fill:'transparent',tabindex:0,'aria-label':item.name});
+    hit.onmouseenter=hit.onfocus=()=>activate(item);
+    hit.onmouseleave=clearHover;
+    hit.onclick=()=>{if(!dragged) activate(item,true);};
+    hit.ondblclick=()=>zoomSlice(item);
+    hit.onkeydown=e=>{
+      if(e.key==='Enter'){e.preventDefault();zoomSlice(item);}
+      if(e.key===' '){e.preventDefault();activate(item,true);}
+    };
+    marks.push({hit,r:item});
+  }
+  node('rect',{x:plotLeft,y:axisBottom,width:plotWidth,height:23,fill:'transparent','data-axis':''});
+  const rateCrosshairs=drawRates(visible,width,pixel,view);
+  const cursorLabel=ui('cursor-label');
+  const rangeBands=[svg,...rateCrosshairs.map(line=>line.parentNode)].map(chart=>
+    node('rect',{y:0,height:chart.getAttribute('height'),fill:'var(--d3)','fill-opacity':.13,'pointer-events':'none'},chart));
+  const crosshair=node('line',{y1:20,y2:axisBottom,stroke:'var(--ink2)',visibility:'hidden','pointer-events':'none'});
+  const arrows=node('g',{'pointer-events':'none'});
+  drawLinks=()=>{
+    arrows.replaceChildren();
+    const focus=hovered??pinned;
+    const x=cursor?pixel(cursor.time):positions.get(focus?.id)?.[0];
+    for(const line of [crosshair,...rateCrosshairs]){
+      const inPlot=x>=plotLeft && x<=width-plotRight;
+      line.setAttribute('visibility',inPlot?'visible':'hidden');
+      if(inPlot){line.setAttribute('x1',x);line.setAttribute('x2',x);}
+    }
+    cursorLabel.hidden=!cursor || x<plotLeft || x>width-plotRight;
+    if(!cursorLabel.hidden){
+      const now=visible.find(r=>r.kind==='gpu_kernel'&&r.start_ns<=cursor.time&&cursor.time<r.start_ns+r.dur_ns);
+      const time=((cursor.time-domain[0])/1e6).toFixed(3)+' ms';
+      cursorLabel.textContent=now?[time,now.short_name,now.args.layer,now.args.role,estimated(now)?'estimated position':null].filter(Boolean).join(' · '):
+        time+' · no kernel at cursor';
+      const box=cursorLabel.getBoundingClientRect();
+      cursorLabel.style.left=Math.max(8,Math.min(cursor.x+14,innerWidth-box.width-8))+'px';
+      cursorLabel.style.top=Math.max(8,Math.min(cursor.y+16,innerHeight-box.height-8))+'px';
+    }
+    const endpoints=range?bounds(...range).map(t=>Math.min(width-plotRight,Math.max(plotLeft,pixel(t)))):[0,0];
+    for(const band of rangeBands){
+      band.setAttribute('x',endpoints[0]);
+      band.setAttribute('width',endpoints[1]-endpoints[0]);
+    }
+    const edge=(edges.get(focus?.id)??[]).find(e=>positions.has(e.from)&&positions.has(e.to));
+    if(!edge) return;
+    const [ax,ay]=positions.get(edge.from), [bx,by]=positions.get(edge.to);
+    const origin = visible.find(row=>row.id===edge.from);
+    const bottom = ay+trackHeights.get(origin.track);
+    const mid=(bottom+by)/2;
+    node('path',{d:'M'+ax+' '+bottom+' C'+ax+' '+mid+' '+bx+' '+mid+' '+bx+' '+by,
+      fill:'none',stroke:'var(--ink2)','marker-end':'url(#arrow)'},arrows);
+  };
+  drawLinks();
+  if(!visible.length) node('text',{x:plotLeft,y:39,fill:'var(--ink2)'}).textContent='No timed slices in this selection';
+  ui('summary').textContent=rows.length.toLocaleString()+' slices in capture'+
+    (query?' · '+visible.filter(r=>r.name.toLowerCase().includes(query)).length.toLocaleString()+' timed matches in view':'');
+}
+function drawRates(visible,width,pixel,window){
+  const section=ui('rates');
+  const kernels=visible.filter(r=>r.kind==='gpu_kernel');
+  const measured=visible.filter(r=>r.kind==='command_buffer' && r.time_source==='measured');
+  section.replaceChildren();
+  section.hidden=!kernels.some(r=>r.dur_ns>0 && ['flops','bytes_read','bytes_written'].some(key=>r.counters[key]!=null));
+  const inspection=ui('peak-flags');
+  inspection.hidden=!rateMode||section.hidden;
+  if(section.hidden) return [];
+  const replayColor='var(--tool-'+tool+',var(--d3))';
+  const averageColor='var(--ink2)';
+  const averageLabel=rateMode?'Graph-mode measured':'CB average';
+  const medianMs=rateMode && medianRoundNs>0?(medianRoundNs/1e6).toFixed(3):null;
+  const members=new Map();
+  const selectedKernels=selected().flatMap(([variant,id])=>{
+    const r=variants[variant];
+    if(r.kind!=='gpu_kernel' || r.args.command_buffer==null) return [];
+    const cb=r.args.command_buffer;
+    if(!members.has(cb)) members.set(cb,[]);
+    members.get(cb).push(r);
+    return [{...r,id}];
+  });
+  if(rateMode){
+    append(section,'h2',roundSelect.value==='*'?'Kernel rates · all sequenced CBs':
+      'Kernel rates · '+(roundLabels.get(roundSelect.value)??'CB '+roundSelect.value));
+    const legend=append(section,'p');
+    legend.className='rate-legend';
+    append(legend,'span','Kernel estimate').style.setProperty('--rate-color',replayColor);
+    append(legend,'span',averageLabel+' (includes recording overhead)').style.setProperty('--rate-color',averageColor);
+    if(medianMs){
+      const key=append(legend,'span','Measured median · '+medianMs+' ms');
+      key.className='median';
+      key.style.setProperty('--rate-color',averageColor);
+    }
+    append(section,'p','Modeled work ÷ back-to-back replayed time · Median reference uses regular-capture GPU time');
+  }
+  const crosshairs=[];
+  for(const [key,label,unit,peak] of [
+    ['flops','Compute rate','GFLOP/s',peaks['GFLOP/s']],
+    ['bytes_read','Read bandwidth','GB/s',peaks['GB/s']],
+    ['bytes_written','Write bandwidth','GB/s',peaks['GB/s']],
+  ]){
+    const points=kernels.filter(r=>r.counters[key]!=null && (r.args.replay_ns??r.dur_ns)>0);
+    if(!points.length && !rateMode) continue;
+    const averages=[], medians=[];
+    for(const buffer of measured){
+      const launches=members.get(buffer.id)??[];
+      const expected=buffer.args.launches??buffer.counters.launches;
+      const modeled=launches.filter(r=>r.counters[key]!=null);
+      if(!expected || launches.length!==expected || !modeled.length || !buffer.dur_ns) continue;
+      if(!rateMode && modeled.length!==expected) continue;
+      const work=modeled.reduce((acc,r)=>acc+r.counters[key],0);
+      averages.push([buffer,work/buffer.dur_ns,modeled.length,expected]);
+      if(medianMs) medians.push([buffer,work/medianRoundNs]);
+    }
+    const sample=points.map(r=>[r,r.counters[key]/(r.args.replay_ns??r.dur_ns)]);
+    const dataMax=[...sample,...averages,...medians].reduce((max,[,value])=>Math.max(max,value),0);
+    const nearPeak=peak>0 && peak<=2*dataMax;
+    const high=Math.max(dataMax*1.15,nearPeak?peak:0,Number.EPSILON);
+    const hasBounds=points.some(r=>r.counter_source[key]==='bound');
+    append(section,'h3',label+(hasBounds?' upper bound':'')+' · '+unit);
+    if(!rateMode) append(section,'p',(points.some(r=>r.args.replay_ns!=null)?
+      'Kernel work ÷ replay time':'Kernel work ÷ slice time')+
+      (hasBounds?' · traffic uses buffer-span bounds, which can exceed actual traffic':'')+
+      (averages.length?' · CB average uses covered work ÷ measured GPU time':''));
+    const chart=node('svg',{width,height:90,role:'img','aria-label':label},section);
+    const bottom=80;
+    const y=value=>bottom-value/high*61;
+    node('line',{x1:plotLeft,x2:width-plotRight,y1:bottom,y2:bottom,stroke:'var(--axis)'},chart);
+    const approximateStep=high/3;
+    const decade=10**Math.floor(Math.log10(approximateStep));
+    const step=([1,2,2.5,5,10].find(value=>value*decade>=approximateStep)??10)*decade;
+    for(let tick=0;tick<=high;tick+=step){
+      node('line',{x1:plotLeft,x2:width-plotRight,y1:y(tick),y2:y(tick),stroke:'var(--axis)','stroke-width':.5},chart);
+      node('text',{x:2,y:y(tick)+3,'font-size':9,fill:'var(--ink2)'},chart).textContent=
+        Number(tick.toPrecision(3)).toLocaleString();
+    }
+    const endpoints=[];
+    for(const [series,color,label,kind] of [[sample,replayColor,'Kernel estimate','kernel'],
+      [averages,averageColor,averageLabel,'buffer'],[medians,averageColor,'Measured median','median']]){
+      const segments=[], wash=[];
+      let lastX,lastY;
+      for(const [r,value] of series){
+        const x1=Math.max(plotLeft,pixel(r.start_ns)), x2=Math.min(width-plotRight,pixel(r.start_ns+r.dur_ns));
+        if(x2<=x1) continue;
+        const py=y(value).toFixed(1);
+        segments.push((lastX===x1?'V'+py:'M'+x1.toFixed(1)+' '+py)+' H'+x2.toFixed(1));
+        if(series===sample) wash.push('M'+x1.toFixed(1)+' '+bottom+' V'+py+' H'+x2.toFixed(1)+' V'+bottom+' Z');
+        lastX=x2;
+        lastY=Number(py);
+      }
+      if(wash.length) node('path',{d:wash.join(' '),fill:color,'fill-opacity':.1},chart);
+      if(segments.length){
+        node('path',{d:segments.join(' '),stroke:color,'stroke-width':series===sample?2:1,fill:'none',
+          'data-series':kind,...(series===medians?{'stroke-dasharray':'4 3'}:{})},chart);
+        endpoints.push({x:lastX,y:lastY,color,label});
+      }
+    }
+    if(peak){
+      if(nearPeak)
+        node('line',{x1:plotLeft,x2:width-plotRight,y1:y(peak),y2:y(peak),stroke:'var(--ink2)','stroke-width':1},chart);
+      const peakText=key==='flops'?(peak/1000).toPrecision(3)+' TFLOP/s measured FMA peak':
+        peak.toLocaleString()+' GB/s combined read+write peak';
+      const above=nearPeak?'':' · '+(dataMax?(peak/dataMax).toPrecision(2)+'× data max':'off scale')+' ↑';
+      node('text',{x:plotLeft,y:12,'font-size':11,fill:'var(--ink2)'},chart)
+        .textContent=peakText+above;
+    }
+    if(rateMode){
+      let previousY=-2;
+      for(const [i,end] of endpoints.sort((a,b)=>a.y-b.y).entries()){
+        const lastBaseline=77-14*(endpoints.length-1-i);
+        const labelY=Math.min(lastBaseline,Math.max(previousY+14,26,end.y-3));
+        const label=node('text',{x:end.x-4,y:labelY,'text-anchor':'end','font-size':11,fill:end.color},chart);
+        label.textContent=end.label;
+        const box=label.getBBox();
+        const background=node('rect',{x:box.x-3,y:box.y,width:box.width+6,height:box.height,rx:2,
+          fill:'var(--surface)','data-rate-label-background':''},chart);
+        chart.insertBefore(background,label);
+        previousY=labelY;
+      }
+    }
+    crosshairs.push(node('line',{y1:14,y2:bottom,stroke:'var(--ink2)',visibility:'hidden'},chart));
+  }
+  if(rateMode){
+    const axis=node('svg',{width,height:37,role:'img','aria-label':'Shared time axis in ms'},section);
+    node('line',{x1:plotLeft,x2:width-plotRight,y1:3,y2:3,stroke:'var(--axis)'},axis);
+    const [ticks,unit]=timeTicks(window,domain[0],width-plotLeft-plotRight);
+    for(const [t,label] of ticks){
+      const x=pixel(t);
+      node('line',{x1:x,x2:x,y1:3,y2:8,stroke:'var(--axis)'},axis);
+      node('text',{x,y:19,'text-anchor':x<plotLeft+20?'start':'middle','font-size':11,fill:'var(--ink2)'},axis).textContent=label;
+    }
+    node('text',{x:(plotLeft+width-plotRight)/2,y:34,'text-anchor':'middle','font-size':11,
+      fill:'var(--ink2)'},axis).textContent='Time ('+unit+')';
+    const overPeak=selectedKernels.filter(r=>r.metrics['GB/s']?.[0]>peaks['GB/s']);
+    inspection.replaceChildren();
+    append(inspection,'summary',overPeak.length+' launches above '+peaks['GB/s']+' GB/s combined copy peak');
+    append(inspection,'p','Modeled read + write ÷ back-to-back replay time. Values above the reference warrant checking the traffic model and cache effects.');
+    const items=append(inspection,'ul');
+    for(const r of overPeak){
+      const item=append(items,'li');
+      const round=rowRounds.get(r.id);
+      const a=append(item,'a',(roundLabels.get(String(round))??'CB '+round)+' · launch '+r.args.launch_index+' · '+r.short_name);
+      a.href='?round='+round+'&launch='+r.args.launch_index;
+      item.append(' · '+r.metrics['GB/s'][0].toFixed(1)+' GB/s');
+    }
+  }
+  return crosshairs;
+}
+function changeView(start,span){
+  const width=domain[1]-domain[0];
+  span=Math.min(width,Math.max(Math.min(1000,width),span));
+  start=Math.min(domain[1]-span,Math.max(domain[0],start));
+  view=[start,start+span];
+  draw();
+}
+function fit(zoom=1){
+  domain=extent(selected());
+  const span=(domain[1]-domain[0])/zoom;
+  view=[domain[0],domain[0]+span];
+  cursor=hovered=pinned=range=rangeStart=undefined;
+  clearHover();
+  describeRange();
+  draw();
+}
+function defaultZoom(){
+  if(roundSelect.value==='*') return 1;
+  if(rateMode) return 8;
+  const timed=selected().find(([v,,start])=>start!=null && variants[v].kind==='gpu_kernel');
+  return timed && variants[timed[0]].args.layer?.includes(' launches)') ? 6 : 1;
+}
+roundSelect.onchange=()=>fit(defaultZoom());
+ui('search').oninput=draw;
+ui('reset').onclick=()=>fit(defaultZoom());
+function zoom(fraction,factor){
+  const span=view[1]-view[0], next=span*factor;
+  changeView(view[0]+fraction*(span-next),next);
+}
+function zoomSlice(r){
+  if(!r.dur_ns || orderOnly(r)) return;
+  cursor=undefined;
+  changeView(r.start_ns-r.dur_ns*.07,r.dur_ns*1.14);
+  activate(r,true);
+  marks.find(m=>m.r.id===r.id)?.hit.focus();
+}
+const timeline=ui('chart');
+const rates=ui('rates');
+function xFraction(event,element){
+  const rect=element.getBoundingClientRect();
+  return Math.min(1,Math.max(0,(event.clientX-rect.left-plotLeft)/(rect.width-plotLeft-plotRight)));
+}
+timeline.addEventListener('wheel',e=>{
+  e.preventDefault();
+  if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){
+    changeView(view[0]+(view[1]-view[0])*e.deltaX/timeline.clientWidth,view[1]-view[0]);
+    return;
+  }
+  zoom(xFraction(e,timeline),Math.exp(e.deltaY*(e.deltaMode===1?.035:.003)));
+},{passive:false});
+let drag,dragged=false;
+for(const element of [timeline,rates]){
+  element.addEventListener('pointermove',event=>{
+    const target=event.target.closest('svg');
+    if(!target || drag) return;
+    cursor={time:view[0]+xFraction(event,target)*(view[1]-view[0]),x:event.clientX,y:event.clientY};
+    drawLinks();
+  });
+  element.addEventListener('pointerleave',()=>{
+    cursor=undefined;
+    drawLinks();
+  });
+}
+for(const el of [overview,timeline]){
+  el.addEventListener('pointerdown',e=>{
+    if(e.button!==0) return;
+    const rect=el.getBoundingClientRect(), span=view[1]-view[0];
+    const width=el===overview?rect.width:rect.width-plotLeft-plotRight;
+    drag={el,x:e.clientX,width,start:view[0],span,mode:'pan'};
+    dragged=false;
+    if(el===overview){
+      const t=domain[0]+(e.clientX-rect.left)/width*(domain[1]-domain[0]);
+      const threshold=5*(domain[1]-domain[0])/width;
+      if(Math.abs(t-view[0])<threshold) drag.mode='left';
+      else if(Math.abs(t-view[1])<threshold) drag.mode='right';
+      else if(t<view[0]||t>view[1]){drag.start=t-span/2;changeView(drag.start,span);}
+      el.setPointerCapture(e.pointerId);
+    }else if(e.shiftKey || e.target.matches('[data-axis]')){
+      drag.mode='range';
+      drag.anchor=view[0]+span*xFraction(e,el);
+      rangeStart=undefined;
+      range=[drag.anchor,drag.anchor];
+      describeRange();
+      drawLinks();
+    }
+  });
+}
+window.addEventListener('pointermove',e=>{
+  if(!drag || Math.abs(e.clientX-drag.x)<3&&!dragged) return;
+  dragged=true;
+  const {el,x,width,start,span,mode}=drag;
+  if(mode==='range'){
+    const time=start+span*xFraction(e,el);
+    range=[drag.anchor,time];
+    cursor={time,x:e.clientX,y:e.clientY};
+    describeRange();
+    drawLinks();
+    return;
+  }
+  cursor=undefined;
+  const delta=(e.clientX-x)/width*(el===overview?domain[1]-domain[0]:-span);
+  if(mode==='left') changeView(Math.min(start+span-1000,start+delta),Math.max(1000,span-delta));
+  else if(mode==='right') changeView(start,span+delta);
+  else changeView(start+delta,span);
+});
+window.addEventListener('pointerup',()=>{drag=undefined;});
+window.addEventListener('pointercancel',()=>{drag=undefined;});
+window.addEventListener('resize',draw);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+document.addEventListener('keydown',e=>{
+  if(e.target.matches?.('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
+  const key=e.key.toLowerCase(), span=view[1]-view[0];
+  if(key==='escape'){
+    pinned=hovered=range=rangeStart=undefined;
+    describeRange();
+    clearHover();
+    return;
+  }
+  if(key==='0'){fit(defaultZoom());return;}
+  if(key==='f'){fit();return;}
+  if(key==='w'||key==='s'){cursor=undefined;zoom(.5,key==='w'?.75:1.33);return;}
+  if(key==='a'||key==='d'){cursor=undefined;changeView(view[0]+span*(key==='a'?-.25:.25),span);return;}
+  focused=marks.find(m=>m.hit===document.activeElement)??marks.find(m=>m.r.id===pinned?.id);
+  if(key==='['||key===']'){
+    if(key==='['){
+      rangeStart=focused?.r.start_ns??view[0];
+      range=[rangeStart,rangeStart];
+    }else range=[rangeStart??view[0],focused?focused.r.start_ns+(focused.r.dur_ns??0):view[1]];
+    describeRange();
+    drawLinks();
+    return;
+  }
+  if(!['arrowleft','arrowright','arrowup','arrowdown'].includes(key)||!marks.length) return;
+  e.preventDefault();
+  const same=marks.filter(m=>m.r.track===(focused?.r.track??marks[0].r.track));
+  if(key==='arrowleft'||key==='arrowright'){
+    const i=same.indexOf(focused)+(key==='arrowleft'?-1:1);
+    same[Math.min(same.length-1,Math.max(0,i))].hit.focus();
+  }else{
+    const i=tracks.findIndex(t=>t.id===focused?.r.track)+(key==='arrowup'?-1:1);
+    marks.find(m=>m.r.track===tracks[i]?.id)?.hit.focus();
+  }
+});
+const destination=new URLSearchParams(location.search);
+const targetRound=destination.get('round');
+const targetIndex=destination.get('launch');
+if(targetRound!==null && (byRound.has(targetRound) || (targetRound==='*' && grouped))) roundSelect.value=targetRound;
+fit(targetIndex===null?defaultZoom():1);
+function showHash(){
+  if(location.hash!=='#peak-flags') return;
+  ui('peak-flags').open=true;
+  ui('peak-flags').scrollIntoView();
+}
+showHash();
+window.addEventListener('hashchange',showHash);
+if(targetIndex!==null){
+  const target=marks.find(({r})=>String(r.args.launch_index)===targetIndex);
+  if(target){
+    target.hit.scrollIntoView({block:'nearest',inline:'center'});
+    activate(target.r,true);
+  }
+}
+</script>
+</html>

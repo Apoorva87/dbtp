@@ -1,0 +1,645 @@
+// SPDX-License-Identifier: MIT
+/* dbtprof: evaluation client for DynamoRIO on macOS arm64 (dbtp project).
+ *
+ * Uses only stock DynamoRIO APIs (drmgr, drreg, drx, drwrap, drsyms):
+ *  - one inline 64-bit execution counter per basic block (drx_insert_counter_update)
+ *  - static per-block analysis: opcode histogram, FP FLOPs (SIMD lanes, FMA = 2),
+ *    bytes loaded / stored from memory operand sizes, SME / undecoded encodings
+ *  - function-entry counting with drwrap at module offsets or dlsym() names
+ *  - optional Objective-C dispatch capture: drwrap pre-hook on objc_msgSend,
+ *    recording Metal compute dispatch selectors and their MTLSize arguments
+ *  - thread and module events, to see what DR controls
+ * Results are written at exit as CSV-like lines; scripts/aggregate.py turns them
+ * into per-function tables.
+ *
+ * Options (after -c libdbtprof.dylib):
+ *   -out <path>                 output file (required)
+ *   -wrap <modbase>+0x<off>=<label>   wrap a function inside a module DR knows
+ *   -wrapsym <name>             wrap dlsym(RTLD_DEFAULT, name) (retried on module loads)
+ *   -objc                       wrap objc_msgSend and record Metal dispatches
+ *   -sme_native                 return DR_EMIT_GO_NATIVE for blocks that enter
+ *                               SME streaming mode (experimental DR feature)
+ *   -metal <prefix>             aggregate Metal launches and timings
+ *   -nocount                    no per-block counters (wrap/objc only)
+ */
+#include "dr_api.h"
+#include "drmgr.h"
+#include "drreg.h"
+#include "drx.h"
+#include "drwrap.h"
+#include "drsyms.h"
+#include "metal_capture.h"
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_WRAPS 64
+#define MAX_OPS 48
+#define HASH_BITS 16
+
+typedef struct _bbrec_t {
+    app_pc start;
+    uint64 count; /* updated inline by instrumentation */
+    uint ninstr;
+    uint nops;
+    ushort op[MAX_OPS];
+    ushort opn[MAX_OPS];
+    uint other_ops; /* instructions whose opcode did not fit in op[] */
+    uint flops64, flops32, flops16;
+    uint fp_arith_instrs;
+    uint ld_bytes, st_bytes;
+    uint loads, stores;
+    uint sme_instrs, xx_instrs;
+    bool enters_streaming;
+    struct _bbrec_t *next;
+} bbrec_t;
+
+typedef struct {
+    char mod[256];
+    uint64 offs;
+    char sym[256];
+    char label[128];
+    app_pc addr;
+    bool done;
+    uint64 calls;
+} wrap_t;
+
+static file_t outf = INVALID_FILE;
+static char out_path[512];
+static const char *metal_prefix;
+static bool metal_started;
+static void *lock;
+static bbrec_t *table[1 << HASH_BITS];
+static uint64 num_recs;
+static wrap_t wraps[MAX_WRAPS];
+static int num_wraps;
+static bool opt_objc, opt_sme_native, opt_nocount;
+static int threads_seen, threads_live_max, threads_live;
+static uint64 go_native_blocks;
+
+/* Objective-C capture. */
+#define MAX_SELS 4096
+typedef struct {
+    app_pc sel;
+    int kind; /* 0 = other, 1 = dispatchThreadgroups, 2 = dispatchThreads, 3 = setPSO,
+               * 4 = commit, 5 = computeCommandEncoder, 6 = endEncoding */
+    uint64 calls;
+} selrec_t;
+static selrec_t sels[MAX_SELS];
+static int num_sels;
+static uint64 objc_calls;
+static app_pc objc_msgSend_addr;
+#define MAX_DISPATCH 4096
+typedef struct {
+    int kind;
+    uint64 grid[3], tg[3];
+    app_pc encoder, pso, retaddr;
+    uint tid;
+} dispatch_t;
+static dispatch_t dispatches[MAX_DISPATCH];
+static uint64 num_dispatch;
+
+static void
+out(const char *fmt, ...)
+{
+    char buf[2048];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, sizeof(buf), fmt, ap);
+    va_end(ap);
+    if (n > 0)
+        dr_write_file(outf, buf, n < (int)sizeof(buf) ? n : (int)sizeof(buf) - 1);
+}
+
+/* ---------- static analysis of one application instruction ---------- */
+
+static bool
+is_fma(int opc)
+{
+    return opc == OP_fmadd || opc == OP_fmsub || opc == OP_fnmadd || opc == OP_fnmsub ||
+        opc == OP_fmla || opc == OP_fmls || opc == OP_frecps || opc == OP_frsqrts;
+}
+
+static bool
+is_fp_arith(int opc)
+{
+    return is_fma(opc) || opc == OP_fadd || opc == OP_fsub || opc == OP_fmul ||
+        opc == OP_fdiv || opc == OP_fsqrt || opc == OP_fnmul || opc == OP_fabd ||
+        opc == OP_fmulx || opc == OP_faddp;
+}
+
+/* Returns lanes and element bytes for an FP arithmetic instruction. Vector forms
+ * carry the element size as the last immediate source (0=b,1=h,2=s,3=d).
+ */
+static void
+fp_shape(instr_t *in, uint *lanes, uint *esize)
+{
+    opnd_t dst = instr_get_dst(in, 0);
+    uint dbytes = opnd_is_reg(dst) ? opnd_size_in_bytes(reg_get_size(opnd_get_reg(dst))) : 8;
+    int last = instr_num_srcs(in) - 1;
+    if (last >= 0 && opnd_is_immed_int(instr_get_src(in, last)) &&
+        instr_get_opcode(in) != OP_fmadd && instr_get_opcode(in) != OP_fmsub &&
+        instr_get_opcode(in) != OP_fnmadd && instr_get_opcode(in) != OP_fnmsub) {
+        int code = (int)opnd_get_immed_int(instr_get_src(in, last));
+        uint eb = code >= 0 && code <= 3 ? (1u << code) : dbytes;
+        *esize = eb;
+        *lanes = dbytes / eb > 0 ? dbytes / eb : 1;
+    } else {
+        *esize = dbytes;
+        *lanes = 1;
+    }
+}
+
+static uint
+raw_word(instr_t *in)
+{
+    uint w = 0;
+    dr_safe_read(instr_get_app_pc(in), 4, &w, NULL);
+    return w;
+}
+
+static void
+analyze_instr(bbrec_t *r, instr_t *in)
+{
+    int opc = instr_get_opcode(in);
+    r->ninstr++;
+    int i;
+    for (i = 0; i < (int)r->nops; i++) {
+        if (r->op[i] == opc) {
+            r->opn[i]++;
+            break;
+        }
+    }
+    if (i == (int)r->nops) {
+        if (r->nops < MAX_OPS) {
+            r->op[r->nops] = (ushort)opc;
+            r->opn[r->nops] = 1;
+            r->nops++;
+        } else
+            r->other_ops++;
+    }
+    if (opc == OP_xx) {
+        uint w = raw_word(in);
+        r->xx_instrs++;
+        /* A64 top-level: bit31=1 and op1 (bits 28:25)=0000 is the SME space. */
+        if ((w >> 31) == 1 && ((w >> 25) & 0xf) == 0)
+            r->sme_instrs++;
+        /* SMSTART / SMSTART SM, or MSR SVCR, Xt */
+        if (w == 0xd503477f || w == 0xd503437f || (w & 0xffffffe0) == 0xd51b4240) {
+            r->enters_streaming = true;
+            r->sme_instrs++;
+        }
+        if (w == 0xd503467f || w == 0xd503427f || w == 0xd503457f || w == 0xd503447f)
+            r->sme_instrs++; /* smstop / smstart za / smstop za */
+    }
+    if (is_fp_arith(opc) && instr_num_dsts(in) > 0) {
+        uint lanes, esize;
+        fp_shape(in, &lanes, &esize);
+        uint f = lanes * (is_fma(opc) ? 2 : 1);
+        if (esize == 8)
+            r->flops64 += f;
+        else if (esize == 4)
+            r->flops32 += f;
+        else if (esize == 2)
+            r->flops16 += f;
+        r->fp_arith_instrs++;
+    }
+    if (opc == OP_prfm || opc == OP_prfum)
+        return;
+    if (instr_reads_memory(in)) {
+        for (int s = 0; s < instr_num_srcs(in); s++) {
+            opnd_t o = instr_get_src(in, s);
+            if (opnd_is_memory_reference(o)) {
+                r->ld_bytes += opnd_size_in_bytes(opnd_get_size(o));
+                r->loads++;
+            }
+        }
+    }
+    if (instr_writes_memory(in)) {
+        for (int d = 0; d < instr_num_dsts(in); d++) {
+            opnd_t o = instr_get_dst(in, d);
+            if (opnd_is_memory_reference(o)) {
+                r->st_bytes += opnd_size_in_bytes(opnd_get_size(o));
+                r->stores++;
+            }
+        }
+    }
+}
+
+/* ---------- block events ---------- */
+
+static dr_emit_flags_t
+event_analysis(void *drcontext, void *tag, instrlist_t *bb, bool for_trace,
+               bool translating, void **user_data)
+{
+    bbrec_t tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    instr_t *first = instrlist_first_app(bb);
+    if (first == NULL) {
+        *user_data = NULL;
+        return DR_EMIT_DEFAULT;
+    }
+    tmp.start = instr_get_app_pc(first);
+    for (instr_t *in = first; in != NULL; in = instr_get_next_app(in))
+        analyze_instr(&tmp, in);
+    if (translating) {
+        *user_data = NULL;
+        return DR_EMIT_DEFAULT;
+    }
+    dr_mutex_lock(lock);
+    uint h = (uint)(((ptr_uint_t)tmp.start >> 2) & ((1 << HASH_BITS) - 1));
+    bbrec_t *r;
+    for (r = table[h]; r != NULL; r = r->next) {
+        if (r->start == tmp.start && r->ninstr == tmp.ninstr)
+            break;
+    }
+    if (r == NULL) {
+        r = dr_global_alloc(sizeof(*r));
+        *r = tmp;
+        r->next = table[h];
+        table[h] = r;
+        num_recs++;
+    }
+    dr_mutex_unlock(lock);
+    *user_data = r;
+    if (opt_sme_native && tmp.enters_streaming) {
+        go_native_blocks++;
+        out("gonative,%p,tid=%d\n", tmp.start, (int)dr_get_thread_id(drcontext));
+        return DR_EMIT_GO_NATIVE;
+    }
+    return DR_EMIT_DEFAULT;
+}
+
+static dr_emit_flags_t
+event_insert(void *drcontext, void *tag, instrlist_t *bb, instr_t *inst, bool for_trace,
+             bool translating, void *user_data)
+{
+    bbrec_t *r = (bbrec_t *)user_data;
+    if (r == NULL || opt_nocount || !drmgr_is_first_instr(drcontext, inst))
+        return DR_EMIT_DEFAULT;
+    drx_insert_counter_update(drcontext, bb, inst, SPILL_SLOT_MAX + 1, SPILL_SLOT_MAX + 1,
+                              &r->count, 1, DRX_COUNTER_64BIT);
+    return DR_EMIT_DEFAULT;
+}
+
+/* ---------- function wrapping ---------- */
+
+static void
+wrap_pre(void *wrapcxt, void **user_data)
+{
+    wrap_t *w = (wrap_t *)*user_data; /* initial value is drwrap_wrap_ex user_data */
+    dr_atomic_add64_return_sum((volatile int64 *)&w->calls, 1);
+}
+
+static void
+try_wrap(wrap_t *w, app_pc addr)
+{
+    if (w->done || addr == NULL)
+        return;
+    w->addr = addr;
+    w->done = drwrap_wrap_ex(addr, wrap_pre, NULL, w, 0);
+    out("wrapinstall,%s,%s,%p,%d\n", w->label, w->sym[0] ? w->sym : w->mod, addr,
+        w->done);
+}
+
+static int
+classify_sel(const char *s)
+{
+    if (strcmp(s, "dispatchThreadgroups:threadsPerThreadgroup:") == 0)
+        return 1;
+    if (strcmp(s, "dispatchThreads:threadsPerThreadgroup:") == 0)
+        return 2;
+    if (strcmp(s, "setComputePipelineState:") == 0)
+        return 3;
+    if (strcmp(s, "commit") == 0)
+        return 4;
+    if (strncmp(s, "computeCommandEncoder", 21) == 0)
+        return 5;
+    if (strcmp(s, "endEncoding") == 0)
+        return 6;
+    return 0;
+}
+
+static app_pc last_pso_by_thread[64];
+
+static void
+objc_pre(void *wrapcxt, void **user_data)
+{
+    app_pc sel = (app_pc)drwrap_get_arg(wrapcxt, 1);
+    dr_atomic_add64_return_sum((volatile int64 *)&objc_calls, 1);
+    int kind = -1, idx = -1;
+    /* Lock-free lookup first; insertion under the lock. */
+    for (int i = 0; i < num_sels; i++) {
+        if (sels[i].sel == sel) {
+            kind = sels[i].kind;
+            idx = i;
+            break;
+        }
+    }
+    if (idx < 0) {
+        char name[128];
+        size_t got = 0;
+        memset(name, 0, sizeof(name));
+        /* A SEL is a pointer to its uniqued C-string name on Apple platforms. */
+        if (!dr_safe_read(sel, sizeof(name) - 1, name, &got) && got == 0)
+            return;
+        name[sizeof(name) - 1] = 0;
+        kind = classify_sel(name);
+        dr_mutex_lock(lock);
+        if (num_sels < MAX_SELS) {
+            sels[num_sels].sel = sel;
+            sels[num_sels].kind = kind;
+            idx = num_sels;
+            num_sels++;
+            if (kind > 0)
+                out("selector,%p,%d,%s\n", sel, kind, name);
+        }
+        dr_mutex_unlock(lock);
+    }
+    if (idx >= 0)
+        sels[idx].calls++;
+    if (kind <= 0)
+        return;
+    uint tid = (uint)dr_get_thread_id(drwrap_get_drcontext(wrapcxt));
+    if (kind == 3) {
+        last_pso_by_thread[tid % 64] = (app_pc)drwrap_get_arg(wrapcxt, 2);
+        return;
+    }
+    if (kind == 1 || kind == 2) {
+        uint64 n = dr_atomic_add64_return_sum((volatile int64 *)&num_dispatch, 1) - 1;
+        if (n < MAX_DISPATCH) {
+            dispatch_t *d = &dispatches[n];
+            d->kind = kind;
+            d->encoder = (app_pc)drwrap_get_arg(wrapcxt, 0);
+            /* MTLSize (3 x NSUInteger, 24 bytes) is passed by reference on arm64. */
+            dr_safe_read(drwrap_get_arg(wrapcxt, 2), sizeof(d->grid), d->grid, NULL);
+            dr_safe_read(drwrap_get_arg(wrapcxt, 3), sizeof(d->tg), d->tg, NULL);
+            d->pso = last_pso_by_thread[tid % 64];
+            d->retaddr = drwrap_get_retaddr(wrapcxt);
+            d->tid = tid;
+        }
+    }
+}
+
+static void
+resolve_dlsym_wraps(void)
+{
+    for (int i = 0; i < num_wraps; i++) {
+        wrap_t *w = &wraps[i];
+        if (w->done || w->sym[0] == 0)
+            continue;
+        void *p = dlsym(RTLD_DEFAULT, w->sym);
+        if (p != NULL)
+            try_wrap(w, (app_pc)p);
+    }
+    if (metal_prefix != NULL && !metal_started) {
+        metal_started = metal_capture_start(metal_prefix);
+        if (metal_started)
+            out("wrapinstall,objc_msgSend,metal-capture,1\n");
+    }
+    if (opt_objc && metal_prefix == NULL && objc_msgSend_addr == NULL) {
+        void *p = dlsym(RTLD_DEFAULT, "objc_msgSend");
+        if (p != NULL) {
+            objc_msgSend_addr = (app_pc)p;
+            bool ok = drwrap_wrap(objc_msgSend_addr, objc_pre, NULL);
+            out("wrapinstall,objc_msgSend,dlsym,%p,%d\n", p, ok);
+        }
+    }
+}
+
+/* ---------- module and thread events ---------- */
+
+#define MAX_MODS 1024
+static struct {
+    app_pc start, end;
+    char path[400];
+} mods[MAX_MODS];
+static int num_mods;
+static volatile bool exit_done;
+
+static int
+mod_index(app_pc pc)
+{
+    for (int i = 0; i < num_mods; i++) {
+        if (pc >= mods[i].start && pc < mods[i].end)
+            return i;
+    }
+    return -1;
+}
+
+static void
+event_module_load(void *drcontext, const module_data_t *info, bool loaded)
+{
+    const char *name = dr_module_preferred_name(info);
+    dr_mutex_lock(lock);
+    if (num_mods < MAX_MODS) {
+        mods[num_mods].start = info->start;
+        mods[num_mods].end = info->end;
+        snprintf(mods[num_mods].path, sizeof(mods[num_mods].path), "%s",
+                 info->full_path ? info->full_path : "?");
+        num_mods++;
+    }
+    dr_mutex_unlock(lock);
+    out("module,load,%p,%p,%s,%s\n", info->start, info->end, name ? name : "?",
+        info->full_path ? info->full_path : "?");
+    for (int i = 0; i < num_wraps; i++) {
+        wrap_t *w = &wraps[i];
+        if (!w->done && w->mod[0] && name != NULL && strcmp(name, w->mod) == 0)
+            try_wrap(w, info->start + w->offs);
+    }
+    resolve_dlsym_wraps();
+}
+
+static void
+event_thread_init(void *drcontext)
+{
+    dr_mutex_lock(lock);
+    threads_seen++;
+    threads_live++;
+    if (threads_live > threads_live_max)
+        threads_live_max = threads_live;
+    dr_mutex_unlock(lock);
+}
+
+static void
+event_thread_exit(void *drcontext)
+{
+    dr_mutex_lock(lock);
+    threads_live--;
+    dr_mutex_unlock(lock);
+}
+
+/* ---------- exit: dump everything ---------- */
+
+static void
+dump(bool native)
+{
+    if (exit_done)
+        return;
+    exit_done = true;
+    out("summary,native_dump=%d,", native);
+    out("threads_seen=%d,threads_live_max=%d,bb_records=%llu,"
+        "go_native_blocks=%llu,objc_calls=%llu,dispatches=%llu\n",
+        threads_seen, threads_live_max, (unsigned long long)num_recs,
+        (unsigned long long)go_native_blocks, (unsigned long long)objc_calls,
+        (unsigned long long)num_dispatch);
+    for (int i = 0; i < num_wraps; i++) {
+        out("wrap,%s,%p,%d,%llu\n", wraps[i].label, wraps[i].addr, wraps[i].done,
+            (unsigned long long)wraps[i].calls);
+    }
+    for (int i = 0; i < num_sels; i++) {
+        if (sels[i].kind > 0)
+            out("selcount,%p,%d,%llu\n", sels[i].sel, sels[i].kind,
+                (unsigned long long)sels[i].calls);
+    }
+    for (uint64 i = 0; i < num_dispatch && i < MAX_DISPATCH; i++) {
+        dispatch_t *d = &dispatches[i];
+        out("dispatch,%llu,%d,%llu,%llu,%llu,%llu,%llu,%llu,%p,%p,%p,%u\n",
+            (unsigned long long)i, d->kind, d->grid[0], d->grid[1], d->grid[2], d->tg[0],
+            d->tg[1], d->tg[2], d->encoder, d->pso, d->retaddr, d->tid);
+    }
+    /* Blocks: start,module,offset,symbol,symoff,count,ninstr,flops64,flops32,flops16,
+     * fp_instrs,ld_bytes,st_bytes,loads,stores,sme,xx,streaming,opcodes */
+    for (int h = 0; h < (1 << HASH_BITS); h++) {
+        for (bbrec_t *r = table[h]; r != NULL; r = r->next) {
+            const char *modpath = "?";
+            uint64 offs = 0;
+            char sym[256] = "?";
+            uint64 symoff = 0;
+            module_data_t *m = native ? NULL : dr_lookup_module(r->start);
+            if (m == NULL) {
+                int mi = mod_index(r->start);
+                if (mi >= 0) {
+                    modpath = mods[mi].path;
+                    offs = r->start - mods[mi].start;
+                }
+            }
+            if (m != NULL) {
+                modpath = m->full_path ? m->full_path : "?";
+                offs = r->start - m->start;
+                drsym_info_t si;
+                char nbuf[256];
+                memset(&si, 0, sizeof(si));
+                si.struct_size = sizeof(si);
+                si.name = nbuf;
+                si.name_size = sizeof(nbuf);
+                drsym_error_t se =
+                    drsym_lookup_address(modpath, offs, &si, DRSYM_DEFAULT_FLAGS);
+                if (se == DRSYM_SUCCESS || se == DRSYM_ERROR_LINE_NOT_AVAILABLE) {
+                    snprintf(sym, sizeof(sym), "%s", nbuf);
+                    symoff = offs - si.start_offs;
+                } else {
+                    static char last_fail[512];
+                    if (strcmp(last_fail, modpath) != 0) {
+                        snprintf(last_fail, sizeof(last_fail), "%s", modpath);
+                        out("drsym,fail,%s,0x%llx,err=%d\n", modpath,
+                            (unsigned long long)offs, (int)se);
+                    }
+                }
+            }
+            char ops[2048];
+            int pos = 0;
+            ops[0] = 0;
+            for (uint k = 0; k < r->nops && pos < (int)sizeof(ops) - 40; k++) {
+                pos += snprintf(ops + pos, sizeof(ops) - pos, "%s%s:%u", k ? ";" : "",
+                                decode_opcode_name(r->op[k]), r->opn[k]);
+            }
+            out("bb,%p,%s,0x%llx,%s,0x%llx,%llu,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%u,%s\n",
+                r->start, modpath, (unsigned long long)offs, sym,
+                (unsigned long long)symoff, (unsigned long long)r->count, r->ninstr,
+                r->flops64, r->flops32, r->flops16, r->fp_arith_instrs, r->ld_bytes,
+                r->st_bytes, r->loads, r->stores, r->sme_instrs, r->xx_instrs,
+                r->enters_streaming, r->other_ops, ops);
+            if (m != NULL)
+                dr_free_module_data(m);
+        }
+    }
+    dr_close_file(outf);
+}
+
+/* If a thread went native (DR_EMIT_GO_NATIVE), DR never sees the process exit and
+ * the exit event does not run.  On macOS the client is loaded by dyld, so its
+ * terminator still runs at native exit(): dump what was collected until then.
+ */
+__attribute__((destructor)) static void
+native_fini(void)
+{
+    if (!exit_done && go_native_blocks > 0 && outf != INVALID_FILE)
+        dump(true);
+}
+
+static void
+event_exit(void)
+{
+    metal_capture_finish();
+    dump(false);
+    drwrap_exit();
+    drsym_exit();
+    drx_exit();
+    drreg_exit();
+    drmgr_exit();
+    dr_mutex_destroy(lock);
+}
+
+static void
+parse_wrap(const char *spec)
+{
+    if (num_wraps >= MAX_WRAPS)
+        return;
+    wrap_t *w = &wraps[num_wraps];
+    memset(w, 0, sizeof(*w));
+    const char *eq = strchr(spec, '=');
+    const char *plus = strstr(spec, "+0x");
+    if (eq == NULL || plus == NULL || plus > eq)
+        return;
+    snprintf(w->mod, sizeof(w->mod), "%.*s", (int)(plus - spec), spec);
+    w->offs = strtoull(plus + 1, NULL, 16);
+    snprintf(w->label, sizeof(w->label), "%s", eq + 1);
+    num_wraps++;
+}
+
+DR_EXPORT void
+dr_client_main(client_id_t id, int argc, const char *argv[])
+{
+    dr_set_client_name("dbtprof (dbtp evaluation)", "");
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "-out") == 0 && i + 1 < argc)
+            snprintf(out_path, sizeof(out_path), "%s", argv[++i]);
+        else if (strcmp(argv[i], "-wrap") == 0 && i + 1 < argc)
+            parse_wrap(argv[++i]);
+        else if (strcmp(argv[i], "-wrapsym") == 0 && i + 1 < argc) {
+            if (num_wraps < MAX_WRAPS) {
+                wrap_t *w = &wraps[num_wraps++];
+                memset(w, 0, sizeof(*w));
+                snprintf(w->sym, sizeof(w->sym), "%s", argv[++i]);
+                snprintf(w->label, sizeof(w->label), "%s", w->sym);
+            }
+        } else if (strcmp(argv[i], "-objc") == 0)
+            opt_objc = true;
+        else if (strcmp(argv[i], "-sme_native") == 0)
+            opt_sme_native = true;
+        else if (strcmp(argv[i], "-metal") == 0 && i + 1 < argc)
+            metal_prefix = argv[++i];
+        else if (strcmp(argv[i], "-nocount") == 0)
+            opt_nocount = true;
+    }
+    if (out_path[0] == 0)
+        snprintf(out_path, sizeof(out_path), "dbtprof.%d.csv", (int)dr_get_process_id());
+    outf = dr_open_file(out_path, DR_FILE_WRITE_OVERWRITE);
+    DR_ASSERT(outf != INVALID_FILE);
+    lock = dr_mutex_create();
+    drreg_options_t ops = { sizeof(ops), 3, false };
+    if (!drmgr_init() || drreg_init(&ops) != DRREG_SUCCESS || !drx_init() ||
+        !drwrap_init() || drsym_init(0) != DRSYM_SUCCESS)
+        DR_ASSERT(false);
+    drmgr_register_exit_event(event_exit);
+    if (metal_prefix == NULL || !opt_nocount || opt_sme_native)
+        drmgr_register_bb_instrumentation_event(event_analysis, event_insert, NULL);
+    drmgr_register_module_load_event(event_module_load);
+    drmgr_register_thread_init_event(event_thread_init);
+    drmgr_register_thread_exit_event(event_thread_exit);
+    out("start,pid=%d,objc=%d,sme_native=%d,nocount=%d,wraps=%d\n",
+        (int)dr_get_process_id(), opt_objc, opt_sme_native, opt_nocount, num_wraps);
+    resolve_dlsym_wraps();
+}

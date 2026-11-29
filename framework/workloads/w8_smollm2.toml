@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+name = "w8_smollm2"
+description = "SmolLM2-135M-Instruct · 16 greedy tokens on MLX"
+cwd = "workloads"
+command = [".venv/bin/python", "src/w8_smollm2.py", "install/models/SmolLM2-135M-Instruct-422de227b900", "--tokens", "16"]
+identity = { stdout = true }
+source_roots = ["workloads/src"]
+gpu = "metal"
+metal_sequence_rounds = 80
+step_boundary = "^argmax_"
+qemu_unsupported = "the Linux guest has no Metal"

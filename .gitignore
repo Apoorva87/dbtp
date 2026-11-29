@@ -1,0 +1,10 @@
+/*/build/
+/*/install/
+/*/.venv/
+/*/logs/
+/*/src/
+!/workloads/src/
+!/workloads/src/**
+/workloads/bin/
+__pycache__/
+.DS_Store
